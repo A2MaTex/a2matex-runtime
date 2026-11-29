@@ -70,6 +70,7 @@ func TestCheckpointLinearWorkflow(t *testing.T) {
 
 	tap := start
 	tap.NodeID, tap.AttemptID, tap.ExpectedDeviceStatus = "tap_01", testExecutionID(51), constants.ExecutionRunning
+	tap.ExpectedSequence = 1
 	tap.Now = finishStart.Now.Add(time.Second)
 	requireBegin(t, service, tap, 2, "7")
 	if result, err := service.FinishAttempt(t.Context(), finishStart); err != nil || result.Disposition != constants.CheckpointAlreadyFinalized || result.Cursor != "" {
@@ -85,6 +86,7 @@ func TestCheckpointLinearWorkflow(t *testing.T) {
 	requireFinish(t, service, finishTap, 2, "9")
 
 	end := tap
+	end.ExpectedSequence = 2
 	end.NodeID, end.AttemptID, end.Now = "end_01", testExecutionID(52), finishTap.Now.Add(time.Second)
 	requireBegin(t, service, end, 3, "10")
 	requireFinish(t, service, finishFixture(end), 3, "13")
@@ -125,6 +127,7 @@ func TestCheckpointRetrySurvivesEventPruning(t *testing.T) {
 	}
 	retry := first
 	retry.AttemptID, retry.PreviousAttemptID, retry.AttemptNumber = testExecutionID(51), testExecutionID(99), 2
+	retry.ExpectedSequence = 1
 	retry.ExpectedDeviceStatus, retry.Now = constants.ExecutionRunning, finish.Now.Add(time.Second)
 	if result, err := service.BeginAttempt(t.Context(), retry); err != nil || result.Disposition != constants.CheckpointStale {
 		t.Fatalf("retry with wrong predecessor: %+v, %v", result, err)
@@ -174,6 +177,7 @@ func TestCheckpointRoutedFailureAndCancellation(t *testing.T) {
 	finish.NextNodeID = "on_error"
 	requireFinish(t, service, finish, 1, "6")
 	begin.NodeID, begin.AttemptID, begin.ExpectedDeviceStatus = "on_error", testExecutionID(51), constants.ExecutionRunning
+	begin.ExpectedSequence = 1
 	begin.Now = finish.Now.Add(time.Second)
 	requireBegin(t, service, begin, 2, "7")
 	finish = finishFixture(begin)

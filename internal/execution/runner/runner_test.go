@@ -223,6 +223,9 @@ func TestSequenceOutputPublicationAndOwnedInputs(t *testing.T) {
 		if calls == 1 {
 			wantState = constants.ExecutionQueued
 		}
+		if call.ExpectedSequence != int64(calls-1) {
+			t.Fatalf("expected previous sequence %d, got %d", calls-1, call.ExpectedSequence)
+		}
 		if call.ExpectedDeviceStatus != wantState {
 			t.Fatal(call.ExpectedDeviceStatus)
 		}
@@ -369,11 +372,16 @@ func TestRetryWaitIdentityAndCancellation(t *testing.T) {
 				var failedAt time.Time
 				var failedID string
 				producerCalls := 0
+				var sequence int64
 				req.Control = func() attempts.Control {
 					return attempts.Control{GroupCancellation: stop == "after wait" && !failedAt.IsZero() && !time.Now().Before(failedAt.Add(time.Second))}
 				}
 				r.attempts = attemptFunc(func(_ context.Context, call attempts.Request) (attempts.Result, error) {
-					a := success(call, 1)
+					if call.ExpectedSequence != sequence {
+						t.Fatalf("retry lost prior sequence: got %d, want %d", call.ExpectedSequence, sequence)
+					}
+					sequence++
+					a := success(call, sequence)
 					if call.Node.ID == "producer" {
 						producerCalls++
 						if producerCalls == 1 {

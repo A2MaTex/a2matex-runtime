@@ -109,6 +109,7 @@ func runArtifactCrashChild(t *testing.T) {
 		t.Fatalf("screenshot did not commit: %+v, %v", result, err)
 	}
 	second := beginFixture(admission, 0, 141)
+	second.ExpectedSequence = 1
 	second.NodeID, second.ExpectedDeviceStatus, second.Now = finish.NextNodeID, constants.ExecutionRunning, time.Now()
 	if result, err := checkpoint.BeginAttempt(t.Context(), second); err != nil || result.Disposition != constants.CheckpointCommitted {
 		t.Fatalf("second attempt: %+v, %v", result, err)

@@ -415,6 +415,7 @@ func TestSQLiteBindingFailureAndSafeRetries(t *testing.T) {
 		r.PreviousAttemptID = r.Ref.AttemptID
 		r.Ref.AttemptID = uuid.NewString()
 		r.AttemptNumber = 2
+		r.ExpectedSequence = first.Sequence
 		r.ExpectedDeviceStatus = constants.ExecutionRunning
 		second, err := c.Run(t.Context(), r)
 		if err != nil || second.Sequence != 2 || second.Retry != nil || second.NextNodeID != "end" || calls != 2 {
@@ -487,6 +488,7 @@ func TestSQLiteCommittedOutputHandoff(t *testing.T) {
 	r.Ref.AttemptID = uuid.NewString()
 	r.Ref.NodeID = consumer.ID
 	r.Node = consumer
+	r.ExpectedSequence = first.Sequence
 	r.ExpectedDeviceStatus = constants.ExecutionRunning
 	second, err := c.Run(t.Context(), r)
 	if err != nil || string(second.Outcome.Output) != `{"durationMs":7}` || second.Sequence != 2 {

@@ -58,6 +58,7 @@ type Overrides struct {
 	ConfigFile    string
 	ListenAddress string
 	LogLevel      string
+	ADBExecutable string
 }
 
 func Load(overrides Overrides) (Config, error) {
@@ -88,6 +89,9 @@ func Load(overrides Overrides) (Config, error) {
 	}
 	if overrides.LogLevel != "" {
 		loader.Set("logging.level", overrides.LogLevel)
+	}
+	if overrides.ADBExecutable != "" {
+		loader.Set("adb.executable_path", overrides.ADBExecutable)
 	}
 
 	var cfg Config

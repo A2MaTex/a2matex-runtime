@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"embed"
+	"errors"
 	"fmt"
 	"io/fs"
 	"path/filepath"
@@ -11,11 +12,14 @@ import (
 
 	"github.com/pressly/goose/v3"
 
+	"github.com/A2MaTex/a2matex-runtime/pkg/constants"
 	xerror "github.com/A2MaTex/a2matex-runtime/pkg/x-error"
 )
 
 //go:embed migrations/*.sql
 var migrations embed.FS
+
+const repeatedNodeVisitsMigration = "20261129114432_repeated_node_visits.sql"
 
 type AppliedMigration struct {
 	Version  int64
@@ -54,12 +58,32 @@ func migrate(ctx context.Context, db *sql.DB, files fs.FS) (MigrationReport, err
 	if err := checkHistory(ctx, db, versions); err != nil {
 		return MigrationReport{}, err
 	}
-	results, err := provider.Up(ctx)
+	status, err := provider.Status(ctx)
 	if err != nil {
 		if ctx.Err() != nil {
-			return MigrationReport{}, xerror.WithOperation("apply_migrations", ctx.Err())
+			return MigrationReport{}, xerror.WithOperation("read_pending_migrations", ctx.Err())
 		}
-		return MigrationReport{}, storeFailure("apply_migrations", "apply execution database migrations", err)
+		return MigrationReport{}, storeFailure("read_pending_migrations", "read pending execution migrations", err)
+	}
+	results := make([]*goose.MigrationResult, 0, len(status))
+	for _, migration := range status {
+		if migration.State != goose.StatePending {
+			continue
+		}
+		apply := func() (*goose.MigrationResult, error) { return provider.UpByOne(ctx) }
+		var result *goose.MigrationResult
+		if filepath.Base(migration.Source.Path) == repeatedNodeVisitsMigration {
+			result, err = rebuildMigration(ctx, db, apply)
+		} else {
+			result, err = apply()
+		}
+		if err != nil {
+			if ctx.Err() != nil {
+				return MigrationReport{}, xerror.WithOperation("apply_migrations", ctx.Err())
+			}
+			return MigrationReport{}, storeFailure("apply_migrations", "apply execution database migrations", err)
+		}
+		results = append(results, result)
 	}
 	version, err := provider.GetDBVersion(ctx)
 	if err != nil || version != versions[len(versions)-1] {
@@ -74,6 +98,37 @@ func migrate(ctx context.Context, db *sql.DB, files fs.FS) (MigrationReport, err
 			Filename: filepath.Base(result.Source.Path), Duration: result.Duration})
 	}
 	return report, nil
+}
+
+// rebuildMigration runs only at exclusive startup with one open/idle connection.
+// Release each pooled operation before Goose acquires that same connection.
+func rebuildMigration(ctx context.Context, db *sql.DB, apply func() (*goose.MigrationResult, error)) (result *goose.MigrationResult, err error) {
+	defer func() {
+		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), constants.StoreMigrationCleanupTimeout)
+		defer cancel()
+		if restoreErr := migrationForeignKeys(cleanup, db, true); restoreErr != nil {
+			err = errors.Join(err, restoreErr, db.Close())
+		}
+	}()
+	if err := migrationForeignKeys(ctx, db, false); err != nil {
+		return nil, err
+	}
+	return apply()
+}
+
+func migrationForeignKeys(ctx context.Context, db *sql.DB, enabled bool) error {
+	statement, expected := "PRAGMA foreign_keys=OFF", 0
+	if enabled {
+		statement, expected = "PRAGMA foreign_keys=ON", 1
+	}
+	if _, err := db.ExecContext(ctx, statement); err != nil {
+		return storeFailure("set_migration_foreign_keys", "set migration foreign-key enforcement", err)
+	}
+	var actual int
+	if err := db.QueryRowContext(ctx, "PRAGMA foreign_keys").Scan(&actual); err != nil || actual != expected {
+		return storeFailure("verify_migration_foreign_keys", "verify migration foreign-key enforcement", err)
+	}
+	return nil
 }
 
 func checkHistory(ctx context.Context, db *sql.DB, versions []int64) error {

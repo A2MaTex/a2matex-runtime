@@ -46,6 +46,7 @@ type Request struct {
 	Ref                  execution.AttemptRef
 	Node                 ir.Node
 	ExpectedDeviceStatus string
+	ExpectedSequence     int64
 	AttemptNumber        int
 	PreviousAttemptID    string
 	ADBSerial            string
@@ -124,7 +125,8 @@ func (c *Coordinator) Run(ctx context.Context, request Request) (Result, error) 
 	}
 	begin, err := c.dependencies.Checkpoints.BeginAttempt(ctx, execution.BeginAttemptRequest{
 		AttemptRef: request.Ref, ExpectedDeviceStatus: request.ExpectedDeviceStatus,
-		AttemptNumber: request.AttemptNumber, MaxAttempts: int(request.Node.RetryPolicy.MaxAttempts),
+		ExpectedSequence: request.ExpectedSequence,
+		AttemptNumber:    request.AttemptNumber, MaxAttempts: int(request.Node.RetryPolicy.MaxAttempts),
 		PreviousAttemptID: request.PreviousAttemptID, Now: started,
 	})
 	if err != nil {
@@ -132,6 +134,9 @@ func (c *Coordinator) Run(ctx context.Context, request Request) (Result, error) 
 	}
 	if err := confirmed(begin, 0, "attempt_begin_unconfirmed"); err != nil {
 		return Result{}, err
+	}
+	if begin.Sequence-1 != request.ExpectedSequence {
+		return Result{}, attemptError("attempt_begin_sequence_mismatch", xerror.ErrAttemptInvalid)
 	}
 	active := Result{Began: true, Sequence: begin.Sequence}
 	if request.BeforeInvoke != nil {
@@ -211,13 +216,13 @@ func validRequest(r Request) bool {
 		!execution.ValidNodeID(r.Ref.NodeID) || r.Ref.NodeID != r.Node.ID ||
 		(r.ExpectedDeviceStatus != constants.ExecutionQueued && r.ExpectedDeviceStatus != constants.ExecutionRunning) ||
 		p.MaxAttempts < 1 || p.MaxAttempts > constants.MaxNodeAttemptNumber || p.DelayMS < 0 || p.DelayMS > constants.MaxRetryDelayMS ||
-		r.AttemptNumber < 1 || int64(r.AttemptNumber) > p.MaxAttempts {
+		r.ExpectedSequence < 0 || r.AttemptNumber < 1 || int64(r.AttemptNumber) > p.MaxAttempts {
 		return false
 	}
 	if r.AttemptNumber == 1 {
 		return r.PreviousAttemptID == ""
 	}
-	return execution.ValidID(r.PreviousAttemptID) && r.PreviousAttemptID != r.Ref.AttemptID
+	return r.ExpectedSequence > 0 && execution.ValidID(r.PreviousAttemptID) && r.PreviousAttemptID != r.Ref.AttemptID
 }
 
 func confirmed(result execution.CheckpointResult, sequence int64, reason string) error {

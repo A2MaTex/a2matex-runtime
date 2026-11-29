@@ -140,6 +140,10 @@ func TestRenewalMigrationDownPreservesReceipts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Remove the later, empty repeated-visit migration before testing this receipt guard.
+	if _, err = provider.Down(t.Context()); err != nil {
+		t.Fatal(err)
+	}
 	if _, err = provider.Down(t.Context()); err == nil {
 		t.Fatal("downgrade discarded retained receipt")
 	}

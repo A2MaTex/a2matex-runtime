@@ -21,7 +21,8 @@ func (s *CheckpointService) BeginAttempt(ctx context.Context, request execution.
 			return checkpointWrite{}, err
 		}
 		if state.GroupStatus != constants.ExecutionRunning || state.DeviceStatus != request.ExpectedDeviceStatus ||
-			state.NextNodeID != request.NodeID || state.HasActiveAttempt || !validAttemptPredecessor(state.Attempt, request) {
+			state.NextNodeID != request.NodeID || state.LatestSequence != request.ExpectedSequence ||
+			state.HasActiveAttempt || !validAttemptPredecessor(state.Attempt, request) {
 			return checkpointWrite{}, xerror.ErrExecutionStaleState
 		}
 		if request.Now.UnixMilli() < state.DeviceCreatedAt ||
@@ -65,7 +66,7 @@ func (s *CheckpointService) BeginAttempt(ctx context.Context, request execution.
 }
 
 func validBegin(request execution.BeginAttemptRequest) bool {
-	if !validAttemptRef(request.AttemptRef) || request.Now.IsZero() || request.AttemptNumber < 1 ||
+	if !validAttemptRef(request.AttemptRef) || request.Now.IsZero() || request.ExpectedSequence < 0 || request.AttemptNumber < 1 ||
 		request.AttemptNumber > request.MaxAttempts || request.MaxAttempts > constants.MaxNodeAttemptNumber ||
 		(request.ExpectedDeviceStatus != constants.ExecutionQueued && request.ExpectedDeviceStatus != constants.ExecutionRunning) {
 		return false
@@ -73,7 +74,7 @@ func validBegin(request execution.BeginAttemptRequest) bool {
 	if request.AttemptNumber == 1 {
 		return request.PreviousAttemptID == ""
 	}
-	return execution.ValidID(request.PreviousAttemptID) && request.PreviousAttemptID != request.AttemptID
+	return request.ExpectedSequence > 0 && execution.ValidID(request.PreviousAttemptID) && request.PreviousAttemptID != request.AttemptID
 }
 
 func validAttemptPredecessor(previous *execution.CheckpointAttempt, request execution.BeginAttemptRequest) bool {

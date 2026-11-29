@@ -23,6 +23,9 @@ func TestGraphFreeParkResumeKeepsOutputsAndVisits(t *testing.T) {
 	hold := true
 	r.attempts = attemptFunc(func(_ context.Context, call attempts.Request) (attempts.Result, error) {
 		calls++
+		if call.ExpectedSequence != int64(calls-1) {
+			t.Fatalf("sequence lost across park/resume: got %d, want %d", call.ExpectedSequence, calls-1)
+		}
 		return success(call, int64(calls)), nil
 	})
 	req.Permission = func(_ context.Context, _ int64, b execution.Boundary) (bool, error) {
@@ -53,6 +56,9 @@ func TestPendingRetryParksWithoutRestartingBackoff(t *testing.T) {
 		calls := 0
 		r.attempts = attemptFunc(func(_ context.Context, call attempts.Request) (attempts.Result, error) {
 			calls++
+			if call.ExpectedSequence != int64(calls-1) {
+				t.Fatalf("sequence lost across park/resume: got %d, want %d", call.ExpectedSequence, calls-1)
+			}
 			if calls == 2 {
 				return attempts.Result{Began: true, Finished: true, Sequence: 2, Cursor: "10", NextNodeID: call.Node.ID, Outcome: outcomes.Result{Status: constants.ExecutionFailed, Error: &xerror.CommandError{Code: constants.CommandFailed, Message: "controlled", Retryable: true}}, Retry: &execution.RetryDecision{MaxAttempts: int(call.Node.RetryPolicy.MaxAttempts), DelayMS: int(call.Node.RetryPolicy.DelayMS)}}, nil
 			}

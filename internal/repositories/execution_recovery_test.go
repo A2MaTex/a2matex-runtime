@@ -104,6 +104,7 @@ func TestRecoveryReopensInterruptedTapExactlyOnce(t *testing.T) {
 	requireFinish(t, checkpoint, finish, 1, "6")
 	tap := start
 	tap.NodeID, tap.AttemptID, tap.ExpectedDeviceStatus = "tap_01", testExecutionID(51), constants.ExecutionRunning
+	tap.ExpectedSequence = 1
 	tap.Now = finish.Now.Add(time.Second)
 	requireBegin(t, checkpoint, tap, 2, "7")
 	before, err := repo.Attempts(t.Context(), tap.DeviceExecutionID, 0, 0)

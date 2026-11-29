@@ -80,11 +80,9 @@ func (tx Tx) CheckpointState(ctx context.Context, ref execution.AttemptRef, atte
 func (tx Tx) InsertAttempt(ctx context.Context, request execution.BeginAttemptRequest, sequence int64) error {
 	const query = `INSERT INTO node_attempts(id, device_execution_id, sequence, node_id, attempt_number, status, started_at)
 	SELECT ?, ?, ?, ?, ?, 'RUNNING', ?
-	WHERE NOT EXISTS(SELECT 1 FROM node_attempts WHERE id = ?)
-	AND NOT EXISTS(SELECT 1 FROM node_attempts WHERE device_execution_id = ? AND node_id = ? AND attempt_number = ?)`
+	WHERE NOT EXISTS(SELECT 1 FROM node_attempts WHERE id = ?)`
 	return tx.updateExpected(ctx, "insert_node_attempt", query, request.AttemptID, request.DeviceExecutionID, sequence,
-		request.NodeID, request.AttemptNumber, request.Now.UnixMilli(), request.AttemptID,
-		request.DeviceExecutionID, request.NodeID, request.AttemptNumber)
+		request.NodeID, request.AttemptNumber, request.Now.UnixMilli(), request.AttemptID)
 }
 
 func (tx Tx) StartDevice(ctx context.Context, request execution.BeginAttemptRequest) error {

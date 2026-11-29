@@ -1,6 +1,10 @@
 package adb
 
-import "github.com/A2MaTex/a2matex-runtime/pkg/constants"
+import (
+	"slices"
+
+	"github.com/A2MaTex/a2matex-runtime/pkg/constants"
+)
 
 // DeviceCommand is an internal A4 command with no device or executable fields.
 type DeviceCommand interface {
@@ -54,6 +58,17 @@ type PressHomeCommand struct{}
 
 func (PressBackCommand) deviceCommand() {}
 func (PressHomeCommand) deviceCommand() {}
+
+// KeyEventCommand carries one allowlisted Android key, without target or flags.
+type KeyEventCommand struct {
+	KeyCode string
+}
+
+func (KeyEventCommand) deviceCommand() {}
+
+func (c KeyEventCommand) Valid() bool {
+	return slices.Contains(constants.AndroidKeyCodes(), c.KeyCode)
+}
 
 // InputTextCommand carries the exact text for the currently focused field.
 type InputTextCommand struct {

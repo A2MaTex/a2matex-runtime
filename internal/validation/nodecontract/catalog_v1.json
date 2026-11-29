@@ -510,5 +510,27 @@
     "bindingKinds": [
       "LITERAL"
     ]
+  },
+  {
+    "type": "android.key_event",
+    "runtimeHandler": "android.key_event",
+    "defaultTimeoutMs": 30000,
+    "minimumRuntimeVersion": "0.1.1",
+    "capabilities": [
+      "android.device.control"
+    ],
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    },
+    "bindingKinds": []
   }
 ]

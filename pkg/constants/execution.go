@@ -37,6 +37,7 @@ const (
 	MaxRetryDelayMS                 = 60_000
 	MaxRuntimeErrorMessageChars     = 500
 	CheckpointTimeout               = 5 * time.Second
+	StoreMigrationCleanupTimeout    = 5 * time.Second
 )
 
 const (
