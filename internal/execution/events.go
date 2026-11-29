@@ -79,6 +79,7 @@ type EventReader interface {
 }
 
 type EventRetentionRepository interface {
+	AttemptMaintenanceRepository
 	PruneEvents(context.Context, int, int) (int, error)
 	EventMaintenance() <-chan struct{}
 }

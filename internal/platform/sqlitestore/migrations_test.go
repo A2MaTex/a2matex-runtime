@@ -41,7 +41,11 @@ func oldMigrationStore(t *testing.T) (*sql.DB, fstest.MapFS) {
 	}
 	t.Cleanup(func() { _ = db.Close() })
 	files := migrationFiles(t)
-	delete(files, "migrations/"+repeatedNodeVisitsMigration)
+	for name := range files {
+		if name >= "migrations/"+repeatedNodeVisitsMigration {
+			delete(files, name)
+		}
+	}
 	if _, err := migrate(t.Context(), db, files); err != nil {
 		t.Fatal(err)
 	}
@@ -127,7 +131,7 @@ func TestRepeatedVisitMigrationPreservesHistory(t *testing.T) {
 	seedMigrationHistory(t, db)
 	before := migrationHistory(t, db)
 	report, err := migrate(t.Context(), db, migrations)
-	if err != nil || len(report.Applied) != 1 || report.Applied[0].Filename != repeatedNodeVisitsMigration {
+	if err != nil || len(report.Applied) == 0 || report.Applied[0].Filename != repeatedNodeVisitsMigration {
 		t.Fatalf("upgrade: %+v %v", report, err)
 	}
 	if after := migrationHistory(t, db); !reflect.DeepEqual(before, after) {
@@ -203,7 +207,7 @@ func TestRepeatedVisitMigrationRollback(t *testing.T) {
 			if _, err := db.ExecContext(t.Context(), `INSERT INTO node_attempts VALUES ('second','d',2,'tap',1,'SUCCEEDED',3,4,'{}',NULL)`); err == nil {
 				t.Fatal("failed rebuild changed original uniqueness")
 			}
-			if report, err := migrate(t.Context(), db, migrations); err != nil || len(report.Applied) != 1 {
+			if report, err := migrate(t.Context(), db, migrations); err != nil || len(report.Applied) == 0 || report.Applied[0].Filename != repeatedNodeVisitsMigration {
 				t.Fatalf("failed rebuild changed version: %+v %v", report, err)
 			}
 		})
@@ -250,7 +254,7 @@ INSERT INTO fk_test SELECT foreign_keys FROM pragma_foreign_keys;
 DROP TABLE fk_test;
 `)}
 	report, err := migrate(t.Context(), db, files)
-	if err != nil || len(report.Applied) != 2 || report.Applied[0].Filename != repeatedNodeVisitsMigration || report.Applied[1].Version != 20261129114433 {
+	if err != nil || len(report.Applied) < 2 || report.Applied[0].Filename != repeatedNodeVisitsMigration || report.Applied[1].Version != 20261129114433 {
 		t.Fatalf("ordered migrations: %+v %v", report, err)
 	}
 	assertForeignKeys(t, db)
@@ -260,6 +264,9 @@ DROP TABLE fk_test;
 	}
 	provider, err := goose.NewProvider(goose.DialectSQLite3, db, source, goose.WithDisableGlobalRegistry(true))
 	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := provider.DownTo(t.Context(), 20261129114433); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := provider.Down(t.Context()); err != nil { // Test-only enforcement migration.
@@ -284,4 +291,60 @@ DROP TABLE fk_test;
 		t.Fatal("downgrade did not restore uniqueness")
 	}
 	assertForeignKeys(t, db)
+}
+
+func TestAttemptRetentionIndexMigrationPreservesHistoryAndDown(t *testing.T) {
+	db, err := openDatabase(t.Context(), filepath.Join(t.TempDir(), databaseName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	files := migrationFiles(t)
+	delete(files, "migrations/20261129192317_execution_attempt_retention.sql")
+	if _, err := migrate(t.Context(), db, files); err != nil {
+		t.Fatal(err)
+	}
+	seedMigrationHistory(t, db)
+	before := migrationHistory(t, db)
+	report, err := migrate(t.Context(), db, migrations)
+	if err != nil || len(report.Applied) != 1 || report.Applied[0].Version != 20261129192317 {
+		t.Fatal(report, err)
+	}
+	if !reflect.DeepEqual(before, migrationHistory(t, db)) {
+		t.Fatal("index migration changed data")
+	}
+	assertForeignKeys(t, db)
+	source, err := fs.Sub(migrations, "migrations")
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider, err := goose.NewProvider(goose.DialectSQLite3, db, source, goose.WithDisableGlobalRegistry(true))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := provider.Down(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(before, migrationHistory(t, db)) {
+		t.Fatal("index down changed data")
+	}
+	var indexes int
+	if err := db.QueryRowContext(t.Context(), "SELECT count(*) FROM sqlite_schema WHERE name='execution_events_node_attempt_id'").Scan(&indexes); err != nil || indexes != 0 {
+		t.Fatal(indexes, err)
+	}
+	// A failed index migration must roll back its ledger and schema together.
+	faulty := migrationFiles(t)
+	faulty["migrations/20261129192317_execution_attempt_retention.sql"].Data = []byte("-- +goose Up\nCREATE INDEX execution_events_node_attempt_id ON execution_events(node_attempt_id);\nINVALID SQL;\n")
+	if _, err := migrate(t.Context(), db, faulty); err == nil {
+		t.Fatal("failed index migration succeeded")
+	}
+	if err := db.QueryRowContext(t.Context(), "SELECT count(*) FROM sqlite_schema WHERE name='execution_events_node_attempt_id'").Scan(&indexes); err != nil || indexes != 0 {
+		t.Fatal("failed migration leaked index", indexes, err)
+	}
+	if !reflect.DeepEqual(before, migrationHistory(t, db)) {
+		t.Fatal("failed index migration changed history")
+	}
+	if report, err := migrate(t.Context(), db, migrations); err != nil || len(report.Applied) != 1 {
+		t.Fatal("migration retry", report, err)
+	}
 }

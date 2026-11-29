@@ -63,7 +63,7 @@ prove a live workflow finished; that comes from the run snapshot.
 | Case | Expected |
 | --- | --- |
 | Repeat a completed page | Same saved IDs and values; no extra execution. |
-| Known device, afterSequence beyond its last attempt | 200 `{"attempts":[],"nextAfterSequence":null}`. |
+| Known device, afterSequence beyond its last attempt | 200 with empty attempts, null continuation, actual `firstRetainedSequence` and `historyTruncated` (false for this unpruned fixture). |
 | Valid unknown DeviceExecution UUID | 404 RESOURCE_NOT_FOUND. |
 | Invalid/uppercase/non-v4 path ID | 400 INVALID_REQUEST. |
 | limit0/101, empty/duplicate parameter, unknown key, signed/decimal value | 400 INVALID_REQUEST. |

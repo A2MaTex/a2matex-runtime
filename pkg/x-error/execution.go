@@ -6,6 +6,7 @@ var (
 	ErrExecutionNotFound      = errors.New("execution record not found")
 	ErrExecutionInvalidInput  = errors.New("invalid execution repository input")
 	ErrExecutionPersistence   = errors.New("execution persistence failed")
+	ErrExecutionBusy          = errors.New("execution store is temporarily busy")
 	ErrExecutionCommitUnknown = errors.New("execution commit outcome unknown")
 	ErrExecutionStaleState    = errors.New("execution state no longer matches")
 	ErrEventCursorExpired     = errors.New("execution event cursor expired")

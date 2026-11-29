@@ -134,6 +134,15 @@ func (s *ExecutionRepository) Attempts(ctx context.Context, deviceID string, aft
 		if !exists {
 			return xerror.ErrExecutionNotFound
 		}
+		var first sql.NullInt64
+		if err := tx.QueryRowContext(ctx, "SELECT min(sequence) FROM node_attempts WHERE device_execution_id = ?", deviceID).Scan(&first); err != nil {
+			return storageError(ctx, "read_first_retained_attempt", err)
+		}
+		if first.Valid {
+			page.FirstRetainedSequence = &first.Int64
+			page.HistoryTruncated = first.Int64 > 1
+		}
+		previous := afterSequence
 		const query = `SELECT id,sequence,node_id,attempt_number,status,started_at,finished_at,output_json,error_json
 			FROM node_attempts WHERE device_execution_id = ? AND sequence > ? ORDER BY sequence LIMIT ?`
 		rows, err := tx.QueryContext(ctx, query, deviceID, afterSequence, limit+1)
@@ -157,6 +166,10 @@ func (s *ExecutionRepository) Attempts(ctx context.Context, deviceID string, aft
 			}
 			attempt.StartedAt, attempt.FinishedAt = stamp(started), nullableStamp(finished)
 			attempt.Output, attempt.Error = output, attemptError
+			// Both sequences are nonnegative and ordered: subtraction avoids
+			// overflowing afterSequence+1 at the largest accepted cursor.
+			page.HistoryTruncated = page.HistoryTruncated || attempt.Sequence-previous > 1
+			previous = attempt.Sequence
 			page.Attempts = append(page.Attempts, attempt)
 		}
 		if err := rows.Err(); err != nil {

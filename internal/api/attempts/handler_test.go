@@ -80,7 +80,7 @@ func TestHistoryQueryDefaultsAndRequestContext(t *testing.T) {
 			}}
 			r, token := router(t, source, io.Discard)
 			out := send(r, token, req)
-			if out.Code != 200 || source.calls != 1 || out.Body.String() != `{"attempts":[],"nextAfterSequence":null}` || out.Header().Get("Cache-Control") != "no-store" {
+			if out.Code != 200 || source.calls != 1 || out.Body.String() != `{"attempts":[],"nextAfterSequence":null,"historyTruncated":false,"firstRetainedSequence":null}` || out.Header().Get("Cache-Control") != "no-store" {
 				t.Fatal(out.Code, source.calls, out.Body.String())
 			}
 		})

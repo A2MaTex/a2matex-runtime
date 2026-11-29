@@ -194,7 +194,14 @@ func BenchmarkRunnerBaseline(b *testing.B) {
 			if err := maintenance.Start(b.Context()); err != nil {
 				b.Fatal(err)
 			}
-			b.Cleanup(func() { _ = maintenance.Shutdown(context.Background()) })
+			b.Cleanup(func() {
+				if err := maintenance.Shutdown(context.Background()); err != nil {
+					b.Error(err)
+				}
+				if err := maintenance.Wait(); err != nil {
+					b.Error(err)
+				}
+			})
 			runner := baselineRunner(b, device, checkpoints)
 			ctx, cancel := context.WithCancel(b.Context())
 			var consumers sync.WaitGroup
@@ -385,8 +392,8 @@ func baselineStorage(b *testing.B, store *sqlitestore.Store, expectedAttempts in
 	if err := store.DB().QueryRowContext(b.Context(), "SELECT (SELECT count(*) FROM node_attempts), (SELECT count(*) FROM execution_events)").Scan(&attempts, &events); err != nil {
 		b.Fatal(err)
 	}
-	if attempts != expectedAttempts {
-		b.Fatalf("attempt count %d, expected %d", attempts, expectedAttempts)
+	if attempts <= 0 || attempts > expectedAttempts {
+		b.Fatalf("retained attempt count %d, admitted %d", attempts, expectedAttempts)
 	}
 	for query, target := range map[string]*int{"PRAGMA page_size": &pageSize, "PRAGMA synchronous": &synchronous} {
 		if err := store.DB().QueryRowContext(b.Context(), query).Scan(target); err != nil {
@@ -413,5 +420,14 @@ func baselineStorage(b *testing.B, store *sqlitestore.Store, expectedAttempts in
 	b.ReportMetric(float64(total)/float64(attempts), "db-wal-B/attempt")
 	b.ReportMetric(float64(attempts), "retained-attempts")
 	b.ReportMetric(float64(events), "retained-events")
+	var eligible int
+	const backlog = `SELECT count(*) FROM node_attempts a WHERE a.finished_at IS NOT NULL AND a.status <> 'RUNNING'
+AND NOT EXISTS(SELECT 1 FROM execution_events e WHERE e.node_attempt_id=a.id)
+AND NOT EXISTS(SELECT 1 FROM artifacts f WHERE f.attempt_id=a.id)
+AND EXISTS(SELECT 1 FROM node_attempts newer WHERE newer.device_execution_id=a.device_execution_id AND newer.sequence>a.sequence)`
+	if err := store.DB().QueryRowContext(b.Context(), backlog).Scan(&eligible); err != nil {
+		b.Fatal(err)
+	}
+	b.ReportMetric(float64(eligible), "eligible-attempt-backlog")
 	b.Logf("Go=%s GOMAXPROCS=%d SQLite=%s page_size=%d synchronous=%d; db+WAL is a final snapshot, not bytes written", runtime.Version(), runtime.GOMAXPROCS(0), mode, pageSize, synchronous)
 }

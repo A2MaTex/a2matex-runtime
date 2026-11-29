@@ -78,8 +78,10 @@ type NodeAttempt struct {
 }
 
 type AttemptPage struct {
-	Attempts          []NodeAttempt `json:"attempts"`
-	NextAfterSequence *int64        `json:"nextAfterSequence"`
+	Attempts              []NodeAttempt `json:"attempts"`
+	NextAfterSequence     *int64        `json:"nextAfterSequence"`
+	HistoryTruncated      bool          `json:"historyTruncated"`
+	FirstRetainedSequence *int64        `json:"firstRetainedSequence"`
 }
 
 // Repository is the storage-independent execution persistence boundary.

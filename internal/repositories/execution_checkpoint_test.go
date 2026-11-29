@@ -362,6 +362,91 @@ func (s *unconfirmedCheckpointRepo) ReadCheckpoint(ctx context.Context, ref exec
 	return s.ExecutionRepository.ReadCheckpoint(ctx, ref)
 }
 
+type heldRetentionReadback struct {
+	*unconfirmedCheckpointRepo
+	entered chan struct{}
+	release chan struct{}
+}
+
+func (s *heldRetentionReadback) ReadCheckpoint(ctx context.Context, ref execution.AttemptRef) (execution.CheckpointState, int64, error) {
+	close(s.entered)
+	select {
+	case <-s.release:
+	case <-ctx.Done():
+		return execution.CheckpointState{}, 0, ctx.Err()
+	}
+	return s.unconfirmedCheckpointRepo.ReadCheckpoint(ctx, ref)
+}
+
+func TestRetentionPreservesPendingCheckpointAndSequenceFence(t *testing.T) {
+	repo, initial, admission := checkpointFixture(t, 1)
+	begin := beginFixture(admission, 0, 50)
+	if _, err := initial.BeginAttempt(t.Context(), begin); err != nil {
+		t.Fatal(err)
+	}
+	finish := finishFixture(begin)
+	finish.NextNodeID = "tap"
+	if _, err := initial.FinishAttempt(t.Context(), finish); err != nil {
+		t.Fatal(err)
+	}
+	begin.NodeID, begin.AttemptID, begin.ExpectedDeviceStatus = "tap", testExecutionID(51), constants.ExecutionRunning
+	begin.ExpectedSequence = 1
+	begin.Now = finish.Now.Add(time.Second)
+	if _, err := initial.BeginAttempt(t.Context(), begin); err != nil {
+		t.Fatal(err)
+	}
+	held := &heldRetentionReadback{unconfirmedCheckpointRepo: &unconfirmedCheckpointRepo{ExecutionRepository: repo, commit: true}, entered: make(chan struct{}), release: make(chan struct{})}
+	service := services.NewCheckpointService(held, nil)
+	t.Cleanup(func() { _ = service.Shutdown(context.Background()) })
+	finish = finishFixture(begin)
+	finish.NextNodeID = "switch"
+	done := make(chan error, 1)
+	go func() { _, err := service.FinishAttempt(t.Context(), finish); done <- err }()
+	select {
+	case <-held.entered:
+	case <-time.After(time.Second):
+		t.Fatal("finish did not reach read-back")
+	}
+	if _, err := repo.PruneEvents(t.Context(), 0, constants.EventPruneBatchSize); err != nil {
+		t.Fatal(err)
+	}
+	if removed := sweepAttempts(t, repo); removed != 1 {
+		t.Fatal("uncertain latest attempt lost", removed)
+	}
+	next := begin
+	next.NodeID = "switch"
+	next.AttemptID, next.ExpectedSequence, next.Now = testExecutionID(52), 2, finish.Now.Add(time.Second)
+	oldBegin := next
+	oldBegin.AttemptID, oldBegin.ExpectedSequence = testExecutionID(50), 0
+	blocked, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
+	defer cancel()
+	if _, err := service.BeginAttempt(blocked, next); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatal("another begin overtook read-back", err)
+	}
+	close(held.release)
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("finish failed to settle")
+	}
+	if result, err := initial.BeginAttempt(t.Context(), oldBegin); err != nil || result.Disposition != constants.CheckpointStale {
+		t.Fatal("pruned stale identity authorized begin", result, err)
+	}
+	result, err := initial.BeginAttempt(t.Context(), next)
+	if err != nil || result.Sequence != 3 || result.Disposition != constants.CheckpointCommitted {
+		t.Fatal("sequence reset after retention", result, err)
+	}
+	if removed := sweepAttempts(t, repo); removed != 1 {
+		t.Fatal("former latest never expired", removed)
+	}
+	if result, err := initial.FinishAttempt(t.Context(), finish); err != nil || result.Disposition != constants.CheckpointStale {
+		t.Fatal("pruned old completion advanced checkpoint", result, err)
+	}
+}
+
 func TestCheckpointReconcilesCommittedResultOnce(t *testing.T) {
 	repo, _, admission := checkpointFixture(t, 1)
 	uncertain := &unconfirmedCheckpointRepo{ExecutionRepository: repo, commit: true}

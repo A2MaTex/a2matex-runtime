@@ -140,8 +140,8 @@ func TestRenewalMigrationDownPreservesReceipts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Remove the later, empty repeated-visit migration before testing this receipt guard.
-	if _, err = provider.Down(t.Context()); err != nil {
+	// Remove later migrations before testing this receipt guard.
+	if _, err = provider.DownTo(t.Context(), 20261128133558); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = provider.Down(t.Context()); err == nil {

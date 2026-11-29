@@ -31,13 +31,18 @@ func (s *ExecutionRepository) EventWakeup() <-chan struct{} {
 
 func (s *ExecutionRepository) EventMaintenance() <-chan struct{} { return s.maintenance }
 
+// NotifyMaintenance coalesces protection-release work without waking SSE readers.
+func (s *ExecutionRepository) NotifyMaintenance() {
+	select {
+	case s.maintenance <- struct{}{}:
+	default:
+	}
+}
+
 func (s *ExecutionRepository) notifyEvents() {
 	s.eventMu.Lock()
 	close(s.eventWakeup)
 	s.eventWakeup = make(chan struct{})
 	s.eventMu.Unlock()
-	select {
-	case s.maintenance <- struct{}{}:
-	default:
-	}
+	s.NotifyMaintenance()
 }

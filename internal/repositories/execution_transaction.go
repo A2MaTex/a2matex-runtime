@@ -3,6 +3,7 @@ package repositories
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"time"
 
 	"github.com/A2MaTex/a2matex-runtime/internal/platform/sqlitestore"
@@ -85,7 +86,11 @@ func storageError(ctx context.Context, operation string, cause error) error {
 	if err := ctx.Err(); err != nil {
 		return xerror.WithOperation(operation, err)
 	}
-	return &xerror.OperationError{Operation: operation, Detail: sqlitestore.ErrorDetail(cause), Err: xerror.ErrExecutionPersistence}
+	failure := error(xerror.ErrExecutionPersistence)
+	if sqlitestore.IsBusy(cause) {
+		failure = errors.Join(failure, xerror.ErrExecutionBusy)
+	}
+	return &xerror.OperationError{Operation: operation, Detail: sqlitestore.ErrorDetail(cause), Err: failure}
 }
 
 func missingStore(ctx context.Context, operation string) error {

@@ -119,6 +119,31 @@ func TestHistoryCompiledMultiDeviceRunPagingAndActiveRefresh(t *testing.T) {
 			}
 		})
 	}
+	// Expire all old event references, then verify the actual HTTP response for
+	// a pruned boundary while the authoritative terminal results remain intact.
+	if _, err := f.repo.PruneEvents(t.Context(), 0, constants.EventPruneBatchSize); err != nil {
+		t.Fatal(err)
+	}
+	var position execution.AttemptSweepPosition
+	for {
+		page, err := f.repo.PruneAttempts(t.Context(), position)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if page.End {
+			break
+		}
+		position = page.Next
+	}
+	for _, device := range final.DeviceExecutions {
+		page := historyPage(t, f.snapshotFixture, device.ID, "?afterSequence=1", 200)
+		if !page.HistoryTruncated || page.FirstRetainedSequence == nil || *page.FirstRetainedSequence != 3 || len(page.Attempts) != 1 || page.Attempts[0].NodeID != "end" {
+			t.Fatal("pruned page did not expose truncation", page)
+		}
+	}
+	if snapshot, err := f.repo.SnapshotByID(t.Context(), final.RunGroup.ID); err != nil || snapshot.RunGroup.Status != constants.ExecutionSucceeded || f.delayCalls.Load() != calls {
+		t.Fatal("history expiration changed execution or redispatched", snapshot, err)
+	}
 }
 
 func TestHistoryKnownEmptyDeviceAndAuthentication(t *testing.T) {
@@ -127,7 +152,7 @@ func TestHistoryKnownEmptyDeviceAndAuthentication(t *testing.T) {
 	id := f.admission.Devices[0].DeviceExecutionID
 	before := f.counts(t)
 	page := historyPage(t, f.snapshotFixture, id, "", 200)
-	if len(page.Attempts) != 0 || page.NextAfterSequence != nil || f.counts(t) != before {
+	if len(page.Attempts) != 0 || page.NextAfterSequence != nil || page.HistoryTruncated || page.FirstRetainedSequence != nil || f.counts(t) != before {
 		t.Fatal("empty history changed state", page)
 	}
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/device-executions/invalid/attempts?limit=0", nil)

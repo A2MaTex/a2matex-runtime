@@ -57,7 +57,12 @@ Protected Product runs use the separate `/product-runs` route family.
 
 GET `/device-executions/{deviceExecutionId}/attempts` with `afterSequence` and
 `limit` for paged attempt history. Use the returned `nextAfterSequence` for the
-next page. Obtain screenshot artifact IDs from committed attempt output, then
+next page. Every page includes `firstRetainedSequence` and `historyTruncated`:
+old details can expire while run results remain. A pruned boundary returns the
+next retained attempts with 200, rather than an SSE cursor-expiry error. A null
+minimum means the device has never started; an empty page beyond its last attempt
+still carries its actual retained minimum. Obtain screenshot artifact IDs from
+committed attempt output, then
 GET `/artifacts/{artifactId}` using the same local Bearer token. Download returns
 the saved PNG and does not capture another frame. Attempt/artifact IDs belong to
 the specific device execution even if two screenshots contain identical pixels.
