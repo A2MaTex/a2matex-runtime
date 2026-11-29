@@ -25,7 +25,7 @@ import (
 
 // Every case uses a fresh signed J6 grant. No production trust, historical
 // expired fixture or unverified claim map is injected into the controller.
-func grant(t *testing.T) *executionlease.Verified {
+func grantMaterial(t *testing.T) (*executionlease.Verified, *executionlease.Verifier, ed25519.PrivateKey, string) {
 	t.Helper()
 	public, private, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
@@ -60,8 +60,9 @@ func grant(t *testing.T) *executionlease.Verified {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return verified.Grant
+	return verified.Grant, verifier, private, compact
 }
+func grant(t *testing.T) *executionlease.Verified { g, _, _, _ := grantMaterial(t); return g }
 
 type manualClock struct {
 	mu     sync.Mutex
@@ -294,4 +295,16 @@ func TestClockFailureAndPrivateSerialization(t *testing.T) {
 	if _, err := c.BeforeAttempt(t.Context(), 1); err == nil {
 		t.Fatal("broken clock restored authorization")
 	}
+}
+
+func (o *controlledOwner) QuiesceAuthorization(ctx context.Context, f GrantFence, mode constants.ProductQuiesceMode) (Quiescence, error) {
+	report, err := o.Quiesce(ctx, f.ExecutionID, f.Generation, mode)
+	report.Sequence = f.Sequence
+	return report, err
+}
+func (o *controlledOwner) ReleaseAuthorizedDefinition(ctx context.Context, f GrantFence) error {
+	return o.ReleaseDefinition(ctx, f.ExecutionID, f.Generation)
+}
+func (f pauseFunc) PauseAuthorization(ctx context.Context, _ GrantFence, _ constants.ProductQuiesceMode, r execution.GroupControlRequest) (execution.GroupControlResult, error) {
+	return f(ctx, r)
 }

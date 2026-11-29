@@ -24,6 +24,7 @@ type ProductGroup struct {
 	id                                                  string
 	mu                                                  sync.Mutex
 	checkpointMu                                        sync.Mutex
+	provenance                                          execution.ProductProvenance
 	loaded                                              *productworkflow.Loaded
 	worker                                              *runner.Runner
 	devices                                             []runner.Request
@@ -42,12 +43,13 @@ type ProductGroup struct {
 	monitorDone                                         chan struct{}
 	controls                                            sync.WaitGroup
 	hold, userPause, paused, expiring, cancelled, ended bool
+	renewing, authorizationResumePending                bool
 	pending                                             string
 	failure                                             error
 }
 
-func (l *Service) PrepareProduct(id string, loaded *productworkflow.Loaded, worker *runner.Runner, devices []runner.Request, grant *executionlease.Verified) (*ProductGroup, error) {
-	if loaded == nil || loaded.Document == nil || worker == nil || len(devices) == 0 {
+func (l *Service) PrepareProduct(id string, loaded *productworkflow.Loaded, worker *runner.Runner, devices []runner.Request, grant *executionlease.Verified, provenance execution.ProductProvenance) (*ProductGroup, error) {
+	if !execution.ValidProductProvenance(&provenance) || loaded == nil || loaded.Document == nil || worker == nil || len(devices) == 0 {
 		return nil, xerror.ErrExecutionLifecycleInvalid
 	}
 	l.mu.Lock()
@@ -70,7 +72,7 @@ func (l *Service) PrepareProduct(id string, loaded *productworkflow.Loaded, work
 		return nil, err
 	}
 	ctx, cancel := context.WithCancel(owner)
-	p := &ProductGroup{lifecycle: l, id: id, loaded: loaded, worker: worker, devices: devices, states: states, terminal: make([]bool, len(devices)), store: store, ctx: ctx, cancel: cancel, wake: make(chan struct{}, 1), done: make(chan struct{}), monitorDone: make(chan struct{})}
+	p := &ProductGroup{lifecycle: l, id: id, provenance: provenance, loaded: loaded, worker: worker, devices: devices, states: states, terminal: make([]bool, len(devices)), store: store, ctx: ctx, cancel: cancel, wake: make(chan struct{}, 1), done: make(chan struct{}), monitorDone: make(chan struct{})}
 	for i, device := range devices {
 		deviceID := device.DeviceExecutionID
 		device.Variables = bindings.VariableView{RunGroupID: id, DeviceExecutionID: deviceID, Lookup: func(ctx context.Context, scope constants.VariableScope, name string) (json.RawMessage, bool, error) {
@@ -208,6 +210,10 @@ func (p *ProductGroup) run() {
 			case <-p.ctx.Done():
 				return
 			case <-p.wake:
+				if err := p.resumeAuthorization(); err != nil {
+					p.Fail(err)
+					return
+				}
 				continue
 			}
 		}
@@ -247,6 +253,11 @@ func (p *ProductGroup) run() {
 			p.Fail(xerror.ErrExecutionLifecycleInvalid)
 			return
 		}
+		if err := p.resumeAuthorization(); err != nil {
+			p.Fail(err)
+			return
+		}
+
 	}
 }
 func (p *ProductGroup) runDevice(ctx context.Context, worker *runner.Runner, index int) {

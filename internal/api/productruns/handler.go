@@ -15,6 +15,7 @@ import (
 )
 
 type Service interface {
+	Renew(context.Context, string, productrun.RenewalRequest) (productrun.AuthorizationView, error)
 	Start(context.Context, productrun.Request) (productrun.Result, error)
 	ByID(context.Context, string) (productrun.Snapshot, error)
 	Active(context.Context) (productrun.Snapshot, error)
@@ -149,6 +150,12 @@ func failure(ctx *gin.Context, cause error) {
 	case errors.Is(cause, xerror.ErrProductRunConflict), errors.Is(cause, xerror.ErrProductSessionConflict):
 		status = http.StatusConflict
 		code, message = constants.APIErrorCodeIdempotencyConflict, constants.APIErrorMessageIdempotencyConflict
+	case errors.Is(cause, xerror.ErrProductAuthorizationExpired):
+		status = http.StatusConflict
+		code, message = constants.APIErrorCodeAuthorizationExpired, constants.ProductAuthorizationExpiredMessage
+	case errors.Is(cause, xerror.ErrExecutionControlState):
+		status = http.StatusConflict
+		code, message = constants.APIErrorCodeInvalidExecutionState, constants.APIErrorMessageInvalidExecutionState
 	case errors.Is(cause, xerror.ErrProductSessionBusy):
 		status = http.StatusConflict
 		code, message = constants.APIErrorCodeRuntimeBusy, constants.APIErrorMessageRuntimeBusy
@@ -170,8 +177,32 @@ func failure(ctx *gin.Context, cause error) {
 		code, message = constants.ADBUnavailable, constants.APIErrorMessageAdmissionADBUnavailable
 	case errors.Is(cause, xerror.ErrProductRunUnavailable), errors.Is(cause, xerror.ErrExecutionStopping):
 		status = http.StatusServiceUnavailable
-	case errors.Is(cause, xerror.ErrExecutionPersistence), errors.Is(cause, xerror.ErrExecutionCommitUnknown), errors.Is(cause, xerror.ErrRecoveryIntegrity):
+	case errors.Is(cause, xerror.ErrExecutionPersistence), errors.Is(cause, xerror.ErrExecutionCommitUnknown), errors.Is(cause, xerror.ErrRecoveryIntegrity), errors.Is(cause, xerror.ErrExecutionStaleState):
 		code, message = constants.PersistenceFailed, constants.APIErrorMessageAdmissionPersistenceFailed
 	}
 	apiresponse.AbortWithCause(ctx, status, apiresponse.Error{Code: code, Message: message}, xerror.WithOperation("product_run_request", cause))
+}
+
+func (h *Handler) Renew(ctx *gin.Context) {
+	id := ctx.Param("runGroupId")
+	if !execution.ValidID(id) {
+		failure(ctx, xerror.ErrProductSessionInvalid)
+		return
+	}
+	request, err := decodeRenewal(ctx)
+	if err != nil {
+		failure(ctx, err)
+		return
+	}
+	if h == nil || h.service == nil {
+		failure(ctx, xerror.ErrProductRunUnavailable)
+		return
+	}
+	view, err := h.service.Renew(ctx.Request.Context(), id, request)
+	if err != nil {
+		failure(ctx, err)
+		return
+	}
+	ctx.Header("Cache-Control", "no-store")
+	ctx.JSON(http.StatusOK, view)
 }

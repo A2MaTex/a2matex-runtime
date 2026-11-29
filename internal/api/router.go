@@ -89,6 +89,7 @@ func newRouter(
 		v1.GET("/product-runs/active", productRuns.Active)
 		v1.GET("/product-runs/:runGroupId", productRuns.ByID)
 		v1.POST("/product-runs/:runGroupId/actions", productRuns.Action)
+		v1.POST("/product-runs/:runGroupId/authorization/renew", productRuns.Renew)
 		router.NoRoute(foundation.NotFound)
 	}
 

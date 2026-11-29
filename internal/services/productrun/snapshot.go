@@ -94,7 +94,10 @@ func (s *Service) project(ctx context.Context, raw execution.Snapshot) (Snapshot
 		if auth.ExecutionID != raw.RunGroup.ID || auth.RuntimeSessionID != p.RuntimeSessionID || auth.LeaseFamilyID != p.LeaseFamilyID {
 			return Snapshot{}, xerror.ErrRecoveryIntegrity
 		}
-		if auth.Phase == constants.ProductAuthorizationExpiring {
+		if auth.Phase == constants.ProductAuthorizationEnded {
+			return result, nil
+		}
+		if auth.Sequence != p.Sequence || !auth.RefreshAt.Equal(p.RefreshAfter) || !auth.ExpiresAt.Equal(p.ExpiresAt) || auth.Phase == constants.ProductAuthorizationExpiring {
 			return Snapshot{}, xerror.ErrProductRunUnavailable
 		}
 		result.Authorization.State = string(auth.Phase)

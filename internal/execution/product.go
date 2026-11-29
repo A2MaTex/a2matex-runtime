@@ -1,9 +1,49 @@
 package execution
 
 import (
+	"context"
 	packagevalidation "github.com/A2MaTex/a2matex-runtime/internal/validation/productpackage"
 	"time"
 )
+
+// ProductMutation is safe retry identity, never a copy of its authorization body.
+type ProductMutation struct {
+	RequestID, Operation, RunGroupID, RuntimeSessionID, LeaseFamilyID, LeaseID, Fingerprint string
+	Sequence                                                                                int64
+	CreatedAt                                                                               time.Time
+}
+
+func (m ProductMutation) Matches(other ProductMutation) bool {
+	return m.RequestID == other.RequestID && m.Operation == other.Operation && m.RunGroupID == other.RunGroupID &&
+		m.RuntimeSessionID == other.RuntimeSessionID && m.LeaseFamilyID == other.LeaseFamilyID &&
+		m.LeaseID == other.LeaseID && m.Sequence == other.Sequence && m.Fingerprint == other.Fingerprint
+}
+
+type ProductRenewalChange struct {
+	Expected, Candidate ProductProvenance
+	Receipt             ProductMutation
+}
+type ProductRenewalAck struct {
+	Receipt  ProductMutation
+	Replayed bool
+}
+type ProductAuthorizationState struct {
+	Provenance ProductProvenance
+	Status     string
+}
+type ProductAuthorizationStore interface {
+	ProductAuthorizationState(context.Context, string) (ProductAuthorizationState, error)
+	ProductMutationByRequest(context.Context, string) (ProductMutation, bool, error)
+	CommitProductRenewal(context.Context, ProductRenewalChange) (ProductRenewalAck, error)
+}
+
+func (p ProductProvenance) Equal(other ProductProvenance) bool {
+	if !p.RefreshAfter.Equal(other.RefreshAfter) || !p.ExpiresAt.Equal(other.ExpiresAt) {
+		return false
+	}
+	p.RefreshAfter, p.ExpiresAt = other.RefreshAfter, other.ExpiresAt
+	return p == other
+}
 
 // ProductProvenance contains safe durable identity, never execution material.
 type ProductProvenance struct {

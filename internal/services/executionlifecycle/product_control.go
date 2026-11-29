@@ -106,11 +106,11 @@ func (l *Service) productAction(ctx context.Context, id, action string) (constan
 	p.mu.Unlock()
 	go func() {
 		defer p.controls.Done()
-		defer func() { p.mu.Lock(); p.pending = ""; p.mu.Unlock() }()
+		defer func() { p.mu.Lock(); p.pending = ""; p.mu.Unlock(); p.signal() }()
 		work, cancel := l.cleanupContext(p.ctx)
 		defer cancel()
 		if action == constants.RunActionPause {
-			report, err := p.quiesce(work, p.id, constants.ProductInitialGeneration, constants.ProductQuiesceBudget, false)
+			report, err := p.quiesce(work, p.id, constants.ProductInitialGeneration, constants.ProductQuiesceBudget, false, nil)
 			if err == nil && !report.Terminal {
 				_, err = p.Pause(work, execution.GroupControlRequest{RunGroupID: p.id, Now: time.Now().UTC(), Members: report.Members})
 			}
@@ -119,7 +119,7 @@ func (l *Service) productAction(ctx context.Context, id, action string) (constan
 			}
 			return
 		}
-		report, err := p.quiesce(work, p.id, constants.ProductInitialGeneration, constants.ProductQuiesceBudget, false)
+		report, err := p.quiesce(work, p.id, constants.ProductInitialGeneration, constants.ProductQuiesceBudget, false, nil)
 		if err != nil {
 			if !errors.Is(err, context.Canceled) {
 				p.Fail(err)

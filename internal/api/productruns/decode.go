@@ -197,3 +197,23 @@ func optionalDirectory(ctx *gin.Context) error {
 	}
 	return nil
 }
+
+func decodeRenewal(ctx *gin.Context) (productrun.RenewalRequest, error) {
+	var request productrun.RenewalRequest
+	if err := optionalDirectory(ctx); err != nil {
+		return request, err
+	}
+	raw, err := readBody(ctx, constants.ProductAuthorizationMutationMaxBytes)
+	if err != nil {
+		return request, err
+	}
+	if !object(raw, "requestId", "runtimeSessionId", "authorization") {
+		return request, xerror.ErrProductSessionInvalid
+	}
+	var root map[string]json.RawMessage
+	_ = json.Unmarshal(raw, &root)
+	if !object(root["authorization"], "lease", "serverTime") || json.Unmarshal(raw, &request) != nil || !productrun.ValidRenewal(request) {
+		return request, xerror.ErrProductSessionInvalid
+	}
+	return request, nil
+}
