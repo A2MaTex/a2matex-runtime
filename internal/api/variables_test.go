@@ -8,15 +8,223 @@ import (
 	"net/http/httptest"
 	"os"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/A2MaTex/a2matex-runtime/internal/execution/ir"
+	"github.com/A2MaTex/a2matex-runtime/internal/handlers/registry"
 	"github.com/A2MaTex/a2matex-runtime/internal/validation/editorgraph"
 	"github.com/A2MaTex/a2matex-runtime/internal/validation/nodecontract"
 	validationservice "github.com/A2MaTex/a2matex-runtime/internal/validation/service"
 	"github.com/A2MaTex/a2matex-runtime/pkg/constants"
+	xerror "github.com/A2MaTex/a2matex-runtime/pkg/x-error"
 	"github.com/google/uuid"
 )
+
+func compileLoopExample(t *testing.T, f *startFixture, filename string, change ...func(*editorgraph.Graph)) (json.RawMessage, editorgraph.Graph) {
+	t.Helper()
+	raw, err := os.ReadFile("../../examples/t09/compile-" + filename + ".json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var example struct {
+		EditorGraph editorgraph.Graph `json:"editorGraph"`
+		InputSchema json.RawMessage   `json:"inputSchema"`
+	}
+	if err := json.Unmarshal(raw, &example); err != nil {
+		t.Fatal(err)
+	}
+	for _, apply := range change {
+		apply(&example.EditorGraph)
+	}
+	post := func(route string, body any) *httptest.ResponseRecorder {
+		encoded, err := json.Marshal(body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/"+route, bytes.NewReader(encoded))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer "+f.token)
+		out := httptest.NewRecorder()
+		f.router.ServeHTTP(out, req)
+		return out
+	}
+	valid := post("workflow-validation", map[string]any{"editorGraph": example.EditorGraph})
+	if valid.Code != http.StatusOK || !strings.Contains(valid.Body.String(), `"status":"VALID"`) {
+		t.Fatal(valid.Code, valid.Body.String())
+	}
+	out := post("workflow-compilation", example)
+	var result validationservice.CompilationResult
+	if err := json.Unmarshal(out.Body.Bytes(), &result); err != nil || out.Code != http.StatusOK || result.Validation.Status != "VALID" {
+		t.Fatal(out.Code, out.Body.String(), err)
+	}
+	var document ir.Document
+	if err := json.Unmarshal(result.RuntimeIR, &document); err != nil || document.MinimumRuntimeVersion != "0.2.0" {
+		t.Fatal("loop version", document, err)
+	}
+	return result.RuntimeIR, example.EditorGraph
+}
+
+func TestLoopExamplesFiniteReplayAndDeviceIsolation(t *testing.T) {
+	for _, mode := range []string{"finite", "two isolated", "failed sibling"} {
+		t.Run(mode, func(t *testing.T) {
+			count := 1
+			if mode != "finite" {
+				count = 2
+			}
+			entered := make(chan registry.Invocation, count)
+			release := []chan struct{}{make(chan struct{}), make(chan struct{})}
+			var calls atomic.Int32
+			f := multiDeviceStart(t, count, func(ctx context.Context, call registry.Invocation) (map[string]any, error) {
+				calls.Add(1)
+				select {
+				case entered <- call:
+				case <-ctx.Done():
+					return nil, ctx.Err()
+				}
+				i := 0
+				if call.ADBSerial == "device-1" {
+					i = 1
+				}
+				select {
+				case <-release[i]:
+				case <-ctx.Done():
+					return nil, ctx.Err()
+				}
+				if mode == "failed sibling" && i == 0 {
+					return nil, xerror.CommandError{Code: constants.CommandFailed, Message: "controlled Tap failure"}
+				}
+				return map[string]any{}, nil
+			})
+			if mode == "finite" {
+				compileLoopExample(t, f, "forever-tap")
+				compileLoopExample(t, f, "forever-delay")
+			}
+			names := make(map[string]string)
+			f.request.RuntimeIR, _ = compileLoopExample(t, f, "finite-tap", func(g *editorgraph.Graph) {
+				for _, n := range g.Nodes {
+					var name string
+					json.Unmarshal(n.Editor["name"], &name)
+					names[name] = n.ID
+				}
+				if count == 1 {
+					return
+				}
+				id, rule := uuid.NewString(), uuid.NewString()
+				names["verify_local_flag"] = id
+				g.Nodes = append(g.Nodes, editorgraph.Node{
+					ID: id, Type: constants.SwitchNodeType,
+					Config:      editorgraph.JSONObject{"rules": json.RawMessage(`[{"id":"` + rule + `","operator":"IS_TRUE"}]`)},
+					Bindings:    editorgraph.JSONObject{"value": json.RawMessage(`{"kind":"FLOW_VARIABLE","name":"continue_run"}`)},
+					ErrorPolicy: constants.ErrorPolicyStop, Editor: editorgraph.JSONObject{},
+				})
+				for i := range g.Edges {
+					if g.Edges[i].SourceNodeID == names["Tap"] {
+						g.Edges[i].TargetNodeID = id
+					}
+				}
+				g.Edges = append(g.Edges, editorgraph.Edge{ID: uuid.NewString(), SourceNodeID: id, SourcePort: rule, TargetNodeID: names["clear_flag"]}, editorgraph.Edge{ID: uuid.NewString(), SourceNodeID: id, SourcePort: "default", TargetNodeID: names["End"]})
+			})
+			for i := range f.request.Devices {
+				f.request.Devices[i].Inputs = json.RawMessage(`{"continueRun":true}`)
+			}
+			created := f.post(t, t.Context(), f.request, http.StatusCreated)
+			for range count {
+				select {
+				case call := <-entered:
+					if string(call.Inputs["xPercent"]) != "50" {
+						t.Fatal("cross-device input", call)
+					}
+				case <-time.After(3 * time.Second):
+					t.Fatal("Tap not entered")
+				}
+			}
+			close(release[0])
+			if count == 2 {
+				deadline := time.Now().Add(3 * time.Second)
+				for {
+					s, err := f.repo.SnapshotByID(t.Context(), created.RunGroup.ID)
+					if err != nil {
+						t.Fatal(err)
+					}
+					status := s.DeviceExecutions[0].Status
+					if status == constants.ExecutionSucceeded || status == constants.ExecutionFailed {
+						break
+					}
+					if time.Now().After(deadline) {
+						t.Fatal("first member did not settle")
+					}
+					time.Sleep(time.Millisecond)
+				}
+				// Member 0 has cleared its flag; member 1 must still read its own true flag.
+				close(release[1])
+			}
+			status := constants.ExecutionSucceeded
+			if mode == "failed sibling" {
+				status = constants.ExecutionFailed
+			}
+			final := f.settled(t, created.RunGroup.ID, status)
+			for i, d := range final.DeviceExecutions {
+				page, err := f.repo.Attempts(t.Context(), d.ID, 0, constants.MaxAttemptPageSize)
+				if err != nil {
+					t.Fatal(err)
+				}
+				trace := []string{"Start", "initialize_flag", "Switch", "Tap"}
+				failed := mode == "failed sibling" && i == 0
+				if !failed {
+					if count == 2 {
+						trace = append(trace, "verify_local_flag")
+					}
+					trace = append(trace, "clear_flag", "Switch", "End")
+				}
+				if len(page.Attempts) != len(trace) {
+					t.Fatal("trace length", page)
+				}
+				for j, a := range page.Attempts {
+					if a.NodeID != names[trace[j]] || a.Sequence != int64(j+1) || a.AttemptNumber != 1 {
+						t.Fatal("loop trace", page)
+					}
+				}
+				want := constants.ExecutionSucceeded
+				if failed {
+					want = constants.ExecutionFailed
+				}
+				if d.Status != want {
+					t.Fatal("sibling outcome overwritten", d)
+				}
+			}
+			before := f.counts(t)
+			replayed := f.post(t, t.Context(), f.request, http.StatusOK)
+			if replayed.RunGroup.ID != created.RunGroup.ID || f.counts(t) != before || calls.Load() != int32(count) {
+				t.Fatal("replay dispatched")
+			}
+			if count == 1 {
+				f.request.RequestID = uuid.NewString()
+				f.request.Devices[0].Inputs = json.RawMessage(`{"continueRun":false}`)
+				skipped := f.post(t, t.Context(), f.request, http.StatusCreated)
+				f.settled(t, skipped.RunGroup.ID, constants.ExecutionSucceeded)
+				page, err := f.repo.Attempts(t.Context(), skipped.DeviceExecutions[0].ID, 0, constants.MaxAttemptPageSize)
+				if err != nil || len(page.Attempts) != 4 || calls.Load() != 1 {
+					t.Fatal("false condition did not skip Tap", page, err)
+				}
+				f.request.RequestID = uuid.NewString()
+				f.request.Devices[0].Inputs = json.RawMessage(`{"continueRun":true}`)
+				fresh := f.post(t, t.Context(), f.request, http.StatusCreated)
+				f.settled(t, fresh.RunGroup.ID, constants.ExecutionSucceeded)
+				if fresh.RunGroup.ID == created.RunGroup.ID || calls.Load() != 2 {
+					t.Fatal("fresh run did not start fresh")
+				}
+			}
+			if mode == "failed sibling" {
+				view := runAction(t, f, created.RunGroup.ID, "CANCEL", http.StatusConflict)
+				if view.RunGroup.Summary.Failed != 1 || view.RunGroup.Summary.Succeeded != 1 || f.counts(t) != before {
+					t.Fatal("late Cancel overwrote terminal members", view)
+				}
+			}
+		})
+	}
+}
 
 func TestVariableCompileStartPollAndReplay(t *testing.T) {
 	f := startStore(t)

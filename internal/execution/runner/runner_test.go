@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -22,6 +23,7 @@ import (
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/end"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/registry"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/start"
+	"github.com/A2MaTex/a2matex-runtime/internal/handlers/switcher"
 	"github.com/A2MaTex/a2matex-runtime/internal/validation/nodecontract"
 	"github.com/A2MaTex/a2matex-runtime/pkg/constants"
 	xerror "github.com/A2MaTex/a2matex-runtime/pkg/x-error"
@@ -69,6 +71,7 @@ func components(t *testing.T, handler registry.Handler) (*nodecontract.Registry,
 	}
 	handlers, err := registry.New(catalog, []registry.Registration{
 		{Type: "flow.start", RuntimeHandler: "flow.start", Run: start.Invoke}, {Type: "flow.end", RuntimeHandler: "flow.end", Run: end.Invoke}, {Type: "flow.delay", RuntimeHandler: "flow.delay", Run: handler},
+		{Type: constants.SwitchNodeType, RuntimeHandler: constants.SwitchNodeType, Run: switcher.Invoke},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -263,7 +266,7 @@ func TestErrorsAndInvalidContinuationsStopDispatch(t *testing.T) {
 		{"unconfirmed finish", func(a *attempts.Result) { *a = attempts.Result{Began: true, Sequence: 1} }, xerror.ErrCheckpointFatal},
 		{"missing acknowledgement", func(a *attempts.Result) { a.Finished = false }, nil},
 		{"missing target", func(a *attempts.Result) { a.NextNodeID = "missing" }, nil},
-		{"ordinary revisit", func(a *attempts.Result) { a.NextNodeID = "start" }, nil},
+		{"return to Start", func(a *attempts.Result) { a.NextNodeID = "start" }, nil},
 		{"stop with continuation", func(a *attempts.Result) { a.Outcome.Stop = true }, nil},
 		{"bad snapshot", func(a *attempts.Result) { a.Outcome.Output = json.RawMessage(`null`) }, nil},
 		{"bad retry policy", func(a *attempts.Result) { a.Retry = &execution.RetryDecision{MaxAttempts: 3}; a.NextNodeID = "start" }, nil},
@@ -288,9 +291,81 @@ func TestErrorsAndInvalidContinuationsStopDispatch(t *testing.T) {
 			}
 		})
 	}
-	view := map[string]ir.Object{"node": {}}
-	if err := publishOutput("node", json.RawMessage(`{}`), view); !errors.Is(err, xerror.ErrRunnerInvalid) {
-		t.Fatal("duplicate output accepted")
+	view := map[string]ir.Object{"node": {"old": json.RawMessage(`1`)}}
+	if err := publishOutput("node", json.RawMessage(`{"new":2}`), view); err != nil || len(view["node"]) != 1 || string(view["node"]["new"]) != "2" {
+		t.Fatal("output was not replaced", view, err)
+	}
+}
+
+const loopRuleID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+
+// The controlled Delay handler supplies changing, contract-valid observations.
+func loopDocument(t *testing.T) *ir.Document {
+	t.Helper()
+	doc := document(t)
+	doc.MinimumRuntimeVersion = constants.RuntimeIRControlledLoopMinimumVersion
+	n := &doc.Nodes[2]
+	n.Type, n.RuntimeHandler = constants.SwitchNodeType, constants.SwitchNodeType
+	n.Config = ir.Object{"rules": json.RawMessage(`[{"id":"` + loopRuleID + `","operator":"LT"}]`)}
+	n.Inputs = ir.Object{
+		"value":    json.RawMessage(`{"source":"NODE_OUTPUT","nodeId":"producer","field":"durationMs"}`),
+		loopRuleID: json.RawMessage(`{"source":"LITERAL","value":6}`),
+	}
+	doc.Edges[2].SourcePort = "default"
+	doc.Edges = append(doc.Edges, ir.Edge{ID: "return", SourceNodeID: "consumer", SourcePort: loopRuleID, TargetNodeID: "producer"})
+	return doc
+}
+
+func TestRepeatedVisitsKeepBoundedStateAndRetryIdentity(t *testing.T) {
+	r := makeRunner(t, loopDocument(t))
+	n := r.nodes["producer"]
+	n.RetryPolicy.MaxAttempts = 2
+	r.nodes[n.ID] = n
+	req := request()
+	req.State = &Continuation{}
+	defer req.State.Close()
+	const visits = 10_000
+	sequence, body, retries := int64(0), 0, 0
+	ids := make(map[string]bool)
+	previous := ""
+	r.attempts = attemptFunc(func(_ context.Context, call attempts.Request) (attempts.Result, error) {
+		if ids[call.Ref.AttemptID] || call.ExpectedSequence != sequence || len(call.Values.CommittedOutputs) > len(r.nodes) {
+			t.Fatal("identity, sequence or output cardinality", call)
+		}
+		ids[call.Ref.AttemptID] = true
+		sequence++
+		got := success(call, sequence)
+		if call.Node.ID == "producer" {
+			if call.AttemptNumber == 1 {
+				body++
+				if call.PreviousAttemptID != "" {
+					t.Fatal("visit inherited retry predecessor")
+				}
+			} else if call.AttemptNumber != 2 || call.PreviousAttemptID != previous {
+				t.Fatal("retry lost predecessor", call)
+			}
+			if body == 2 && call.AttemptNumber == 1 {
+				previous = call.Ref.AttemptID
+				retries++
+				got.NextNodeID = call.Node.ID
+				got.Outcome = outcomes.Result{Status: constants.ExecutionFailed, Error: &xerror.CommandError{Code: constants.CommandFailed, Message: "controlled", Retryable: true}}
+				got.Retry = &execution.RetryDecision{MaxAttempts: 2}
+			} else {
+				got.Outcome.Output = json.RawMessage(`{"durationMs":` + strconv.Itoa(body) + `}`)
+			}
+		} else if call.Node.ID == "consumer" {
+			if string(call.Values.CommittedOutputs["producer"]["durationMs"]) != strconv.Itoa(body) {
+				t.Fatal("stale output")
+			}
+			if body < visits {
+				got.NextNodeID = "producer"
+			}
+		}
+		return got, nil
+	})
+	got, err := r.Run(t.Context(), req)
+	if err != nil || got.DeviceStatus != constants.ExecutionSucceeded || body != visits || retries != 1 || sequence != 2*visits+3 {
+		t.Fatal(got, err, body, retries, sequence)
 	}
 }
 

@@ -39,9 +39,6 @@ func lifecycleError(ctx context.Context, request Request) error {
 }
 
 func publishOutput(nodeID string, output json.RawMessage, view map[string]ir.Object) error {
-	if _, exists := view[nodeID]; exists {
-		return runnerError("run_device_workflow", "runner_duplicate_output")
-	}
 	var snapshot ir.Object
 	if json.Unmarshal(output, &snapshot) != nil || snapshot == nil {
 		return runnerError("run_device_workflow", "runner_output_snapshot_invalid")
@@ -50,7 +47,7 @@ func publishOutput(nodeID string, output json.RawMessage, view map[string]ir.Obj
 	return nil
 }
 
-func validContinuation(node ir.Node, number int, result attempts.Result, nodes map[string]ir.Node, visited map[string]bool) error {
+func validContinuation(node ir.Node, number int, result attempts.Result, nodes map[string]ir.Node) error {
 	fail := func() error { return runnerError("run_device_workflow", "runner_transition_invalid") }
 	if _, exists := nodes[result.NextNodeID]; !exists || result.Outcome.Stop {
 		return fail()
@@ -63,7 +60,7 @@ func validContinuation(node ir.Node, number int, result attempts.Result, nodes m
 		}
 		return nil
 	}
-	if visited[result.NextNodeID] {
+	if result.NextNodeID == node.ID || nodes[result.NextNodeID].Type == "flow.start" {
 		return fail()
 	}
 	switch result.Outcome.Status {

@@ -81,7 +81,8 @@ func New(dependencies Dependencies) (*Coordinator, error) {
 }
 
 // Run prepares, begins, invokes at most once, and finishes one admitted node.
-// The caller keeps the node and execution-local values immutable during the call.
+// The caller grants exclusive access to the device-local output map. A confirmed
+// begin invalidates this node's old output before resolving its inputs.
 func (c *Coordinator) Run(ctx context.Context, request Request) (Result, error) {
 	if err := entryError(ctx, request); err != nil {
 		return Result{}, err
@@ -101,11 +102,6 @@ func (c *Coordinator) Run(ctx context.Context, request Request) (Result, error) 
 	}
 	if request.Node.Type == constants.ScreenshotNodeType && c.dependencies.Artifacts == nil {
 		return Result{}, screenshotGuard("screenshot_store_unavailable")
-	}
-	var inputs ir.Object
-	var stageError error
-	if request.Node.Type != constants.SwitchNodeType {
-		inputs, stageError = c.dependencies.Bindings.ResolveInputs(ctx, request.Node, request.Values)
 	}
 	if err := entryError(ctx, request); err != nil {
 		return Result{}, err
@@ -139,6 +135,12 @@ func (c *Coordinator) Run(ctx context.Context, request Request) (Result, error) 
 		return Result{}, attemptError("attempt_begin_sequence_mismatch", xerror.ErrAttemptInvalid)
 	}
 	active := Result{Began: true, Sequence: begin.Sequence}
+	delete(request.Values.CommittedOutputs, request.Node.ID)
+	var inputs ir.Object
+	var stageError error
+	if request.Node.Type != constants.SwitchNodeType {
+		inputs, stageError = c.dependencies.Bindings.ResolveInputs(ctx, request.Node, request.Values)
+	}
 	if request.BeforeInvoke != nil {
 		if err := request.BeforeInvoke(ctx, request.Node.TimeoutMS); err != nil {
 			return active, err

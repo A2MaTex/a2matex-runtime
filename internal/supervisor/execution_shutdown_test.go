@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/A2MaTex/a2matex-runtime/internal/auth"
+	"github.com/A2MaTex/a2matex-runtime/internal/buildinfo"
 	"github.com/A2MaTex/a2matex-runtime/internal/config"
 	"github.com/A2MaTex/a2matex-runtime/internal/discovery"
 	"github.com/A2MaTex/a2matex-runtime/internal/execution"
@@ -30,6 +31,7 @@ import (
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/end"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/registry"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/start"
+	"github.com/A2MaTex/a2matex-runtime/internal/handlers/switcher"
 	"github.com/A2MaTex/a2matex-runtime/internal/platform/sqlitestore"
 	"github.com/A2MaTex/a2matex-runtime/internal/repositories"
 	"github.com/A2MaTex/a2matex-runtime/internal/services"
@@ -64,15 +66,27 @@ func shutdownFixture(t *testing.T, handler registry.Handler, change ...func(*ir.
 	if err != nil {
 		t.Fatal(err)
 	}
+	loop := false
 	handlers, err := registry.New(catalog, []registry.Registration{
-		{Type: "flow.start", RuntimeHandler: "flow.start", Run: handler},
-		{Type: "flow.delay", RuntimeHandler: "flow.delay", Run: delay.Invoke},
+		{Type: "flow.start", RuntimeHandler: "flow.start", Run: func(ctx context.Context, call registry.Invocation) (map[string]any, error) {
+			if loop {
+				return start.Invoke(ctx, call)
+			}
+			return handler(ctx, call)
+		}},
+		{Type: "flow.delay", RuntimeHandler: "flow.delay", Run: func(ctx context.Context, call registry.Invocation) (map[string]any, error) {
+			if loop {
+				return handler(ctx, call)
+			}
+			return delay.Invoke(ctx, call)
+		}},
 		{Type: "flow.end", RuntimeHandler: "flow.end", Run: end.Invoke},
+		{Type: constants.SwitchNodeType, RuntimeHandler: constants.SwitchNodeType, Run: switcher.Invoke},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	admissionValidator, err := runtimeir.New(catalog, handlers, "0.1.0")
+	admissionValidator, err := runtimeir.New(catalog, handlers, buildinfo.Current().Version)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,6 +101,11 @@ func shutdownFixture(t *testing.T, handler registry.Handler, change ...func(*ir.
 		}
 		for _, apply := range change {
 			apply(&doc)
+		}
+		for _, n := range doc.Nodes {
+			if n.Type == constants.SwitchNodeType {
+				loop = true
+			}
 		}
 		raw, err = json.Marshal(doc)
 		if err != nil {
@@ -350,10 +369,24 @@ func TestManagedExecutionShutdownChild(t *testing.T) {
 	go owner.Watch(cancel)
 	entered := make(chan struct{})
 	var once sync.Once
+	calls := 0
 	f := shutdownFixture(t, func(ctx context.Context, _ registry.Invocation) (map[string]any, error) {
+		calls++
+		if calls < 3 {
+			return map[string]any{"durationMs": 0}, nil
+		}
 		once.Do(func() { close(entered) })
 		<-ctx.Done()
 		return nil, ctx.Err()
+	}, func(doc *ir.Document) {
+		const rule = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+		n := &doc.Nodes[2]
+		n.Type, n.RuntimeHandler = constants.SwitchNodeType, constants.SwitchNodeType
+		n.Config = ir.Object{"rules": json.RawMessage(`[{"id":"` + rule + `","operator":"IS_TRUE"}]`)}
+		n.Inputs = ir.Object{"value": json.RawMessage(`{"source":"LITERAL","value":true}`)}
+		doc.Edges[2].SourcePort = "default"
+		doc.Edges = append(doc.Edges, ir.Edge{ID: "return", SourceNodeID: n.ID, SourcePort: rule, TargetNodeID: doc.Nodes[1].ID})
+		doc.MinimumRuntimeVersion = constants.RuntimeIRControlledLoopMinimumVersion
 	})
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	starter := &executionStarter{fixture: f, t: t, entered: entered, done: make(chan struct{})}
@@ -383,7 +416,7 @@ func TestManagedProcessCancellationAndOwnerLoss(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("inherited-descriptor fixture; native Windows acceptance is separate")
 	}
-	for _, frame := range []string{"shutdown\n", "", "invalid\n"} {
+	for _, frame := range []string{"shutdown\n", "", "invalid\n", "kill"} {
 		t.Run(frame, func(t *testing.T) {
 			root := t.TempDir()
 			t.Setenv("XDG_STATE_HOME", root)
@@ -433,11 +466,15 @@ func TestManagedProcessCancellationAndOwnerLoss(t *testing.T) {
 			case <-ctx.Done():
 				t.Fatal("child never ready")
 			}
-			if _, err := commandWrite.WriteString(frame); err != nil {
+			if frame == "kill" {
+				if err := cmd.Process.Kill(); err != nil {
+					t.Fatal(err)
+				}
+			} else if _, err := commandWrite.WriteString(frame); err != nil {
 				t.Fatal(err)
 			}
 			_ = commandWrite.Close()
-			if err := cmd.Wait(); err != nil {
+			if err := cmd.Wait(); (err != nil) != (frame == "kill") {
 				t.Fatalf("child exit: %v\n%s", err, output.String())
 			}
 			store := sqlitestore.New()
@@ -469,8 +506,20 @@ func TestManagedProcessCancellationAndOwnerLoss(t *testing.T) {
 					t.Fatal("recovery changed clean stop")
 				}
 			}
-			if err != nil || rowsErr != nil || after.RunGroup.Status != want || len(rows.Attempts) != 1 || rows.Attempts[0].Status != want {
+			if err != nil || rowsErr != nil || after.RunGroup.Status != want || len(rows.Attempts) != 6 || rows.Attempts[5].Status != want {
 				t.Fatalf("restart: %+v %+v %v %v", after, rows, err, rowsErr)
+			}
+			for i, a := range rows.Attempts[:5] {
+				if a.Status != constants.ExecutionSucceeded || a.Sequence != int64(i+1) {
+					t.Fatal("committed loop work lost", rows)
+				}
+			}
+			if err := recovery.Start(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			reopened, err := repo.SnapshotByID(t.Context(), shutdownGroup)
+			if err != nil || !reflect.DeepEqual(after, reopened) {
+				t.Fatal("recovery replayed old loop", reopened, err)
 			}
 		})
 	}

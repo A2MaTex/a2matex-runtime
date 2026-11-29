@@ -1,0 +1,191 @@
+{
+  "editorGraph": {
+    "schemaVersion": 1,
+    "entryNodeId": "46ce3ebb-e86e-4c69-a46d-9989906644ed",
+    "nodes": [
+      {
+        "id": "46ce3ebb-e86e-4c69-a46d-9989906644ed",
+        "type": "flow.start",
+        "config": {},
+        "bindings": {},
+        "errorPolicy": "STOP",
+        "retryPolicy": {
+          "maxAttempts": 1,
+          "delayMs": 0
+        },
+        "editor": {
+          "x": 0,
+          "y": 0,
+          "name": "Start"
+        }
+      },
+      {
+        "id": "a9cf654b-71bb-43aa-9d94-e168be81c318",
+        "type": "flow.set_variable",
+        "config": {
+          "scope": "FLOW",
+          "name": "continue_run"
+        },
+        "bindings": {
+          "value": {
+            "kind": "WORKFLOW_INPUT",
+            "inputName": "continueRun"
+          }
+        },
+        "errorPolicy": "STOP",
+        "retryPolicy": {
+          "maxAttempts": 1,
+          "delayMs": 0
+        },
+        "editor": {
+          "x": 180,
+          "y": 0,
+          "name": "initialize_flag"
+        }
+      },
+      {
+        "id": "21335b6d-c547-4439-848b-d12df7843480",
+        "type": "flow.switch",
+        "config": {
+          "rules": [
+            {
+              "id": "a5a3cd08-1d41-4720-9e20-a8b7bc3045c6",
+              "operator": "IS_TRUE"
+            }
+          ]
+        },
+        "bindings": {
+          "value": {
+            "kind": "FLOW_VARIABLE",
+            "name": "continue_run"
+          }
+        },
+        "errorPolicy": "STOP",
+        "retryPolicy": {
+          "maxAttempts": 1,
+          "delayMs": 0
+        },
+        "editor": {
+          "x": 360,
+          "y": 0,
+          "name": "Switch"
+        }
+      },
+      {
+        "id": "765d9ebf-c173-4ae7-b3fe-509d890ba8fe",
+        "type": "android.tap",
+        "config": {
+          "targetMode": "SCREEN_PERCENT"
+        },
+        "bindings": {
+          "xPercent": {
+            "kind": "LITERAL",
+            "value": 50
+          },
+          "yPercent": {
+            "kind": "LITERAL",
+            "value": 50
+          }
+        },
+        "errorPolicy": "STOP",
+        "retryPolicy": {
+          "maxAttempts": 1,
+          "delayMs": 0
+        },
+        "editor": {
+          "x": 540,
+          "y": 0,
+          "name": "Tap"
+        }
+      },
+      {
+        "id": "d0388868-1c33-4098-ab4a-d402f250c64c",
+        "type": "flow.set_variable",
+        "config": {
+          "scope": "FLOW",
+          "name": "continue_run"
+        },
+        "bindings": {
+          "value": {
+            "kind": "LITERAL",
+            "value": false
+          }
+        },
+        "errorPolicy": "STOP",
+        "retryPolicy": {
+          "maxAttempts": 1,
+          "delayMs": 0
+        },
+        "editor": {
+          "x": 720,
+          "y": 0,
+          "name": "clear_flag"
+        }
+      },
+      {
+        "id": "1d867ec1-96f9-4d28-8b95-fb1863ed3d0e",
+        "type": "flow.end",
+        "config": {},
+        "bindings": {},
+        "errorPolicy": "STOP",
+        "retryPolicy": {
+          "maxAttempts": 1,
+          "delayMs": 0
+        },
+        "editor": {
+          "x": 900,
+          "y": 0,
+          "name": "End"
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "7783fdbb-322e-4a90-a976-32194376eb52",
+        "sourceNodeId": "46ce3ebb-e86e-4c69-a46d-9989906644ed",
+        "sourcePort": "success",
+        "targetNodeId": "a9cf654b-71bb-43aa-9d94-e168be81c318"
+      },
+      {
+        "id": "9894a3eb-2272-4774-b8d9-7f1779babdd2",
+        "sourceNodeId": "a9cf654b-71bb-43aa-9d94-e168be81c318",
+        "sourcePort": "success",
+        "targetNodeId": "21335b6d-c547-4439-848b-d12df7843480"
+      },
+      {
+        "id": "b397ff74-9186-41f2-8e36-f2568f74b17f",
+        "sourceNodeId": "21335b6d-c547-4439-848b-d12df7843480",
+        "sourcePort": "a5a3cd08-1d41-4720-9e20-a8b7bc3045c6",
+        "targetNodeId": "765d9ebf-c173-4ae7-b3fe-509d890ba8fe"
+      },
+      {
+        "id": "e6265c7a-23b7-44a6-933e-070d7c66d21a",
+        "sourceNodeId": "765d9ebf-c173-4ae7-b3fe-509d890ba8fe",
+        "sourcePort": "success",
+        "targetNodeId": "d0388868-1c33-4098-ab4a-d402f250c64c"
+      },
+      {
+        "id": "955fb3ac-58fc-4224-9610-d542ca7962c5",
+        "sourceNodeId": "d0388868-1c33-4098-ab4a-d402f250c64c",
+        "sourcePort": "success",
+        "targetNodeId": "21335b6d-c547-4439-848b-d12df7843480"
+      },
+      {
+        "id": "dbf42b62-4781-418a-8d89-66ab7ea65094",
+        "sourceNodeId": "21335b6d-c547-4439-848b-d12df7843480",
+        "sourcePort": "default",
+        "targetNodeId": "1d867ec1-96f9-4d28-8b95-fb1863ed3d0e"
+      }
+    ]
+  },
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "continueRun": {
+        "type": "boolean"
+      }
+    },
+    "required": ["continueRun"],
+    "additionalProperties": false
+  }
+}

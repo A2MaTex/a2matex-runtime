@@ -1,0 +1,160 @@
+{
+  "editorGraph": {
+    "schemaVersion": 1,
+    "entryNodeId": "58a1a0da-3e97-4d5c-9cf1-c59fd55c7f82",
+    "nodes": [
+      {
+        "id": "58a1a0da-3e97-4d5c-9cf1-c59fd55c7f82",
+        "type": "flow.start",
+        "config": {},
+        "bindings": {},
+        "errorPolicy": "STOP",
+        "retryPolicy": {
+          "maxAttempts": 1,
+          "delayMs": 0
+        },
+        "editor": {
+          "x": 0,
+          "y": 0,
+          "name": "Start"
+        }
+      },
+      {
+        "id": "c3bb7b3e-d8b3-4df1-8942-76aef1003d34",
+        "type": "flow.switch",
+        "config": {
+          "rules": [
+            {
+              "id": "673101b8-036a-4fcb-9c5a-911502db2a64",
+              "operator": "IS_TRUE"
+            }
+          ]
+        },
+        "bindings": {
+          "value": {
+            "kind": "LITERAL",
+            "value": true
+          }
+        },
+        "errorPolicy": "STOP",
+        "retryPolicy": {
+          "maxAttempts": 1,
+          "delayMs": 0
+        },
+        "editor": {
+          "x": 180,
+          "y": 0,
+          "name": "Switch"
+        }
+      },
+      {
+        "id": "98b08f92-1edd-43e4-a3af-2b5cb781d478",
+        "type": "android.tap",
+        "config": {
+          "targetMode": "SCREEN_PERCENT"
+        },
+        "bindings": {
+          "xPercent": {
+            "kind": "LITERAL",
+            "value": 50
+          },
+          "yPercent": {
+            "kind": "LITERAL",
+            "value": 50
+          }
+        },
+        "errorPolicy": "STOP",
+        "retryPolicy": {
+          "maxAttempts": 1,
+          "delayMs": 0
+        },
+        "editor": {
+          "x": 360,
+          "y": 0,
+          "name": "Tap"
+        }
+      },
+      {
+        "id": "756b3110-62c5-44ef-8f2c-4c7b050da357",
+        "type": "flow.delay",
+        "config": {},
+        "bindings": {
+          "durationMs": {
+            "kind": "WORKFLOW_INPUT",
+            "inputName": "iterationDelayMs"
+          }
+        },
+        "errorPolicy": "STOP",
+        "retryPolicy": {
+          "maxAttempts": 1,
+          "delayMs": 0
+        },
+        "editor": {
+          "x": 540,
+          "y": 0,
+          "name": "Delay"
+        }
+      },
+      {
+        "id": "4e8c488e-9b90-41e9-9ad1-b9c5ba827e49",
+        "type": "flow.end",
+        "config": {},
+        "bindings": {},
+        "errorPolicy": "STOP",
+        "retryPolicy": {
+          "maxAttempts": 1,
+          "delayMs": 0
+        },
+        "editor": {
+          "x": 720,
+          "y": 0,
+          "name": "End"
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "7fa27b08-9dcc-4905-bea7-b1f605e876d7",
+        "sourceNodeId": "58a1a0da-3e97-4d5c-9cf1-c59fd55c7f82",
+        "sourcePort": "success",
+        "targetNodeId": "c3bb7b3e-d8b3-4df1-8942-76aef1003d34"
+      },
+      {
+        "id": "c86c8afc-16c5-4247-8254-862a21bb848f",
+        "sourceNodeId": "c3bb7b3e-d8b3-4df1-8942-76aef1003d34",
+        "sourcePort": "673101b8-036a-4fcb-9c5a-911502db2a64",
+        "targetNodeId": "98b08f92-1edd-43e4-a3af-2b5cb781d478"
+      },
+      {
+        "id": "cb098ba8-1265-4535-a7fc-224a5c5c8b4c",
+        "sourceNodeId": "98b08f92-1edd-43e4-a3af-2b5cb781d478",
+        "sourcePort": "success",
+        "targetNodeId": "756b3110-62c5-44ef-8f2c-4c7b050da357"
+      },
+      {
+        "id": "cc480103-3823-4286-ad79-275bc5eaff1f",
+        "sourceNodeId": "756b3110-62c5-44ef-8f2c-4c7b050da357",
+        "sourcePort": "success",
+        "targetNodeId": "c3bb7b3e-d8b3-4df1-8942-76aef1003d34"
+      },
+      {
+        "id": "ccd56baa-b772-45d0-8149-aafcf738416c",
+        "sourceNodeId": "c3bb7b3e-d8b3-4df1-8942-76aef1003d34",
+        "sourcePort": "default",
+        "targetNodeId": "4e8c488e-9b90-41e9-9ad1-b9c5ba827e49"
+      }
+    ]
+  },
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "iterationDelayMs": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 300000
+      }
+    },
+    "required": ["iterationDelayMs"],
+    "additionalProperties": false
+  }
+}

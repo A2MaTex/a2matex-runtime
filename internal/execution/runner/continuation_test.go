@@ -14,7 +14,7 @@ import (
 	xerror "github.com/A2MaTex/a2matex-runtime/pkg/x-error"
 )
 
-func TestGraphFreeParkResumeKeepsOutputsAndVisits(t *testing.T) {
+func TestGraphFreeParkResumeKeepsOutputsAndPosition(t *testing.T) {
 	doc := document(t)
 	r := makeRunner(t, doc)
 	req := request()
@@ -32,7 +32,7 @@ func TestGraphFreeParkResumeKeepsOutputsAndVisits(t *testing.T) {
 		return b.NextNodeID != "consumer" || !hold, nil
 	}
 	got, err := r.Run(t.Context(), req)
-	if err != nil || !got.Parked || calls != 2 || req.State.Values.CommittedOutputs["producer"] == nil || !req.State.Visited["producer"] {
+	if err != nil || !got.Parked || calls != 2 || req.State.Values.CommittedOutputs["producer"] == nil || req.State.Result.NextNodeID != "consumer" {
 		t.Fatal(got, err, calls)
 	}
 	hold = false
@@ -42,7 +42,7 @@ func TestGraphFreeParkResumeKeepsOutputsAndVisits(t *testing.T) {
 		t.Fatal(got, err, calls)
 	}
 	req.State.Close()
-	if req.State.Values.WorkflowInputs != nil || req.State.Visited != nil {
+	if req.State.Values.WorkflowInputs != nil || req.State.Values.CommittedOutputs != nil {
 		t.Fatal("state retained")
 	}
 }

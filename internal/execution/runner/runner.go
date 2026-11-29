@@ -137,7 +137,7 @@ func (r *Runner) Run(ctx context.Context, request Request) (Result, error) {
 	}
 	result := state.Result
 	result.Parked = false
-	values, visited := state.Values, state.Visited
+	values := state.Values
 	number, previousID, expected := state.Number, state.PreviousID, state.Expected
 	defer func() {
 		state.Result = result
@@ -159,7 +159,7 @@ func (r *Runner) Run(ctx context.Context, request Request) (Result, error) {
 			}
 		}
 		node, exists := r.nodes[result.NextNodeID]
-		if !exists || (number == 1 && visited[node.ID]) {
+		if !exists {
 			return result, runnerError(operation, "runner_transition_invalid")
 		}
 		if request.Permission != nil {
@@ -195,7 +195,6 @@ func (r *Runner) Run(ctx context.Context, request Request) (Result, error) {
 		if completed.Parked && !completed.Began {
 			return parked()
 		}
-		visited[node.ID] = true
 		result.LastAttempt = AttemptEvidence{Ref: ref, Began: completed.Began, Finished: completed.Finished, Sequence: completed.Sequence, Cursor: completed.Cursor}
 		if err != nil {
 			return result, xerror.WithOperation(operation, err)
@@ -207,10 +206,7 @@ func (r *Runner) Run(ctx context.Context, request Request) (Result, error) {
 		if completed.NextNodeID == "" {
 			return terminalResult(result, node, completed)
 		}
-		if err := lifecycleError(ctx, request); err != nil {
-			return result, err
-		}
-		if err := validContinuation(node, number, completed, r.nodes, visited); err != nil {
+		if err := validContinuation(node, number, completed, r.nodes); err != nil {
 			return result, err
 		}
 		if completed.Outcome.Status == constants.ExecutionSucceeded {
@@ -219,22 +215,21 @@ func (r *Runner) Run(ctx context.Context, request Request) (Result, error) {
 			}
 		}
 		if completed.Retry != nil {
-			if err := lifecycleError(ctx, request); err != nil {
-				return result, err
-			}
-			if request.State != nil {
-				state.RetryDue = time.Now().Add(time.Duration(completed.Retry.DelayMS) * time.Millisecond)
-			} else if err := retry.Wait(ctx, completed.Retry.DelayMS); err != nil {
-				return result, xerror.WithOperation(operation, err)
-			}
-			if err := lifecycleError(ctx, request); err != nil {
-				return result, err
-			}
+			state.RetryDue = time.Now().Add(time.Duration(completed.Retry.DelayMS) * time.Millisecond)
 			number, previousID = number+1, ref.AttemptID
 		} else {
 			number, previousID = 1, ""
+			state.RetryDue = time.Time{}
 		}
 		expected = constants.ExecutionRunning
+		// Ordinary workers finish the retry gap before their next Pause boundary.
+		// Parkable owners retain the absolute deadline in their continuation.
+		if completed.Retry != nil && request.State == nil {
+			if err := retry.Wait(ctx, completed.Retry.DelayMS); err != nil {
+				return result, xerror.WithOperation(operation, err)
+			}
+			state.RetryDue = time.Time{}
+		}
 	}
 }
 

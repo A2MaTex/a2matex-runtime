@@ -79,16 +79,23 @@ type startFixture struct {
 	logs         bytes.Buffer
 }
 
-func TestLoopCompilationRejectsStartOnPreExecutionBuild(t *testing.T) {
+func TestLoopCompilationExecutionPauseResumeCancel(t *testing.T) {
+	for _, name := range []string{"forever-delay", "forever-tap"} {
+		t.Run(name, func(t *testing.T) { checkLoopAPIControls(t, name) })
+	}
+}
+
+func checkLoopAPIControls(t *testing.T, name string) {
+	t.Helper()
 	f := startStore(t)
-	if buildinfo.Current().Version != "0.1.1" {
-		t.Fatal("T07 must not advertise T08 execution")
+	if buildinfo.Current().Version != "0.2.0" {
+		t.Fatal("loop execution build version is not advertised")
 	}
 	var fixture struct {
 		EditorGraph json.RawMessage
 		InputSchema json.RawMessage
 	}
-	raw, err := os.ReadFile("../validation/testdata/loop-parity.json")
+	raw, err := os.ReadFile("../../examples/t09/compile-" + name + ".json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,26 +122,63 @@ func TestLoopCompilationRejectsStartOnPreExecutionBuild(t *testing.T) {
 		t.Fatal(out.Code, out.Body.String(), err)
 	}
 	f.request.RuntimeIR = compiled.RuntimeIR
-	f.request.Devices[0].Inputs = []byte(`{}`)
-	before := f.counts(t)
-	body, _ := json.Marshal(f.request)
-	out = request("/api/v1/runs", body)
-	if out.Code != 422 || !strings.Contains(out.Body.String(), `"code":"RUNTIME_INCOMPATIBLE"`) || !strings.Contains(out.Body.String(), `"code":"RUNTIME_VERSION_UNSUPPORTED"`) {
-		t.Fatal(out.Code, out.Body.String())
+	f.request.Devices[0].Inputs = []byte(`{"iterationDelayMs":5}`)
+	close(f.resume)
+	created := f.post(t, t.Context(), f.request, http.StatusCreated)
+	awaitCalls := func(want int32) {
+		t.Helper()
+		deadline := time.Now().Add(3 * time.Second)
+		for f.delayCalls.Load() < want {
+			if time.Now().After(deadline) {
+				t.Fatal("loop did not progress", f.delayCalls.Load())
+			}
+			time.Sleep(time.Millisecond)
+		}
 	}
-	if f.counts(t) != before || f.source.calls.Load() != 0 || f.delayCalls.Load() != 0 {
-		t.Fatal("incompatible loop caused admission/preflight/dispatch")
+	awaitCalls(4)
+	id := created.RunGroup.ID
+	runAction(t, f, id, "PAUSE", http.StatusAccepted)
+	f.settled(t, id, constants.ExecutionPaused)
+	deadline := time.Now().Add(time.Second)
+	for actionStatus(f, id, "PAUSE").Code != http.StatusOK {
+		if time.Now().After(deadline) {
+			t.Fatal("pause acknowledgement missing")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	paused := f.delayCalls.Load()
+	time.Sleep(15 * time.Millisecond)
+	if f.delayCalls.Load() != paused {
+		t.Fatal("paused loop dispatched")
+	}
+	runAction(t, f, id, "RESUME", http.StatusAccepted)
+	awaitCalls(paused + 2)
+	runAction(t, f, id, "CANCEL", http.StatusAccepted)
+	final := f.settled(t, id, constants.ExecutionCancelled)
+	if final.DeviceExecutions[0].ID != created.DeviceExecutions[0].ID {
+		t.Fatal("controls recreated execution")
+	}
+	page, err := f.repo.Attempts(t.Context(), final.DeviceExecutions[0].ID, 0, constants.MaxAttemptPageSize)
+	if err != nil || len(page.Attempts) < 10 {
+		t.Fatal(page, err)
+	}
+	seen := make(map[string]bool)
+	for i, attempt := range page.Attempts {
+		if attempt.Sequence != int64(i+1) || attempt.AttemptNumber != 1 || seen[attempt.ID] || attempt.Status == constants.ExecutionRunning {
+			t.Fatal("loop identity/settlement", page)
+		}
+		seen[attempt.ID] = true
 	}
 	info := httptest.NewRequest(http.MethodGet, "/api/v1/runtime-info", nil)
 	info.Header.Set("Authorization", "Bearer "+f.token)
 	out = httptest.NewRecorder()
 	f.router.ServeHTTP(out, info)
-	if out.Code != 200 || !strings.Contains(out.Body.String(), `"runtimeVersion":"0.1.1"`) {
-		t.Fatal("premature loop version advertisement", out.Code, out.Body.String())
+	if out.Code != 200 || !strings.Contains(out.Body.String(), `"runtimeVersion":"0.2.0"`) {
+		t.Fatal("loop version advertisement", out.Code, out.Body.String())
 	}
 }
 
-func startStore(t *testing.T) *startFixture {
+func startStore(t *testing.T, tapHandlers ...registry.Handler) *startFixture {
 	t.Helper()
 	f := &startFixture{snapshotFixture: snapshotStore(t, 1), delayStarted: make(chan struct{}), resume: make(chan struct{}), source: &readyStartDevice{}}
 	f.lifetime = executionlifecycle.New(f.checkpoints)
@@ -168,7 +212,12 @@ func startStore(t *testing.T) *startFixture {
 		}
 		return delay.Invoke(ctx, call)
 	}
-	handlers, err := registry.New(catalog, []registry.Registration{{Type: "flow.start", RuntimeHandler: "flow.start", Run: start.Invoke}, {Type: "flow.delay", RuntimeHandler: "flow.delay", Run: delayRun}, {Type: "flow.end", RuntimeHandler: "flow.end", Run: end.Invoke}, {Type: constants.SwitchNodeType, RuntimeHandler: constants.SwitchNodeType, Run: switcher.Invoke}, {Type: constants.SetVariableNodeType, RuntimeHandler: constants.SetVariableNodeType, Run: setvariable.Invoke}})
+	// Controlled Tap observations only; API tests never send an Android command.
+	tapRun := registry.Handler(func(context.Context, registry.Invocation) (map[string]any, error) { return map[string]any{}, nil })
+	if len(tapHandlers) > 0 {
+		tapRun = tapHandlers[0]
+	}
+	handlers, err := registry.New(catalog, []registry.Registration{{Type: "flow.start", RuntimeHandler: "flow.start", Run: start.Invoke}, {Type: "flow.delay", RuntimeHandler: "flow.delay", Run: delayRun}, {Type: "flow.end", RuntimeHandler: "flow.end", Run: end.Invoke}, {Type: constants.SwitchNodeType, RuntimeHandler: constants.SwitchNodeType, Run: switcher.Invoke}, {Type: constants.SetVariableNodeType, RuntimeHandler: constants.SetVariableNodeType, Run: setvariable.Invoke}, {Type: "android.tap", RuntimeHandler: "android.tap", Run: tapRun}})
 	if err != nil {
 		t.Fatal(err)
 	}

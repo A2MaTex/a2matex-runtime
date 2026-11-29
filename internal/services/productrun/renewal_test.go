@@ -46,6 +46,106 @@ func waitSignal(t *testing.T, ch <-chan struct{}) {
 		t.Fatal("worker signal missing")
 	}
 }
+
+func TestProtectedLoopRenewalPauseAndExpiry(t *testing.T) {
+	for _, mode := range []string{"renew", "expire"} {
+		t.Run(mode, func(t *testing.T) {
+			f := setup(t, false, false)
+			f.workflowChange = func(doc map[string]any) {
+				nodes := doc["nodes"].([]any)
+				first, body, last := nodes[0].(map[string]any)["id"], nodes[1].(map[string]any)["id"], nodes[len(nodes)-1].(map[string]any)["id"]
+				n := nodes[1].(map[string]any)
+				nodes[0].(map[string]any)["timeoutMs"] = 100
+				n["timeoutMs"] = 100
+				n["inputs"] = map[string]any{"durationMs": map[string]any{"source": "LITERAL", "value": 5}}
+				id, rule := uuid.NewString(), uuid.NewString()
+				switchNode := map[string]any{
+					"id": id, "type": "flow.switch", "runtimeHandler": "flow.switch",
+					"timeoutMs": 100, "retryPolicy": map[string]any{"maxAttempts": 1, "delayMs": 0},
+					"errorPolicy": "STOP",
+					"config":      map[string]any{"rules": []any{map[string]any{"id": rule, "operator": "IS_TRUE"}}},
+					"inputs":      map[string]any{"value": map[string]any{"source": "LITERAL", "value": true}},
+				}
+				doc["nodes"] = append(nodes, switchNode)
+				doc["minimumRuntimeVersion"] = "0.2.0"
+				edge := func(a, b any, port string) map[string]any {
+					return map[string]any{"id": uuid.NewString(), "sourceNodeId": a, "sourcePort": port, "targetNodeId": b}
+				}
+				doc["edges"] = []any{edge(first, body, "success"), edge(body, id, "success"), edge(id, body, rule), edge(id, last, "default")}
+			}
+			f.install(t, true) // Re-encrypt and bind the loop before preparing/signing its session.
+			life := 6 * time.Second
+			if mode == "expire" {
+				life = 4 * time.Second
+			}
+			request := f.request(t, life, 1)
+			result, err := f.service.Start(t.Context(), request)
+			must(t, err)
+			id := result.Snapshot.RunGroup.ID
+			deadline := time.Now().Add(2 * time.Second)
+			for f.calls.Load() < 3 {
+				if time.Now().After(deadline) {
+					t.Fatal("loop made no progress", f.calls.Load())
+				}
+				time.Sleep(time.Millisecond)
+			}
+			f.wait(t, id, constants.ExecutionPaused)
+			if mode == "expire" {
+				deadline = time.Now().Add(6 * time.Second)
+				for {
+					snap, err := f.service.ByID(t.Context(), id)
+					if err != nil && !errors.Is(err, xerror.ErrProductRunUnavailable) {
+						t.Fatal(err)
+					}
+					if err == nil && snap.Authorization.State == "EXPIRED" {
+						break
+					}
+					if time.Now().After(deadline) {
+						t.Fatal("expiry did not settle", snap)
+					}
+					time.Sleep(time.Millisecond)
+				}
+				before := f.calls.Load()
+				time.Sleep(20 * time.Millisecond)
+				if f.calls.Load() != before {
+					t.Fatal("expired loop dispatched")
+				}
+				_, _, err = f.service.Action(t.Context(), id, constants.RunActionResume)
+				if !errors.Is(err, xerror.ErrProductAuthorizationExpired) {
+					t.Fatal(err)
+				}
+				return
+			}
+			before := f.calls.Load()
+			renew := f.renewal(t, request.Authorization.Lease, request.RuntimeSessionID, 2)
+			_, err = f.service.Renew(t.Context(), id, renew)
+			must(t, err)
+			deadline = time.Now().Add(2 * time.Second)
+			for f.calls.Load() < before+2 {
+				if time.Now().After(deadline) {
+					t.Fatal("renewed loop did not continue")
+				}
+				time.Sleep(time.Millisecond)
+			}
+			_, _, err = f.service.Action(t.Context(), id, constants.RunActionPause)
+			must(t, err)
+			f.wait(t, id, constants.ExecutionPaused)
+			before = f.calls.Load()
+			renew = f.renewal(t, renew.Authorization.Lease, request.RuntimeSessionID, 3)
+			_, err = f.service.Renew(t.Context(), id, renew)
+			must(t, err)
+			snap, err := f.service.ByID(t.Context(), id)
+			must(t, err)
+			time.Sleep(20 * time.Millisecond)
+			if snap.RunGroup.Status != constants.ExecutionPaused || snap.Authorization.Sequence != 3 || f.calls.Load() != before || snap.Devices[0].ID != result.Snapshot.Devices[0].ID {
+				t.Fatal("renewal reset run or cleared user Pause", snap)
+			}
+			_, _, err = f.service.Action(t.Context(), id, constants.RunActionCancel)
+			must(t, err)
+			f.wait(t, id, constants.ExecutionCancelled)
+		})
+	}
+}
 func TestRenewalLiveReplayAndPrivacy(t *testing.T) {
 	f := setup(t, false, true)
 	request := f.request(t, time.Minute, 2)

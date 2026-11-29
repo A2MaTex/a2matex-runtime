@@ -15,9 +15,9 @@ import (
 	"github.com/A2MaTex/a2matex-runtime/pkg/constants"
 )
 
-func multiDeviceStart(t *testing.T, count int) *startFixture {
+func multiDeviceStart(t *testing.T, count int, tapHandlers ...registry.Handler) *startFixture {
 	t.Helper()
-	f := startStore(t)
+	f := startStore(t, tapHandlers...)
 	f.entered = make(chan registry.Invocation, count*2)
 	f.source.serials = make([]string, count)
 	f.request.Devices = make([]runs.StartDeviceInput, count)

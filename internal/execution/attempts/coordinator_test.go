@@ -112,6 +112,87 @@ func coordinator(t *testing.T, d Dependencies) *Coordinator {
 func emptyHandler(context.Context, registry.Invocation) (map[string]any, error) {
 	return map[string]any{}, nil
 }
+
+func TestRepeatedVisitOutputInvalidationAtConfirmedBegin(t *testing.T) {
+	for _, mode := range []string{"park", "begin failure", "success", "failure", "retry", "finish failure", "dispatch denied", "binding failure"} {
+		t.Run(mode, func(t *testing.T) {
+			r := requestFor("flow.delay")
+			r.Node.Inputs["durationMs"] = json.RawMessage(`{"source":"FLOW_VARIABLE","name":"saved"}`)
+			if mode == "retry" {
+				r.Node.RetryPolicy.MaxAttempts = 2
+			}
+			r.Values.CommittedOutputs = map[string]ir.Object{r.Node.ID: {"durationMs": json.RawMessage(`9`)}}
+			checkpoints := &checkpointStub{}
+			reads, calls := 0, 0
+			saved := json.RawMessage(`9`)
+			r.Values.Variables = bindings.VariableView{RunGroupID: r.Ref.RunGroupID, DeviceExecutionID: r.Ref.DeviceExecutionID,
+				Lookup: func(context.Context, constants.VariableScope, string) (json.RawMessage, bool, error) {
+					reads++
+					if checkpoints.begins != 1 || r.Values.CommittedOutputs[r.Node.ID] != nil {
+						t.Fatal("resolved before begin/invalidation")
+					}
+					return saved, mode != "binding failure", nil
+				}}
+			r.BeforeBegin = func(context.Context, int64) (bool, error) { return mode != "park", nil }
+			if mode == "begin failure" {
+				checkpoints.begin = func(context.Context, execution.BeginAttemptRequest) (execution.CheckpointResult, error) {
+					return execution.CheckpointResult{}, xerror.ErrExecutionCommitUnknown
+				}
+			}
+			if mode == "finish failure" {
+				checkpoints.finish = func(context.Context, execution.FinishAttemptRequest) (execution.CheckpointResult, error) {
+					return execution.CheckpointResult{}, xerror.ErrExecutionCommitUnknown
+				}
+			}
+			r.BeforeInvoke = func(context.Context, int64) error {
+				if mode == "dispatch denied" {
+					return xerror.ErrExecutionControlState
+				}
+				return nil
+			}
+			c := coordinator(t, dependencies(t, r, func(context.Context, registry.Invocation) (map[string]any, error) {
+				calls++
+				if r.Values.CommittedOutputs[r.Node.ID] != nil {
+					t.Fatal("old output reached handler")
+				}
+				if mode == "failure" || mode == "retry" {
+					return nil, xerror.CommandError{Code: constants.CommandStartFailed, Message: "controlled", Retryable: mode == "retry"}
+				}
+				return map[string]any{"durationMs": 2}, nil
+			}, checkpoints))
+			got, err := c.Run(t.Context(), r)
+			if mode == "park" || mode == "begin failure" {
+				if reads != 0 || calls != 0 || r.Values.CommittedOutputs[r.Node.ID] == nil || got.Began {
+					t.Fatal(got, err)
+				}
+				return
+			}
+			if !got.Began || reads != 1 || r.Values.CommittedOutputs[r.Node.ID] != nil || string(saved) != "9" {
+				t.Fatal(got, err, reads)
+			}
+			switch mode {
+			case "finish failure", "dispatch denied":
+				if err == nil || got.Finished {
+					t.Fatal(got, err)
+				}
+			case "success":
+				if err != nil || !got.Finished || string(got.Outcome.Output) != `{"durationMs":2}` {
+					t.Fatal(got, err)
+				}
+			default:
+				if err != nil || !got.Finished || got.Outcome.Status != constants.ExecutionFailed {
+					t.Fatal(got, err)
+				}
+			}
+			if (mode == "binding failure" || mode == "dispatch denied") && calls != 0 {
+				t.Fatal("denied handler dispatched")
+			}
+			if mode == "retry" && got.Retry == nil {
+				t.Fatal("safe retry lost")
+			}
+		})
+	}
+}
 func assertUnreleased(t *testing.T, r Result, began bool) {
 	t.Helper()
 	if r.Began != began || r.Finished || r.Cursor != "" || r.NextNodeID != "" || r.Retry != nil || r.Outcome.Status != "" || r.Outcome.Output != nil || r.Outcome.Error != nil || r.Outcome.Stop ||

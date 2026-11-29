@@ -15,7 +15,6 @@ type Continuation struct {
 	initialized bool
 	Result      Result
 	Values      bindings.Values
-	Visited     map[string]bool
 	Number      int
 	PreviousID  string
 	Expected    string
@@ -35,7 +34,6 @@ func (s *Continuation) Close() {
 		clear(out)
 	}
 	clear(s.Values.CommittedOutputs)
-	clear(s.Visited)
 	*s = Continuation{}
 }
 func waitRetry(ctx context.Context, park <-chan struct{}, due time.Time) error {
@@ -61,7 +59,6 @@ func (s *Continuation) Initialize(ctx context.Context, request Request, entry st
 		return err
 	}
 	s.Values = bindings.Values{WorkflowInputs: inputs, CommittedOutputs: make(map[string]ir.Object), Variables: request.Variables}
-	s.Visited = make(map[string]bool)
 	s.Result.NextNodeID = entry
 	s.Number, s.Expected = 1, constants.ExecutionQueued
 	s.initialized = true

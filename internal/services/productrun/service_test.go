@@ -37,6 +37,7 @@ import (
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/end"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/registry"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/start"
+	"github.com/A2MaTex/a2matex-runtime/internal/handlers/switcher"
 	"github.com/A2MaTex/a2matex-runtime/internal/platform/adb"
 	"github.com/A2MaTex/a2matex-runtime/internal/platform/sqlitestore"
 	"github.com/A2MaTex/a2matex-runtime/internal/repositories"
@@ -126,7 +127,10 @@ func setup(t *testing.T, hold bool, blocked bool) *fixture {
 		return start.Invoke(ctx, call)
 	}}, {Type: "flow.end", RuntimeHandler: "flow.end", Run: end.Invoke}, {Type: "flow.delay", RuntimeHandler: "flow.delay", Run: func(ctx context.Context, call registry.Invocation) (map[string]any, error) {
 		f.calls.Add(1)
-		f.entered <- struct{}{}
+		select {
+		case f.entered <- struct{}{}:
+		default:
+		}
 		if f.block != nil {
 			select {
 			case <-ctx.Done():
@@ -135,7 +139,7 @@ func setup(t *testing.T, hold bool, blocked bool) *fixture {
 			}
 		}
 		return delay.Invoke(ctx, call)
-	}}})
+	}}, {Type: constants.SwitchNodeType, RuntimeHandler: constants.SwitchNodeType, Run: switcher.Invoke}})
 	must(t, err)
 	validator, err := runtimeir.New(catalog, handlers, "0.2.0")
 	must(t, err)
@@ -228,6 +232,7 @@ func (f *fixture) install(t *testing.T, hold bool) {
 		if f.workflowChange != nil {
 			caps, _ := json.Marshal(document["requiredCapabilities"])
 			must(t, json.Unmarshal(caps, &manifest.RequiredCapabilities))
+			manifest.MinimumRuntimeVersion = document["minimumRuntimeVersion"].(string)
 		}
 		manifest.Workflow.SHA256 = hash(entries["workflow.enc"])
 		manifest.Workflow.Encryption.Nonce = base64.StdEncoding.EncodeToString(nonce)

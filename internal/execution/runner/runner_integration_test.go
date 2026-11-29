@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/A2MaTex/a2matex-runtime/internal/buildinfo"
 	"github.com/A2MaTex/a2matex-runtime/internal/execution"
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/attempts"
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/bindings"
@@ -26,6 +27,7 @@ import (
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/end"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/registry"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/start"
+	"github.com/A2MaTex/a2matex-runtime/internal/handlers/switcher"
 	"github.com/A2MaTex/a2matex-runtime/internal/platform/sqlitestore"
 	"github.com/A2MaTex/a2matex-runtime/internal/repositories"
 	"github.com/A2MaTex/a2matex-runtime/internal/services"
@@ -91,11 +93,12 @@ func initializeIntegration(t *testing.T, doc *ir.Document, inputs []string, hand
 		{Type: "flow.start", RuntimeHandler: "flow.start", Run: observe(start.Invoke)},
 		{Type: "flow.end", RuntimeHandler: "flow.end", Run: observe(end.Invoke)},
 		{Type: "flow.delay", RuntimeHandler: "flow.delay", Run: observe(handler)},
+		{Type: constants.SwitchNodeType, RuntimeHandler: constants.SwitchNodeType, Run: observe(switcher.Invoke)},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	validator, err := runtimeir.New(catalog, handlers, "0.1.0")
+	validator, err := runtimeir.New(catalog, handlers, buildinfo.Current().Version)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,6 +144,105 @@ func rows(t *testing.T, f *integration, index int) []execution.NodeAttempt {
 		t.Fatal(err)
 	}
 	return page.Attempts
+}
+
+func TestSQLiteRepeatedVisitsWithCleanupAndAuthorizationFence(t *testing.T) {
+	for _, denied := range []string{"", "begin", "dispatch"} {
+		t.Run("deny_"+denied, func(t *testing.T) {
+			calls := 0
+			f := integrationFixture(t, loopDocument(t), []string{"1"}, func(context.Context, registry.Invocation) (map[string]any, error) {
+				calls++
+				return map[string]any{"durationMs": calls}, nil
+			}, nil)
+			req := f.requests[0]
+			req.State = &Continuation{}
+			defer req.State.Close()
+			removed := 0
+			req.BeforeAttempt = func(ctx context.Context, boundary execution.Boundary) (bool, error) {
+				if boundary.Sequence != 0 {
+					// Small retained window exercises actual T04 eligibility during execution.
+					if _, err := f.repo.PruneEvents(ctx, 2, constants.EventPruneBatchSize); err != nil {
+						return false, err
+					}
+					var after execution.AttemptSweepPosition
+					for {
+						page, err := f.repo.PruneAttempts(ctx, after)
+						if err != nil {
+							return false, err
+						}
+						removed += page.Removed
+						if page.End {
+							break
+						}
+						after = page.Next
+					}
+				}
+				return false, nil
+			}
+			req.BeforeBegin = func(context.Context, int64) (bool, error) { return denied != "begin" || calls < 3, nil }
+			req.BeforeInvoke = func(context.Context, int64) error {
+				if denied == "dispatch" && calls == 3 {
+					return xerror.ErrExecutionControlState
+				}
+				return nil
+			}
+			got, err := f.runner.Run(t.Context(), req)
+			if denied == "" {
+				if err != nil || got.DeviceStatus != constants.ExecutionSucceeded || calls != 6 || got.LastAttempt.Sequence != 14 {
+					t.Fatal(got, err, calls)
+				}
+			} else if denied == "begin" {
+				if err != nil || !got.Parked || calls != 3 {
+					t.Fatal(got, err, calls)
+				}
+			} else if !errors.Is(err, xerror.ErrExecutionControlState) || calls != 3 || !got.LastAttempt.Began || got.LastAttempt.Finished {
+				t.Fatal(got, err, calls)
+			}
+			if removed == 0 || len(req.State.Values.CommittedOutputs) > 3 {
+				t.Fatal("cleanup or RAM bound", removed)
+			}
+			history := rows(t, f, 0)
+			last := int64(0)
+			seen := make(map[string]bool)
+			for _, row := range history {
+				if row.AttemptNumber != 1 || row.Sequence <= last || seen[row.ID] {
+					t.Fatal("identity after cleanup", history)
+				}
+				last, seen[row.ID] = row.Sequence, true
+			}
+			if last != got.LastAttempt.Sequence {
+				t.Fatal("latest checkpoint pruned", last, got)
+			}
+		})
+	}
+}
+
+func TestSQLitePureSwitchLoopHonorsCancellation(t *testing.T) {
+	doc := loopDocument(t)
+	for i := 1; i <= 2; i++ {
+		n := &doc.Nodes[i]
+		n.Type, n.RuntimeHandler = constants.SwitchNodeType, constants.SwitchNodeType
+		n.Config = ir.Object{"rules": json.RawMessage(`[{"id":"` + loopRuleID + `","operator":"IS_TRUE"}]`)}
+		n.Inputs = ir.Object{"value": json.RawMessage(`{"source":"LITERAL","value":true}`)}
+	}
+	doc.Edges[1].SourcePort = loopRuleID
+	doc.Edges = append(doc.Edges, ir.Edge{ID: "producer_exit", SourceNodeID: "producer", SourcePort: "default", TargetNodeID: "end"})
+	f := integrationFixture(t, doc, []string{"1"}, nil, nil)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	req := f.requests[0]
+	req.State = &Continuation{}
+	defer req.State.Close()
+	req.BeforeAttempt = func(_ context.Context, b execution.Boundary) (bool, error) {
+		if b.Sequence == 12 {
+			cancel()
+		}
+		return false, nil
+	}
+	got, err := f.runner.Run(ctx, req)
+	if !errors.Is(err, context.Canceled) || got.LastAttempt.Sequence != 12 || len(rows(t, f, 0)) != 12 || len(req.State.Values.CommittedOutputs) != 3 {
+		t.Fatal("pure control loop ignored cancellation or retained visits", got, err)
+	}
 }
 func assertTerminal(t *testing.T, f *integration, index int, result Result) {
 	t.Helper()
