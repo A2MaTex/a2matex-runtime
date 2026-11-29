@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/A2MaTex/a2matex-runtime/internal/execution/ir"
 	"github.com/A2MaTex/a2matex-runtime/internal/validation"
 	"github.com/A2MaTex/a2matex-runtime/internal/validation/editorgraph"
 	"github.com/A2MaTex/a2matex-runtime/internal/validation/nodecontract"
@@ -20,6 +21,109 @@ import (
 )
 
 const backendReferenceCommit = "f7e6ef8b89c8d1b5a70e1d921fdae022b8aa75e8"
+
+func TestControlledLoopBackendParity(t *testing.T) {
+	t.Parallel()
+	fixture, err := os.ReadFile("../testdata/loop-parity.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Exact copy of Backend T06 src/routes/workflow-validation/test/fixtures/loop-parity.json.
+	const digest = "3d9c41af7ef37caa684260b12c6b38a15349498ddebd23384837cea39de7c642"
+	actual := sha256.Sum256(fixture)
+	if hex.EncodeToString(actual[:]) != digest {
+		t.Fatal("T06 fixture provenance changed")
+	}
+	var bundle struct {
+		EditorGraph editorgraph.Graph
+		InputSchema json.RawMessage
+		Cases       []struct {
+			Name                  string
+			OmitNodes             []string
+			NodeOverrides         map[string]map[string]json.RawMessage
+			ExtraNodes            []editorgraph.Node
+			Edges                 []ir.Edge
+			Validation            validation.Result
+			MinimumRuntimeVersion string
+		}
+	}
+	if err := json.Unmarshal(fixture, &bundle); err != nil || len(bundle.Cases) != 8 {
+		t.Fatal("invalid loop bundle", err)
+	}
+	compiler := defaultService(t)
+	assertResult := func(t *testing.T, got, want validation.Result, err error) {
+		t.Helper()
+		// JSON fixture path indexes decode as float64; compare the public wire values.
+		actual, _ := json.Marshal(got)
+		expected, _ := json.Marshal(want)
+		if err != nil || !bytes.Equal(actual, expected) {
+			t.Fatalf("parity got=%s want=%s err=%v", actual, expected, err)
+		}
+	}
+	for _, tc := range bundle.Cases {
+		t.Run(tc.Name, func(t *testing.T) {
+			graph := bundle.EditorGraph
+			graph.Nodes = nil
+			for _, node := range bundle.EditorGraph.Nodes {
+				omit := false
+				for _, id := range tc.OmitNodes {
+					omit = omit || id == node.ID
+				}
+				if omit {
+					continue
+				}
+				raw, _ := json.Marshal(node)
+				var fields map[string]json.RawMessage
+				if err := json.Unmarshal(raw, &fields); err != nil {
+					t.Fatal(err)
+				}
+				for key, value := range tc.NodeOverrides[node.ID] {
+					fields[key] = value
+				}
+				raw, _ = json.Marshal(fields)
+				node = editorgraph.Node{}
+				if err := json.Unmarshal(raw, &node); err != nil {
+					t.Fatal(err)
+				}
+				graph.Nodes = append(graph.Nodes, node)
+			}
+			graph.Nodes = append(graph.Nodes, tc.ExtraNodes...)
+			if tc.Edges != nil {
+				graph.Edges = tc.Edges
+			}
+			raw, err := json.Marshal(graph)
+			if err != nil {
+				t.Fatal(err)
+			}
+			validated, err := compiler.Validate(raw)
+			assertResult(t, validated, tc.Validation, err)
+			compiled, err := compiler.Compile(raw, bundle.InputSchema)
+			assertResult(t, compiled.Validation, tc.Validation, err)
+			if tc.Validation.Status == validation.StatusInvalid {
+				if len(compiled.RuntimeIR) != 0 {
+					t.Fatal("invalid graph returned partial IR")
+				}
+				return
+			}
+			var document ir.Document
+			if err := json.Unmarshal(compiled.RuntimeIR, &document); err != nil {
+				t.Fatal(err)
+			}
+			if document.MinimumRuntimeVersion != tc.MinimumRuntimeVersion || len(document.Nodes) != len(graph.Nodes) || !reflect.DeepEqual(document.Edges, graph.Edges) {
+				t.Fatal("graph expansion/version mismatch", document)
+			}
+			var root map[string]json.RawMessage
+			json.Unmarshal(compiled.RuntimeIR, &root)
+			var nodes []map[string]json.RawMessage
+			json.Unmarshal(root["nodes"], &nodes)
+			for i, node := range nodes {
+				if node["editor"] != nil || document.Nodes[i].ID != graph.Nodes[i].ID {
+					t.Fatal("editor leaked or node order changed")
+				}
+			}
+		})
+	}
+}
 
 func TestBindingParity(t *testing.T) {
 	t.Parallel()
@@ -322,6 +426,7 @@ func TestBackendReferenceTopologyParity(t *testing.T) {
 			want: fixed(invalid(
 				d(validation.CodeEndNodeHasOutgoingEdge, validation.Path{"edges", 1, "sourceNodeId"}, "end_01", "edge_from_end"),
 				d(validation.CodeGraphCycleDetected, validation.Path{"edges", 1}, "start_01", "edge_from_end"),
+				d(validation.CodeStartNodeHasIncomingEdge, validation.Path{"edges", 1, "targetNodeId"}, "start_01", "edge_from_end"),
 			)),
 		},
 		{
@@ -348,7 +453,10 @@ func TestBackendReferenceTopologyParity(t *testing.T) {
 					{ID: "edge_03", SourceNodeID: "delay_01", SourcePort: "success", TargetNodeID: "end_01"},
 				}
 			}),
-			want: fixed(invalid(d(validation.CodeGraphCycleDetected, validation.Path{"edges", 1}, "start_01", "edge_02"))),
+			want: fixed(invalid(
+				d(validation.CodeGraphCycleDetected, validation.Path{"edges", 1}, "start_01", "edge_02"),
+				d(validation.CodeStartNodeHasIncomingEdge, validation.Path{"edges", 1, "targetNodeId"}, "start_01", "edge_02"),
+			)),
 		},
 		{
 			name: "limit.nodes",

@@ -5,10 +5,14 @@ import (
 
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/ir"
 	"github.com/A2MaTex/a2matex-runtime/internal/validation"
+	"github.com/A2MaTex/a2matex-runtime/pkg/constants"
 )
 
-func (v *Validator) compatibility(c *checks, document *ir.Document) {
+func (v *Validator) compatibility(c *checks, document *ir.Document, hasCycle bool) {
 	minimum := "0.0.0"
+	if hasCycle {
+		minimum = constants.RuntimeIRControlledLoopMinimumVersion
+	}
 	capabilities := []string{}
 	seen := make(map[string]bool)
 	allKnown := true

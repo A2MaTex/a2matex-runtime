@@ -10,6 +10,8 @@ const (
 	LogNodeType          = "utility.log"
 )
 
+const RuntimeIRControlledLoopMinimumVersion = "0.2.0"
+
 const (
 	RuntimeIRMaxNodes            = 500
 	RuntimeIRMaxEdges            = 1_000

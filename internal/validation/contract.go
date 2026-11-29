@@ -77,7 +77,7 @@ var messages = map[Code]string{
 	CodeRuntimeVersionUnsupported:      "Runtime build does not satisfy workflow version requirements",
 	CodeWorkflowInputInvalid:           "Device input does not satisfy the workflow input schema",
 	CodeNodeExecutionInputUnsupported:  "Known node input cannot be executed by this Runtime adapter",
-	CodeStartNodeHasIncomingEdge:       "Start node must have no incoming edge",
+	CodeStartNodeHasIncomingEdge:       "Start node cannot have incoming edges",
 	CodeWorkflowInputSchemaInvalid:     "Workflow input schema does not match the required contract",
 	CodeRuntimeIRPayloadTooLarge:       "Compiled Runtime IR exceeds the maximum content size",
 	CodeEditorGraphContractInvalid:     "Editor Graph does not match the required contract",

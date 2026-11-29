@@ -79,6 +79,61 @@ type startFixture struct {
 	logs         bytes.Buffer
 }
 
+func TestLoopCompilationRejectsStartOnPreExecutionBuild(t *testing.T) {
+	f := startStore(t)
+	if buildinfo.Current().Version != "0.1.1" {
+		t.Fatal("T07 must not advertise T08 execution")
+	}
+	var fixture struct {
+		EditorGraph json.RawMessage
+		InputSchema json.RawMessage
+	}
+	raw, err := os.ReadFile("../validation/testdata/loop-parity.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(raw, &fixture); err != nil {
+		t.Fatal(err)
+	}
+	request := func(path string, body []byte) *httptest.ResponseRecorder {
+		t.Helper()
+		r := httptest.NewRequest(http.MethodPost, path, bytes.NewReader(body))
+		r.Header.Set("Authorization", "Bearer "+f.token)
+		r.Header.Set("Content-Type", "application/json")
+		out := httptest.NewRecorder()
+		f.router.ServeHTTP(out, r)
+		return out
+	}
+	validationBody, _ := json.Marshal(map[string]json.RawMessage{"editorGraph": fixture.EditorGraph})
+	if out := request("/api/v1/workflow-validation", validationBody); out.Code != 200 || !strings.Contains(out.Body.String(), `"status":"VALID"`) {
+		t.Fatal(out.Code, out.Body.String())
+	}
+	compileBody, _ := json.Marshal(map[string]json.RawMessage{"editorGraph": fixture.EditorGraph, "inputSchema": fixture.InputSchema})
+	out := request("/api/v1/workflow-compilation", compileBody)
+	var compiled validationservice.CompilationResult
+	if err := json.Unmarshal(out.Body.Bytes(), &compiled); err != nil || out.Code != 200 || compiled.Validation.Status != "VALID" {
+		t.Fatal(out.Code, out.Body.String(), err)
+	}
+	f.request.RuntimeIR = compiled.RuntimeIR
+	f.request.Devices[0].Inputs = []byte(`{}`)
+	before := f.counts(t)
+	body, _ := json.Marshal(f.request)
+	out = request("/api/v1/runs", body)
+	if out.Code != 422 || !strings.Contains(out.Body.String(), `"code":"RUNTIME_INCOMPATIBLE"`) || !strings.Contains(out.Body.String(), `"code":"RUNTIME_VERSION_UNSUPPORTED"`) {
+		t.Fatal(out.Code, out.Body.String())
+	}
+	if f.counts(t) != before || f.source.calls.Load() != 0 || f.delayCalls.Load() != 0 {
+		t.Fatal("incompatible loop caused admission/preflight/dispatch")
+	}
+	info := httptest.NewRequest(http.MethodGet, "/api/v1/runtime-info", nil)
+	info.Header.Set("Authorization", "Bearer "+f.token)
+	out = httptest.NewRecorder()
+	f.router.ServeHTTP(out, info)
+	if out.Code != 200 || !strings.Contains(out.Body.String(), `"runtimeVersion":"0.1.1"`) {
+		t.Fatal("premature loop version advertisement", out.Code, out.Body.String())
+	}
+}
+
 func startStore(t *testing.T) *startFixture {
 	t.Helper()
 	f := &startFixture{snapshotFixture: snapshotStore(t, 1), delayStarted: make(chan struct{}), resume: make(chan struct{}), source: &readyStartDevice{}}
@@ -117,7 +172,7 @@ func startStore(t *testing.T) *startFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	validator, err := runtimeir.New(catalog, handlers, "0.1.0")
+	validator, err := runtimeir.New(catalog, handlers, buildinfo.Current().Version)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -146,7 +201,7 @@ func startStore(t *testing.T) *startFixture {
 		t.Fatal(err)
 	}
 	f.token = session.ConnectionToken()
-	f.router = newRouter(buildinfo.Info{}, session, workflowvalidation.NewHandler(validationservice.New(catalog)), nil,
+	f.router = newRouter(buildinfo.Current(), session, workflowvalidation.NewHandler(validationservice.New(catalog)), nil,
 		runs.NewHandler(f.repo, starter, f.lifetime), attemptapi.NewHandler(f.repo), nil, nil, handlers.SupportedNodes(), slog.New(slog.NewJSONHandler(&f.logs, nil)), nil, nil, nil)
 	raw, err := os.ReadFile("../execution/runner/testdata/workflow.json")
 	if err != nil {

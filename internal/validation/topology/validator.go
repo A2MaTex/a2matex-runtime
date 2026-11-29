@@ -6,11 +6,13 @@ import (
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/ir"
 	"github.com/A2MaTex/a2matex-runtime/internal/validation"
 	"github.com/A2MaTex/a2matex-runtime/internal/validation/editorgraph"
+	"github.com/A2MaTex/a2matex-runtime/pkg/constants"
 )
 
 type Result struct {
 	Diagnostics []validation.Diagnostic
 	Continue    bool
+	HasCycle    bool
 }
 
 type indexedEdge struct {
@@ -113,7 +115,7 @@ func ValidateView(ctx context.Context, graph View) (Result, error) {
 			return Result{}, err
 		}
 		source, sourceExists := nodeByID[edge.SourceNodeID]
-		_, targetExists := nodeByID[edge.TargetNodeID]
+		target, targetExists := nodeByID[edge.TargetNodeID]
 		if !sourceExists {
 			diagnostics = append(diagnostics, validation.NewDiagnostic(
 				validation.CodeEdgeSourceNodeNotFound,
@@ -140,6 +142,12 @@ func ValidateView(ctx context.Context, graph View) (Result, error) {
 		}
 		if sourceExists && targetExists {
 			adjacency[source.ID] = append(adjacency[source.ID], indexedEdge{edge: edge, index: index})
+			if source.ID == target.ID {
+				diagnostics = append(diagnostics, validation.NewDiagnostic(validation.CodeGraphCycleDetected, validation.Path{"edges", index}, target.ID, edge.ID))
+			}
+		}
+		if targetExists && target.Type == "flow.start" {
+			diagnostics = append(diagnostics, validation.NewDiagnostic(validation.CodeStartNodeHasIncomingEdge, validation.Path{"edges", index, "targetNodeId"}, target.ID, edge.ID))
 		}
 	}
 
@@ -187,9 +195,15 @@ func ValidateView(ctx context.Context, graph View) (Result, error) {
 		diagnostics = append(diagnostics, validation.NewDiagnostic(validation.CodeEndNodeUnreachable, validation.Path{"nodes"}, "", ""))
 	}
 
-	cycles, err := cycleDiagnostics(ctx, uniqueNodeIDs, adjacency)
-	diagnostics = append(diagnostics, cycles...)
-	return Result{Diagnostics: diagnostics, Continue: true}, err
+	cycles, err := cycleEdges(ctx, uniqueNodeIDs, nodeByID, adjacency, true)
+	if err != nil {
+		return Result{}, err
+	}
+	for _, edge := range cycles {
+		diagnostics = append(diagnostics, validation.NewDiagnostic(validation.CodeGraphCycleDetected, validation.Path{"edges", edge.index}, edge.edge.TargetNodeID, edge.edge.ID))
+	}
+	allCycles, err := cycleEdges(ctx, uniqueNodeIDs, nodeByID, adjacency, false)
+	return Result{Diagnostics: diagnostics, Continue: true, HasCycle: len(allCycles) > 0}, err
 }
 
 type visitState uint8
@@ -204,11 +218,11 @@ type frame struct {
 	nextEdge int
 }
 
-func cycleDiagnostics(ctx context.Context, nodeIDs []string, adjacency map[string][]indexedEdge) ([]validation.Diagnostic, error) {
+func cycleEdges(ctx context.Context, nodeIDs []string, nodes map[string]Node, adjacency map[string][]indexedEdge, excludeSwitches bool) ([]indexedEdge, error) {
 	states := make(map[string]visitState, len(nodeIDs))
-	var diagnostics []validation.Diagnostic
+	var backEdges []indexedEdge
 	for _, root := range nodeIDs {
-		if states[root] != 0 {
+		if states[root] != 0 || (excludeSwitches && nodes[root].Type == constants.SwitchNodeType) {
 			continue
 		}
 		states[root] = visiting
@@ -226,19 +240,18 @@ func cycleDiagnostics(ctx context.Context, nodeIDs []string, adjacency map[strin
 			}
 			edge := edges[current.nextEdge]
 			current.nextEdge++
+			// Direct self-edges were diagnosed once in the explicit edge pass.
+			if excludeSwitches && (edge.edge.SourceNodeID == edge.edge.TargetNodeID || nodes[edge.edge.TargetNodeID].Type == constants.SwitchNodeType) {
+				continue
+			}
 			switch states[edge.edge.TargetNodeID] {
 			case visiting:
-				diagnostics = append(diagnostics, validation.NewDiagnostic(
-					validation.CodeGraphCycleDetected,
-					validation.Path{"edges", edge.index},
-					edge.edge.TargetNodeID,
-					edge.edge.ID,
-				))
+				backEdges = append(backEdges, edge)
 			case 0:
 				states[edge.edge.TargetNodeID] = visiting
 				stack = append(stack, frame{nodeID: edge.edge.TargetNodeID})
 			}
 		}
 	}
-	return diagnostics, ctx.Err()
+	return backEdges, ctx.Err()
 }

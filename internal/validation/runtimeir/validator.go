@@ -94,12 +94,11 @@ func (v *Validator) Validate(ctx context.Context, rawIR json.RawMessage, deviceI
 		finding.Path = appendPath(validation.Path{"runtimeIr"}, finding.Path...)
 		c.add(finding)
 	}
-	c.checkStartIncoming(document)
 	if err := v.definitions.ValidateIR(ctx, document, schema, len(topologyResult.Diagnostics) == 0, c.add); err != nil {
 		return Result{}, xerror.WithOperation("validate_ir_node_contracts", err)
 	}
 	inputs := c.validateInputs(document, schema, deviceInputs, v.definitions)
-	v.compatibility(c, document)
+	v.compatibility(c, document, topologyResult.HasCycle)
 	if err := ctx.Err(); err != nil {
 		return Result{}, xerror.WithOperation("validate_runtime_ir", err)
 	}
@@ -142,19 +141,4 @@ func (c *checks) result(document *ir.Document, rawIR json.RawMessage, inputs []I
 	result.Document, result.DeviceInputs = document, inputs
 	result.RawIR = bytes.Clone(rawIR)
 	return result
-}
-
-func (c *checks) checkStartIncoming(document *ir.Document) {
-	starts := make(map[string]bool)
-	for _, node := range document.Nodes {
-		if node.Type == "flow.start" {
-			starts[node.ID] = true
-		}
-	}
-	for index, edge := range document.Edges {
-		if starts[edge.TargetNodeID] {
-			c.add(validation.NewDiagnostic(validation.CodeStartNodeHasIncomingEdge,
-				validation.Path{"runtimeIr", "edges", index, "targetNodeId"}, edge.TargetNodeID, edge.ID))
-		}
-	}
 }

@@ -145,6 +145,78 @@ func wantCode(t *testing.T, r runtimeir.Result, code validation.Code) {
 	}
 	t.Fatalf("missing %s: %+v", code, r.Validation)
 }
+
+func TestControlledLoopIndependentAdmission(t *testing.T) {
+	var fixture struct {
+		EditorGraph json.RawMessage
+		InputSchema json.RawMessage
+	}
+	data, err := os.ReadFile("../testdata/loop-parity.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(data, &fixture); err != nil {
+		t.Fatal(err)
+	}
+	catalog, err := nodecontract.NewDefaultRegistry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	compiled, err := validationservice.New(catalog).Compile(fixture.EditorGraph, fixture.InputSchema)
+	if err != nil || compiled.Validation.Status != validation.StatusValid {
+		t.Fatal(compiled, err)
+	}
+	for _, tc := range []struct {
+		name, build, declared string
+		codes                 []validation.Code
+		failure               string
+	}{
+		{"compatible", "0.2.0", "0.2.0", nil, ""},
+		{"tampered minimum", "0.2.0", "0.1.0", []validation.Code{validation.CodeRuntimeIRMinimumVersionInvalid}, constants.ValidationFailed},
+		{"old build", "0.1.1", "0.2.0", []validation.Code{validation.CodeRuntimeVersionUnsupported}, constants.RuntimeIncompatible},
+		{"old build and tampered minimum", "0.1.1", "0.1.0", []validation.Code{validation.CodeRuntimeIRMinimumVersionInvalid, validation.CodeRuntimeVersionUnsupported}, constants.ValidationFailed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var document ir.Document
+			if err := json.Unmarshal(compiled.RuntimeIR, &document); err != nil {
+				t.Fatal(err)
+			}
+			document.MinimumRuntimeVersion = tc.declared
+			validator, calls := admission(t, tc.build)
+			got := check(t, validator, raw(document))
+			if got.FailureCode != tc.failure || len(got.Validation.Errors) != len(tc.codes) {
+				t.Fatal(got)
+			}
+			for _, code := range tc.codes {
+				wantCode(t, got, code)
+			}
+			if len(tc.codes) == 0 && (got.Validation.Status != validation.StatusValid || got.Document == nil) {
+				t.Fatal("compatible validator rejected loop", got)
+			}
+			if calls.Load() != 0 {
+				t.Fatal("validation executed handler")
+			}
+		})
+	}
+	// Shared topology must emit incoming-Start once, with the IR prefix.
+	var document ir.Document
+	json.Unmarshal(compiled.RuntimeIR, &document)
+	document.Edges = append(document.Edges, ir.Edge{ID: "incoming", SourceNodeID: "switch", SourcePort: "error", TargetNodeID: "start"})
+	validator, _ := admission(t, "0.2.0")
+	got := check(t, validator, raw(document))
+	count := 0
+	for _, finding := range got.Validation.Errors {
+		if finding.Code == validation.CodeStartNodeHasIncomingEdge {
+			count++
+			if !reflect.DeepEqual(finding.Path, validation.Path{"runtimeIr", "edges", 4, "targetNodeId"}) || finding.Message != "Start node cannot have incoming edges" {
+				t.Fatal(finding)
+			}
+		}
+	}
+	if count != 1 {
+		t.Fatal("duplicate/missing incoming-Start", got.Validation)
+	}
+}
 func wantValid(t *testing.T, r runtimeir.Result) {
 	t.Helper()
 	if r.Validation.Status != validation.StatusValid || r.FailureCode != "" || r.Document == nil || r.DeviceInputs == nil {

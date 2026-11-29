@@ -25,8 +25,9 @@ func (s *Service) Compile(rawGraph, rawInputSchema []byte) (CompilationResult, e
 	graph, diagnostics := editorgraph.Decode(rawGraph)
 	inputs, inputDiagnostics := validateInputSchema(rawInputSchema)
 	diagnostics = append(diagnostics, inputDiagnostics...)
+	var hasCycle bool
 	if graph != nil && len(inputDiagnostics) == 0 {
-		diagnostics = s.validateGraph(graph, diagnostics, inputs)
+		diagnostics, hasCycle = s.validateGraph(graph, diagnostics, inputs)
 		if len(diagnostics) == 0 {
 			diagnostics = validateIRSource(graph)
 		}
@@ -37,7 +38,7 @@ func (s *Service) Compile(rawGraph, rawInputSchema []byte) (CompilationResult, e
 		return result, nil
 	}
 
-	ir, err := s.buildIR(graph, rawInputSchema)
+	ir, err := s.buildIR(graph, rawInputSchema, hasCycle)
 	if err != nil {
 		return CompilationResult{}, xerror.WithOperation("build_runtime_ir", err)
 	}
@@ -76,7 +77,7 @@ func validateIRSource(graph *editorgraph.Graph) []validation.Diagnostic {
 	return diagnostics
 }
 
-func (s *Service) buildIR(graph *editorgraph.Graph, inputSchema json.RawMessage) (ir.Document, error) {
+func (s *Service) buildIR(graph *editorgraph.Graph, inputSchema json.RawMessage, hasCycle bool) (ir.Document, error) {
 	document := ir.Document{
 		FormatVersion:         constants.RuntimeIRFormatVersion,
 		MinimumRuntimeVersion: "0.0.0",
@@ -86,6 +87,9 @@ func (s *Service) buildIR(graph *editorgraph.Graph, inputSchema json.RawMessage)
 		Nodes:                 make([]ir.Node, 0, len(graph.Nodes)),
 		Edges:                 graph.Edges,
 		RequiredCapabilities:  []string{},
+	}
+	if hasCycle {
+		document.MinimumRuntimeVersion = constants.RuntimeIRControlledLoopMinimumVersion
 	}
 	seenCapabilities := make(map[string]bool)
 	for _, node := range graph.Nodes {

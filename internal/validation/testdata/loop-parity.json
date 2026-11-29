@@ -1,0 +1,443 @@
+{
+  "description": "Apply omitNodes, shallow per-ID nodeOverrides, then extraNodes; optional edges replaces the entire edge array. All cases use inputSchema and BASIC_NODE_DEFINITIONS. Expectations are contract-authored, not generated from compiler output.",
+  "editorGraph": {
+    "schemaVersion": 1,
+    "entryNodeId": "start",
+    "nodes": [
+      {
+        "id": "start",
+        "type": "flow.start",
+        "config": {},
+        "bindings": {},
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 0,
+          "y": 0,
+          "name": "start"
+        }
+      },
+      {
+        "id": "switch",
+        "type": "flow.switch",
+        "config": {
+          "rules": [
+            {
+              "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+              "operator": "IS_TRUE"
+            }
+          ]
+        },
+        "bindings": {
+          "value": {
+            "kind": "LITERAL",
+            "value": true
+          }
+        },
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 0,
+          "y": 0,
+          "name": "switch"
+        }
+      },
+      {
+        "id": "body",
+        "type": "flow.delay",
+        "config": {},
+        "bindings": {
+          "durationMs": {
+            "kind": "LITERAL",
+            "value": 10
+          }
+        },
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 0,
+          "y": 0,
+          "name": "body"
+        }
+      },
+      {
+        "id": "end",
+        "type": "flow.end",
+        "config": {},
+        "bindings": {},
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 0,
+          "y": 0,
+          "name": "end"
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "entry",
+        "sourceNodeId": "start",
+        "sourcePort": "success",
+        "targetNodeId": "switch"
+      },
+      {
+        "id": "continue",
+        "sourceNodeId": "switch",
+        "sourcePort": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "targetNodeId": "body"
+      },
+      {
+        "id": "return",
+        "sourceNodeId": "body",
+        "sourcePort": "success",
+        "targetNodeId": "switch"
+      },
+      {
+        "id": "exit",
+        "sourceNodeId": "switch",
+        "sourcePort": "default",
+        "targetNodeId": "end"
+      }
+    ]
+  },
+  "inputSchema": {
+    "type": "object",
+    "properties": {},
+    "required": [],
+    "additionalProperties": false
+  },
+  "cases": [
+    {
+      "name": "forever",
+      "validation": {
+        "status": "VALID",
+        "errors": [],
+        "warnings": [],
+        "truncated": false
+      },
+      "minimumRuntimeVersion": "0.2.0"
+    },
+    {
+      "name": "conditional_flow_flag",
+      "nodeOverrides": {
+        "switch": {
+          "bindings": {
+            "value": {
+              "kind": "FLOW_VARIABLE",
+              "name": "keepRunning"
+            }
+          }
+        }
+      },
+      "validation": {
+        "status": "VALID",
+        "errors": [],
+        "warnings": [],
+        "truncated": false
+      },
+      "minimumRuntimeVersion": "0.2.0"
+    },
+    {
+      "name": "body_first_output",
+      "nodeOverrides": {
+        "switch": {
+          "config": {
+            "rules": [
+              {
+                "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+                "operator": "GT"
+              }
+            ]
+          },
+          "bindings": {
+            "value": {
+              "kind": "NODE_OUTPUT",
+              "nodeId": "body",
+              "field": "durationMs"
+            },
+            "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa": {
+              "kind": "LITERAL",
+              "value": 0
+            }
+          }
+        }
+      },
+      "edges": [
+        {
+          "id": "entry",
+          "sourceNodeId": "start",
+          "sourcePort": "success",
+          "targetNodeId": "body"
+        },
+        {
+          "id": "continue",
+          "sourceNodeId": "switch",
+          "sourcePort": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          "targetNodeId": "body"
+        },
+        {
+          "id": "return",
+          "sourceNodeId": "body",
+          "sourcePort": "success",
+          "targetNodeId": "switch"
+        },
+        {
+          "id": "exit",
+          "sourceNodeId": "switch",
+          "sourcePort": "default",
+          "targetNodeId": "end"
+        }
+      ],
+      "validation": {
+        "status": "VALID",
+        "errors": [],
+        "warnings": [],
+        "truncated": false
+      },
+      "minimumRuntimeVersion": "0.2.0"
+    },
+    {
+      "name": "acyclic_switch",
+      "edges": [
+        {
+          "id": "entry",
+          "sourceNodeId": "start",
+          "sourcePort": "success",
+          "targetNodeId": "switch"
+        },
+        {
+          "id": "continue",
+          "sourceNodeId": "switch",
+          "sourcePort": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          "targetNodeId": "body"
+        },
+        {
+          "id": "return",
+          "sourceNodeId": "body",
+          "sourcePort": "success",
+          "targetNodeId": "end"
+        },
+        {
+          "id": "exit",
+          "sourceNodeId": "switch",
+          "sourcePort": "default",
+          "targetNodeId": "end"
+        }
+      ],
+      "validation": {
+        "status": "VALID",
+        "errors": [],
+        "warnings": [],
+        "truncated": false
+      },
+      "minimumRuntimeVersion": "0.1.0"
+    },
+    {
+      "name": "switch_self_edge",
+      "omitNodes": ["body"],
+      "edges": [
+        {
+          "id": "entry",
+          "sourceNodeId": "start",
+          "sourcePort": "success",
+          "targetNodeId": "switch"
+        },
+        {
+          "id": "continue",
+          "sourceNodeId": "switch",
+          "sourcePort": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          "targetNodeId": "switch"
+        },
+        {
+          "id": "exit",
+          "sourceNodeId": "switch",
+          "sourcePort": "default",
+          "targetNodeId": "end"
+        }
+      ],
+      "validation": {
+        "status": "INVALID",
+        "errors": [
+          {
+            "code": "GRAPH_CYCLE_DETECTED",
+            "message": "Graph contains an uncontrolled cycle",
+            "nodeId": "switch",
+            "path": ["edges", 1],
+            "edgeId": "continue"
+          }
+        ],
+        "warnings": [],
+        "truncated": false
+      }
+    },
+    {
+      "name": "incoming_start",
+      "nodeOverrides": {
+        "switch": {
+          "errorPolicy": "ERROR_BRANCH"
+        }
+      },
+      "edges": [
+        {
+          "id": "entry",
+          "sourceNodeId": "start",
+          "sourcePort": "success",
+          "targetNodeId": "switch"
+        },
+        {
+          "id": "continue",
+          "sourceNodeId": "switch",
+          "sourcePort": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          "targetNodeId": "body"
+        },
+        {
+          "id": "return",
+          "sourceNodeId": "body",
+          "sourcePort": "success",
+          "targetNodeId": "switch"
+        },
+        {
+          "id": "exit",
+          "sourceNodeId": "switch",
+          "sourcePort": "default",
+          "targetNodeId": "end"
+        },
+        {
+          "id": "back_to_start",
+          "sourceNodeId": "switch",
+          "sourcePort": "error",
+          "targetNodeId": "start"
+        }
+      ],
+      "validation": {
+        "status": "INVALID",
+        "errors": [
+          {
+            "code": "START_NODE_HAS_INCOMING_EDGE",
+            "message": "Start node cannot have incoming edges",
+            "nodeId": "start",
+            "path": ["edges", 4, "targetNodeId"],
+            "edgeId": "back_to_start"
+          }
+        ],
+        "warnings": [],
+        "truncated": false
+      }
+    },
+    {
+      "name": "action_subcycle_inside_switch_region",
+      "nodeOverrides": {
+        "body": {
+          "errorPolicy": "ERROR_BRANCH"
+        }
+      },
+      "extraNodes": [
+        {
+          "id": "b",
+          "type": "flow.delay",
+          "config": {},
+          "bindings": {
+            "durationMs": {
+              "kind": "LITERAL",
+              "value": 10
+            }
+          },
+          "errorPolicy": "STOP",
+          "editor": {
+            "x": 0,
+            "y": 0,
+            "name": "b"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "entry",
+          "sourceNodeId": "start",
+          "sourcePort": "success",
+          "targetNodeId": "switch"
+        },
+        {
+          "id": "continue",
+          "sourceNodeId": "switch",
+          "sourcePort": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          "targetNodeId": "body"
+        },
+        {
+          "id": "exit",
+          "sourceNodeId": "switch",
+          "sourcePort": "default",
+          "targetNodeId": "end"
+        },
+        {
+          "id": "body_to_b",
+          "sourceNodeId": "body",
+          "sourcePort": "success",
+          "targetNodeId": "b"
+        },
+        {
+          "id": "body_error",
+          "sourceNodeId": "body",
+          "sourcePort": "error",
+          "targetNodeId": "switch"
+        },
+        {
+          "id": "b_to_body",
+          "sourceNodeId": "b",
+          "sourcePort": "success",
+          "targetNodeId": "body"
+        }
+      ],
+      "validation": {
+        "status": "INVALID",
+        "errors": [
+          {
+            "code": "GRAPH_CYCLE_DETECTED",
+            "message": "Graph contains an uncontrolled cycle",
+            "nodeId": "body",
+            "path": ["edges", 5],
+            "edgeId": "b_to_body"
+          }
+        ],
+        "warnings": [],
+        "truncated": false
+      }
+    },
+    {
+      "name": "output_before_first_success",
+      "nodeOverrides": {
+        "switch": {
+          "config": {
+            "rules": [
+              {
+                "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+                "operator": "GT"
+              }
+            ]
+          },
+          "bindings": {
+            "value": {
+              "kind": "NODE_OUTPUT",
+              "nodeId": "body",
+              "field": "durationMs"
+            },
+            "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa": {
+              "kind": "LITERAL",
+              "value": 0
+            }
+          }
+        }
+      },
+      "validation": {
+        "status": "INVALID",
+        "errors": [
+          {
+            "code": "NODE_VALUE_BINDING_INVALID",
+            "message": "Node input binding is invalid or its source is unavailable",
+            "nodeId": "switch",
+            "path": ["nodes", 1, "bindings", "value"]
+          }
+        ],
+        "warnings": [],
+        "truncated": false
+      }
+    }
+  ]
+}
