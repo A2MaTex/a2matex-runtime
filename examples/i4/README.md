@@ -9,7 +9,7 @@ Closing a monitor does not cancel a workflow or stop Runtime.
    is required for the idle-stream check. Native apps use their installed child
    and the owner handshake instead.
 2. Obtain the current API URL and token using the
-   [Linux/Windows authentication guide](../../../a2matex-plan/components/a2matex-runtime/integration/local_authentication.md).
+   [local authentication guide](../../docs/local-api.md#startup-and-authentication).
    Set `API_BASE_URL` and `SESSION_TOKEN` in your shell, or the same variables
    in Postman. The Runtime does not set variables in another process's shell.
 3. Open the connection using either command below. The base URL already ends
@@ -58,8 +58,8 @@ closes the stream without appending JSON. Get an authoritative run snapshot and
 reconnect after its cursor when repairing expiry. Owner shutdown closes streams;
 a fresh process requires fresh readiness/authentication before reconnecting.
 
-See the [complete shared SSE reference](../../../a2matex-plan/components/a2matex-runtime/integration/managed_runtime.md#execution-event-stream--i4)
-and [Studio integration](../../../a2matex-plan/components/a2matex-runtime/integration/studio.md#live-execution-events--i4).
+See the [event stream guide](../../docs/local-api.md#event-stream)
+and [event stream guide](../../docs/local-api.md#event-stream).
 Linux automated tests use real HTTP/SQLite and controlled sinks, including an
 actual-agent heartbeat/owner check. Native Windows and Studio UI acceptance are
 separate from Windows cross-compilation. The existing missing G22/H14/H15

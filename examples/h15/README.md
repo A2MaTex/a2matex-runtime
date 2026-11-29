@@ -114,8 +114,8 @@ of a single Waydroid instance do not prove multi-device behavior. This runner
 does not install or configure emulators and must not be pointed at real ADB.
 
 1. Start your regular Runtime using the configured trusted ADB executable. Use
-   the [local authentication guide](../../../a2matex-plan/components/a2matex-runtime/integration/local_authentication.md)
-   and [shared API guide](../../../a2matex-plan/components/a2matex-runtime/integration/managed_runtime.md)
+   the [local authentication guide](../../docs/local-api.md#startup-and-authentication)
+   and [Local API guide](../../docs/local-api.md)
    to obtain the current base URL/token and refresh both READY targets.
 2. POST the complete `compile-multi-device.json` to `/workflow-compilation`.
    Expect VALID and retain the returned `runtimeIr` object without modification.
@@ -136,7 +136,7 @@ does not install or configure emulators and must not be pointed at real ADB.
    as a failed pause. Use a separate run to Pause then Cancel; retained results
    stay CANCELLED and a fresh request can start in the same Runtime.
 6. Perform the independent-target disconnect and geometry checks in
-   [H15 L1–L8](../../../a2matex-plan/components/a2matex-runtime/h_multi_device_execution/h15_combined_multi_device_acceptance.md#9-live-independent-device-acceptance-checklist).
+   [local manual checks](../../docs/local-api.md#manual-checks).
    Record real target/build identities privately, observed screenshots and host
    behavior. The controlled runner's dispatch journal is not live evidence.
 
@@ -147,9 +147,8 @@ The documented runner was executed with retained output under
 `test_demo/h15-final-20261123`. The reference inspection confirmed 20 unique
 successful attempts, four action invocations and two 74-byte 2×2 owned PNGs.
 
-The [H15 evidence matrix](../../../a2matex-plan/components/a2matex-runtime/h_multi_device_execution/h15_combined_multi_device_acceptance.md#14-implementation-and-verification-evidence--2026-11-23)
-maps A01–A14 to this pack and reused tests; the standalone Python report does not
-claim to execute those companion Go tests. Reproduce them with:
+The standalone Python report does not execute the companion Go tests.
+Reproduce those checks separately with:
 
 ```bash
 go test -race ./cmd/agent -run '^TestH15CombinedMultiDeviceAgentAcceptance$' -count=3 -v

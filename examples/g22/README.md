@@ -25,9 +25,7 @@ binary with private owner pipes, real loopback HTTP, migrations, and SQLite.
 Only the ADB executable is controlled. It does not use the user's database,
 installed ADB server, or Android device. It verifies success/replay, safe retry,
 no unsafe retry, handled capture failure, run isolation, client disconnect,
-shutdown/owner loss/crash, rollback, and historical image downloads. The
-[G22 spec](../../../a2matex-plan/components/a2matex-runtime/g_workflow_engine/g22_workflow_engine_acceptance.md)
-records exact evidence and remaining native/device checks.
+shutdown/owner loss/crash, rollback, and historical image downloads. Native Windows and real-device checks require separate acceptance evidence.
 
 ## Manual Postman check on Linux or Windows
 
@@ -37,9 +35,9 @@ inspect the visible result and PNG separately. For meaningful text entry,
 edit the gesture coordinates to focus a text field before Input Text.
 
 1. Start your normal Runtime with a configured real ADB executable. Follow the
-   [authentication guide](../../../a2matex-plan/components/a2matex-runtime/integration/local_authentication.md)
+   [local authentication guide](../../docs/local-api.md#startup-and-authentication)
    for the base URL and current Bearer token. Refresh devices and select one READY
-   serial through the [device API](../../../a2matex-plan/components/a2matex-runtime/integration/managed_runtime.md#device-inventory-api).
+   serial through the [Local API guide](../../docs/local-api.md).
 2. Open [compile-workflow.json](compile-workflow.json). Edit literal gesture
    coordinates/durations for your screen, then POST the complete file to
    `{apiBaseUrl}/workflow-compilation`. Expect `validation.status: VALID` and

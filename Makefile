@@ -1,6 +1,6 @@
 APP_NAME := a2matex-runtime
 BUILD_DIR := bin
-A2MATEX_RUNTIME_ADB_EXECUTABLE_PATH ?= $(HOME)/Documents/platform-tools/adb
+CONFIG ?= configs/config.yaml
 VERSION ?= 0.1.0
 COMMIT ?= unknown
 BUILD_TIME ?= unknown
@@ -24,7 +24,7 @@ lint:
 	golangci-lint run ./...
 
 run:
-	A2MATEX_RUNTIME_ADB_EXECUTABLE_PATH="$(A2MATEX_RUNTIME_ADB_EXECUTABLE_PATH)" go run -buildvcs=false ./cmd/agent
+	go run -buildvcs=false ./cmd/agent --config "$(CONFIG)"
 
 migrate-up:
 	go run -buildvcs=false ./cmd/agent --migrate-up

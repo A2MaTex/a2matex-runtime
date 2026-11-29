@@ -105,7 +105,6 @@ SELECT cursor, event_type, payload_json
 FROM execution_events WHERE run_group_id = :group_id ORDER BY cursor;
 ```
 
-The full [H14 spec and S1–S15 evidence map](../../../a2matex-plan/components/a2matex-runtime/h_multi_device_execution/h14_scheduler_shutdown_and_recovery.md)
-also identifies reused service/repository tests for writer races, deadlines,
-admission fencing and large membership. H15 owns broader independent-device
-acceptance; cross-compilation alone does not verify native Windows execution.
+Run the service/repository tests alongside this process pack for writer races,
+deadlines, admission fencing and large membership. Cross-compilation alone does
+not verify native Windows execution.

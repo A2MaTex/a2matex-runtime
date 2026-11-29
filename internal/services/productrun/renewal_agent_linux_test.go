@@ -49,7 +49,8 @@ esac
 `), 0700))
 	der, err := x509.MarshalPKIXPublicKey(f.signer.Public())
 	must(t, err)
-	configRaw, err := json.Marshal(map[string]any{"production": map[string]any{"authorization_enabled": true, "clock_skew": "0s", "verification_keys": map[string]string{"test": string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der}))}}, "adb": map[string]any{"executable_path": adb}})
+	must(t, os.WriteFile(filepath.Join(root, "backend-public.pem"), pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der}), 0600))
+	configRaw, err := json.Marshal(map[string]any{"production": map[string]any{"authorization_enabled": true, "clock_skew": "0s", "verification_key_files": map[string]string{"test": "backend-public.pem"}}, "adb": map[string]any{"executable_path": adb}})
 	must(t, err)
 	config := filepath.Join(root, "runtime.json")
 	must(t, os.WriteFile(config, configRaw, 0600))
@@ -64,9 +65,9 @@ esac
 		must(t, err)
 		command := exec.Command(binary, "--config", config, "--listen-address", address, "--owner-command-pipe", "3", "--owner-ready-pipe", "4")
 		command.ExtraFiles = []*os.File{commands, childReady}
-		// Strip caller production/path overrides so the private test trust is exact.
+		// Isolate the child store from the caller's state directory.
 		for _, e := range os.Environ() {
-			if !strings.HasPrefix(e, "A2MATEX_RUNTIME_") && !strings.HasPrefix(e, "XDG_STATE_HOME=") {
+			if !strings.HasPrefix(e, "XDG_STATE_HOME=") {
 				command.Env = append(command.Env, e)
 			}
 		}

@@ -4,11 +4,11 @@ Use Postman with the actual Runtime and Android target. This guide exercises the
 new history endpoint; it does not require SSE or Studio implementation. Start
 with one READY device. Two selected devices additionally demonstrate isolated
 per-device history. The API contract is in the
-[shared integration guide](../../../a2matex-plan/components/a2matex-runtime/integration/managed_runtime.md#node-attempt-history-api--i1).
+[Local API guide](../../docs/local-api.md).
 
 1. Run `make run` from the Runtime repository and wait for runtime_ready. Obtain
    API_BASE_URL/SESSION_TOKEN using the
-   [Linux/Windows authentication guide](../../../a2matex-plan/components/a2matex-runtime/integration/local_authentication.md).
+   [local authentication guide](../../docs/local-api.md#startup-and-authentication).
    In Postman use Bearer SESSION_TOKEN for every request. The URL already includes
    `/api/v1`. Probe runtime-info with the current token before the operation.
 2. POST `{{API_BASE_URL}}/devices/refresh`, Body none. Select the exact READY
