@@ -114,7 +114,7 @@ func TestIdentityAndUnavailableGuards(t *testing.T) {
 		func(w *execution.VariableWrite) { w.RunGroupID = uuid.NewString() },
 		func(w *execution.VariableWrite) { w.DeviceExecutionID = uuid.NewString() },
 		func(w *execution.VariableWrite) { w.AttemptID = "bad" },
-		func(w *execution.VariableWrite) { w.NodeID = "bad node" },
+		func(w *execution.VariableWrite) { w.NodeID = strings.Repeat("x", 101) },
 		func(w *execution.VariableWrite) { w.Scope = "GLOBAL" },
 		func(w *execution.VariableWrite) { w.Name = "bad name" },
 	} {

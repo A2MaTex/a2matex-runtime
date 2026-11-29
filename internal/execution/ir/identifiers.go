@@ -3,19 +3,44 @@ package ir
 import (
 	"regexp"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/A2MaTex/a2matex-runtime/pkg/constants"
 )
 
 var (
-	identifier = regexp.MustCompile(constants.RuntimeIdentifierPattern)
-	fieldName  = regexp.MustCompile(constants.WorkflowFieldNamePattern)
-	variable   = regexp.MustCompile(constants.VariableNamePattern)
-	code       = regexp.MustCompile(constants.RuntimeCodePattern)
-	version    = regexp.MustCompile(constants.RuntimeVersionPattern)
+	fieldName = regexp.MustCompile(constants.WorkflowFieldNamePattern)
+	variable  = regexp.MustCompile(constants.VariableNamePattern)
+	code      = regexp.MustCompile(constants.RuntimeCodePattern)
+	version   = regexp.MustCompile(constants.RuntimeVersionPattern)
 )
 
-func ValidIdentifier(value string) bool   { return identifier.MatchString(value) }
+// TrimIdentifier matches the Backend's ECMAScript String.trim whitespace rules.
+func TrimIdentifier(value string) string {
+	return strings.TrimFunc(value, func(r rune) bool {
+		return (unicode.IsSpace(r) && r != '\u0085') || r == '\uFEFF'
+	})
+}
+
+// ValidIdentifier checks a canonical workflow ID. Decoders trim before checking.
+func ValidIdentifier(value string) bool {
+	if value == "" || !utf8.ValidString(value) || TrimIdentifier(value) != value {
+		return false
+	}
+	length := 0
+	for _, r := range value {
+		length++
+		if r > 0xffff {
+			length++
+		}
+		if length > constants.WorkflowIdentifierMaxUTF16 {
+			return false
+		}
+	}
+	return true
+}
+
 func ValidFieldName(value string) bool    { return fieldName.MatchString(value) }
 func ValidVariableName(value string) bool { return variable.MatchString(value) }
 func ValidCode(value string) bool {

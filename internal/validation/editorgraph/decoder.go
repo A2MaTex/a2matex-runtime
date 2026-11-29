@@ -6,11 +6,9 @@ import (
 	"math"
 	"regexp"
 	"strconv"
-	"strings"
-	"unicode"
-	"unicode/utf16"
 	"unicode/utf8"
 
+	"github.com/A2MaTex/a2matex-runtime/internal/execution/ir"
 	"github.com/A2MaTex/a2matex-runtime/internal/validation"
 )
 
@@ -109,8 +107,9 @@ func decodeNode(raw json.RawMessage, index int, diagnostics *[]validation.Diagno
 		*diagnostics = append(*diagnostics, contractDiagnostic(appendPath(base, "errorPolicy")))
 		valid = false
 	}
-	position, ok := decodePosition(object["editor"], appendPath(base, "editor"), diagnostics)
+	editor, ok := decodeJSONObject(object["editor"])
 	if !ok {
+		*diagnostics = append(*diagnostics, contractDiagnostic(appendPath(base, "editor")))
 		valid = false
 	}
 
@@ -128,7 +127,7 @@ func decodeNode(raw json.RawMessage, index int, diagnostics *[]validation.Diagno
 			*diagnostics = append(*diagnostics, contractDiagnostic(path))
 		}
 	}
-	return Node{ID: id, Type: nodeType, Config: config, Bindings: bindings, ErrorPolicy: policy, Editor: position, TimeoutMS: timeout, RetryPolicy: retry}, valid
+	return Node{ID: id, Type: nodeType, Config: config, Bindings: bindings, ErrorPolicy: policy, Editor: editor, TimeoutMS: timeout, RetryPolicy: retry}, valid
 }
 
 func decodeOptionalBoundedInteger(raw json.RawMessage, min, max int64, path validation.Path, diagnostics *[]validation.Diagnostic) *int64 {
@@ -177,43 +176,6 @@ func decodeEdges(raw json.RawMessage, diagnostics *[]validation.Diagnostic) ([]E
 	return edges, valid
 }
 
-func decodePosition(raw json.RawMessage, base validation.Path, diagnostics *[]validation.Diagnostic) (Position, bool) {
-	object, ok := decodeObject(raw)
-	if !ok {
-		*diagnostics = append(*diagnostics, contractDiagnostic(base))
-		return Position{}, false
-	}
-	unknownFields(object, []string{"x", "y", "label", "description"}, base, diagnostics)
-	x, xOK := decodeFiniteNumber(object["x"])
-	if !xOK {
-		*diagnostics = append(*diagnostics, contractDiagnostic(appendPath(base, "x")))
-	}
-	y, yOK := decodeFiniteNumber(object["y"])
-	if !yOK {
-		*diagnostics = append(*diagnostics, contractDiagnostic(appendPath(base, "y")))
-	}
-	label, labelOK := decodeOptionalEditorText(object["label"])
-	if !labelOK {
-		*diagnostics = append(*diagnostics, contractDiagnostic(appendPath(base, "label")))
-	}
-	description, descriptionOK := decodeOptionalEditorText(object["description"])
-	if !descriptionOK {
-		*diagnostics = append(*diagnostics, contractDiagnostic(appendPath(base, "description")))
-	}
-	return Position{X: x, Y: y, Label: label, Description: description}, xOK && yOK && labelOK && descriptionOK
-}
-
-func decodeOptionalEditorText(raw json.RawMessage) (*string, bool) {
-	if len(raw) == 0 {
-		return nil, true
-	}
-	var value *string
-	if err := json.Unmarshal(raw, &value); err != nil || (value != nil && *value == "") {
-		return nil, false
-	}
-	return value, true
-}
-
 func decodeObject(raw []byte) (map[string]json.RawMessage, bool) {
 	if len(raw) == 0 || bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
 		return nil, false
@@ -235,8 +197,8 @@ func decodeIdentifier(raw json.RawMessage) (string, bool) {
 	if len(raw) == 0 || json.Unmarshal(raw, &value) != nil {
 		return "", false
 	}
-	value = TrimIdentifier(value)
-	return value, value != "" && utf16Length(value) <= validation.EditorGraphIdentifierMaxUTF16
+	value = ir.TrimIdentifier(value)
+	return value, ir.ValidIdentifier(value)
 }
 
 func decodeNodeType(raw json.RawMessage) (string, bool) {
@@ -244,7 +206,7 @@ func decodeNodeType(raw json.RawMessage) (string, bool) {
 	if len(raw) == 0 || json.Unmarshal(raw, &value) != nil {
 		return "", false
 	}
-	value = TrimIdentifier(value)
+	value = ir.TrimIdentifier(value)
 	return value, len(value) <= validation.NodeTypeMaxLength && nodeTypePattern.MatchString(value)
 }
 
@@ -303,11 +265,3 @@ func appendPath(base validation.Path, segment any) validation.Path {
 	path := append(validation.Path(nil), base...)
 	return append(path, segment)
 }
-
-func TrimIdentifier(value string) string {
-	return strings.TrimFunc(value, func(r rune) bool {
-		return (unicode.IsSpace(r) && r != '\u0085') || r == '\uFEFF'
-	})
-}
-
-func utf16Length(value string) int { return len(utf16.Encode([]rune(value))) }

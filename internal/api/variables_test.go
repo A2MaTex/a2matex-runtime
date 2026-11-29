@@ -47,7 +47,7 @@ func TestVariableCompileStartPollAndReplay(t *testing.T) {
 			case "replace", "failed overwrite":
 				extra := editorgraph.Node{ID: "try_replace", Type: constants.SetVariableNodeType,
 					Config:   map[string]json.RawMessage{"scope": []byte(`"FLOW"`), "name": []byte(`"score"`)},
-					Bindings: map[string]json.RawMessage{"value": []byte(`{"kind":"LITERAL","value":75}`)}, ErrorPolicy: constants.ErrorPolicyStop}
+					Bindings: map[string]json.RawMessage{"value": []byte(`{"kind":"LITERAL","value":75}`)}, ErrorPolicy: constants.ErrorPolicyStop, Editor: editorgraph.JSONObject{}}
 				if scenario == "failed overwrite" {
 					extra.Bindings["value"] = []byte(`{"kind":"FLOW_VARIABLE","name":"missing"}`)
 					extra.ErrorPolicy = constants.ErrorPolicyErrorBranch

@@ -34,7 +34,7 @@ func (c *checks) decode(raw json.RawMessage) *ir.Document {
 	c.keys(object, root, "formatVersion", "minimumRuntimeVersion", "metadata", "entryNodeId", "inputSchema", "nodes", "edges", "requiredCapabilities")
 	document := &ir.Document{FormatVersion: int(version)}
 	document.MinimumRuntimeVersion = c.string(object["minimumRuntimeVersion"], appendPath(root, "minimumRuntimeVersion"), ir.ValidVersion)
-	document.EntryNodeID = c.string(object["entryNodeId"], appendPath(root, "entryNodeId"), ir.ValidIdentifier)
+	document.EntryNodeID = c.identifier(object["entryNodeId"], appendPath(root, "entryNodeId"))
 	metadataPath := appendPath(root, "metadata")
 	metadata := c.object(object["metadata"], metadataPath)
 	if metadata != nil {
@@ -83,10 +83,10 @@ func (c *checks) decode(raw json.RawMessage) *ir.Document {
 		}
 		c.keys(edge, path, "id", "sourceNodeId", "sourcePort", "targetNodeId")
 		document.Edges = append(document.Edges, ir.Edge{
-			ID:           c.string(edge["id"], appendPath(path, "id"), ir.ValidIdentifier),
-			SourceNodeID: c.string(edge["sourceNodeId"], appendPath(path, "sourceNodeId"), ir.ValidIdentifier),
-			SourcePort:   c.string(edge["sourcePort"], appendPath(path, "sourcePort"), ir.ValidIdentifier),
-			TargetNodeID: c.string(edge["targetNodeId"], appendPath(path, "targetNodeId"), ir.ValidIdentifier),
+			ID:           c.identifier(edge["id"], appendPath(path, "id")),
+			SourceNodeID: c.identifier(edge["sourceNodeId"], appendPath(path, "sourceNodeId")),
+			SourcePort:   c.identifier(edge["sourcePort"], appendPath(path, "sourcePort")),
+			TargetNodeID: c.identifier(edge["targetNodeId"], appendPath(path, "targetNodeId")),
 		})
 	}
 	capabilitiesPath := appendPath(root, "requiredCapabilities")
@@ -109,7 +109,7 @@ func (c *checks) node(raw json.RawMessage, index int) ir.Node {
 	}
 	c.keys(object, path, "id", "type", "runtimeHandler", "config", "inputs", "timeoutMs", "retryPolicy", "errorPolicy")
 	node := ir.Node{
-		ID:             c.string(object["id"], appendPath(path, "id"), ir.ValidIdentifier),
+		ID:             c.identifier(object["id"], appendPath(path, "id")),
 		Type:           c.string(object["type"], appendPath(path, "type"), ir.ValidCode),
 		RuntimeHandler: c.string(object["runtimeHandler"], appendPath(path, "runtimeHandler"), ir.ValidCode),
 		Config:         c.object(object["config"], appendPath(path, "config")),
@@ -126,7 +126,7 @@ func (c *checks) node(raw json.RawMessage, index int) ir.Node {
 		c.contract(appendPath(path, "inputs"))
 	} else {
 		for name, source := range node.Inputs {
-			c.source(source, appendPath(path, "inputs", name))
+			node.Inputs[name] = c.source(source, appendPath(path, "inputs", name))
 		}
 	}
 	retryPath := appendPath(path, "retryPolicy")
@@ -139,15 +139,15 @@ func (c *checks) node(raw json.RawMessage, index int) ir.Node {
 	return node
 }
 
-func (c *checks) source(raw json.RawMessage, path validation.Path) {
+func (c *checks) source(raw json.RawMessage, path validation.Path) json.RawMessage {
 	object := c.object(raw, path)
 	if object == nil {
-		return
+		return raw
 	}
 	var tag string
 	if json.Unmarshal(object["source"], &tag) != nil {
 		c.contract(path)
-		return
+		return raw
 	}
 	switch tag {
 	case constants.InputSourceLiteral:
@@ -160,14 +160,23 @@ func (c *checks) source(raw json.RawMessage, path validation.Path) {
 		c.string(object["inputName"], appendPath(path, "inputName"), ir.ValidFieldName)
 	case constants.InputSourceNodeOutput:
 		c.keys(object, path, "source", "nodeId", "field")
-		c.string(object["nodeId"], appendPath(path, "nodeId"), ir.ValidIdentifier)
-		c.string(object["field"], appendPath(path, "field"), ir.ValidFieldName)
+		id := c.identifier(object["nodeId"], appendPath(path, "nodeId"))
+		field := c.string(object["field"], appendPath(path, "field"), ir.ValidFieldName)
+		if !c.structural {
+			normalized, err := json.Marshal(map[string]string{"source": tag, "nodeId": id, "field": field})
+			if err != nil {
+				c.contract(path)
+				return raw
+			}
+			return normalized
+		}
 	case constants.InputSourceFlowVariable, constants.InputSourceGlobalVariable:
 		c.keys(object, path, "source", "name")
 		c.string(object["name"], appendPath(path, "name"), ir.ValidVariableName)
 	default:
 		c.contract(path)
 	}
+	return raw
 }
 
 func (c *checks) object(raw json.RawMessage, path validation.Path) ir.Object {
@@ -208,6 +217,12 @@ func (c *checks) string(raw json.RawMessage, path validation.Path, valid func(st
 		return ""
 	}
 	return *value
+}
+
+func (c *checks) identifier(raw json.RawMessage, path validation.Path) string {
+	return ir.TrimIdentifier(c.string(raw, path, func(value string) bool {
+		return ir.ValidIdentifier(ir.TrimIdentifier(value))
+	}))
 }
 
 func (c *checks) integer(raw json.RawMessage, path validation.Path, minimum, maximum int64) int64 {

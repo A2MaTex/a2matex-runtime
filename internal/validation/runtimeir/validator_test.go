@@ -206,7 +206,9 @@ func TestStrictEnvelope(t *testing.T) {
 		{"null", func(d map[string]any) { d["edges"] = nil }},
 		{"unknown", func(d map[string]any) { d["unexpected"] = 1 }},
 		{"container", func(d map[string]any) { d["nodes"] = map[string]any{} }},
-		{"identifier", func(d map[string]any) { d["entryNodeId"] = " bad" }},
+		{"identifier", func(d map[string]any) { d["entryNodeId"] = " \uFEFF\u00a0 " }},
+		{"identifier length", func(d map[string]any) { d["entryNodeId"] = strings.Repeat("a", 101) }},
+		{"identifier UTF-16 length", func(d map[string]any) { d["entryNodeId"] = strings.Repeat("😀", 51) }},
 		{"policy", func(d map[string]any) { d["nodes"].([]any)[1].(map[string]any)["timeoutMs"] = 0 }},
 		{"retry", func(d map[string]any) {
 			d["nodes"].([]any)[1].(map[string]any)["retryPolicy"] = map[string]any{"maxAttempts": 4, "delayMs": 0}
@@ -230,6 +232,24 @@ func TestStrictEnvelope(t *testing.T) {
 	}
 	for _, data := range []json.RawMessage{[]byte("{} {}"), []byte{0xff}, []byte("null"), []byte("[]")} {
 		wantCode(t, check(t, v, data), validation.CodeRuntimeIRContractInvalid)
+	}
+	for _, id := range []string{"end node", "kết thúc", "終了 / node", strings.Repeat("a", 100), strings.Repeat("😀", 50)} {
+		d := base(t)
+		d.EntryNodeID = "\uFEFF start \u00a0"
+		d.Nodes[0].ID = d.EntryNodeID
+		d.Nodes[2].ID = " " + id + "\t"
+		d.Edges[0].ID = " edge one "
+		d.Edges[0].SourceNodeID = " start "
+		d.Edges[0].SourcePort = " success "
+		d.Edges[1].TargetNodeID = d.Nodes[2].ID
+		checked := check(t, v, raw(d))
+		wantValid(t, checked)
+		if checked.Document.EntryNodeID != "start" || checked.Document.Nodes[0].ID != "start" ||
+			checked.Document.Nodes[2].ID != id || checked.Document.Edges[0].ID != "edge one" ||
+			checked.Document.Edges[0].SourceNodeID != "start" || checked.Document.Edges[0].SourcePort != "success" ||
+			checked.Document.Edges[1].TargetNodeID != id {
+			t.Fatalf("workflow identifiers were not normalized: %+v", checked.Document)
+		}
 	}
 	data := bytes.Replace(raw(base(t)), []byte(`"formatVersion":1`), []byte(`"formatVersion":99,"formatVersion":1.0`), 1)
 	wantValid(t, check(t, v, data))

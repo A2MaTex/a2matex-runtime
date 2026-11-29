@@ -65,11 +65,11 @@ func TestCheckpointLinearWorkflow(t *testing.T) {
 		t.Fatalf("duplicate begin authorized dispatch: %+v, %v", result, err)
 	}
 	finishStart := finishFixture(start)
-	finishStart.NextNodeID = "tap_01"
+	finishStart.NextNodeID = "tap submit 你好"
 	requireFinish(t, service, finishStart, 1, "6")
 
 	tap := start
-	tap.NodeID, tap.AttemptID, tap.ExpectedDeviceStatus = "tap_01", testExecutionID(51), constants.ExecutionRunning
+	tap.NodeID, tap.AttemptID, tap.ExpectedDeviceStatus = "tap submit 你好", testExecutionID(51), constants.ExecutionRunning
 	tap.ExpectedSequence = 1
 	tap.Now = finishStart.Now.Add(time.Second)
 	requireBegin(t, service, tap, 2, "7")

@@ -11,13 +11,6 @@ const (
 
 type JSONObject = ir.Object
 
-type Position struct {
-	X           float64 `json:"x"`
-	Y           float64 `json:"y"`
-	Label       *string `json:"label,omitempty"`
-	Description *string `json:"description,omitempty"`
-}
-
 type RetryPolicy struct {
 	MaxAttempts *int64 `json:"maxAttempts,omitempty"`
 	DelayMS     *int64 `json:"delayMs,omitempty"`
@@ -31,7 +24,7 @@ type Node struct {
 	Config      JSONObject   `json:"config"`
 	Bindings    JSONObject   `json:"bindings"`
 	ErrorPolicy ErrorPolicy  `json:"errorPolicy"`
-	Editor      Position     `json:"editor"`
+	Editor      JSONObject   `json:"editor"`
 }
 
 type Edge = ir.Edge

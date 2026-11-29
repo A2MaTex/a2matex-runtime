@@ -128,7 +128,15 @@ func TestProducerSuccessDominance(t *testing.T) {
 	d.Edges[1].TargetNodeID = "consumer"
 	d.Edges = append(d.Edges, ir.Edge{ID: "e3", SourceNodeID: "consumer", SourcePort: "success", TargetNodeID: "end"})
 	derive(t, d)
-	wantValid(t, check(t, v, raw(d)))
+	d.Nodes[2].Inputs["text"] = source("NODE_OUTPUT", map[string]any{"nodeId": "\uFEFF wait \u00a0", "field": "artifactId"})
+	checked := check(t, v, raw(d))
+	wantValid(t, checked)
+	var normalized struct {
+		NodeID string `json:"nodeId"`
+	}
+	if err := json.Unmarshal(checked.Document.Nodes[2].Inputs["text"], &normalized); err != nil || normalized.NodeID != "wait" {
+		t.Fatalf("NODE_OUTPUT producer was not normalized: %+v, %v", normalized, err)
+	}
 	for _, tc := range []struct {
 		name   string
 		mutate func(*ir.Document)

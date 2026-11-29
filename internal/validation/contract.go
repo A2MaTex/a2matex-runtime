@@ -63,7 +63,7 @@ const (
 	EditorGraphMaxNodes           = 500
 	EditorGraphMaxEdges           = 1_000
 	EditorGraphMaxDiagnostics     = 100
-	EditorGraphIdentifierMaxUTF16 = 100
+	EditorGraphIdentifierMaxUTF16 = constants.WorkflowIdentifierMaxUTF16
 	NodeTypeMaxLength             = 255
 )
 

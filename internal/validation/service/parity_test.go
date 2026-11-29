@@ -94,9 +94,9 @@ func TestTargetingParity(t *testing.T) {
 				SchemaVersion: 1,
 				EntryNodeID:   "start",
 				Nodes: []editorgraph.Node{
-					{ID: "start", Type: "flow.start", Config: editorgraph.JSONObject{}, Bindings: editorgraph.JSONObject{}, ErrorPolicy: editorgraph.ErrorPolicyStop},
-					{ID: "target", Type: tc.Type, Config: tc.Config, Bindings: tc.Bindings, ErrorPolicy: editorgraph.ErrorPolicyStop},
-					{ID: "end", Type: "flow.end", Config: editorgraph.JSONObject{}, Bindings: editorgraph.JSONObject{}, ErrorPolicy: editorgraph.ErrorPolicyStop},
+					{ID: "start", Type: "flow.start", Config: editorgraph.JSONObject{}, Bindings: editorgraph.JSONObject{}, ErrorPolicy: editorgraph.ErrorPolicyStop, Editor: object()},
+					{ID: "target", Type: tc.Type, Config: tc.Config, Bindings: tc.Bindings, ErrorPolicy: editorgraph.ErrorPolicyStop, Editor: object()},
+					{ID: "end", Type: "flow.end", Config: editorgraph.JSONObject{}, Bindings: editorgraph.JSONObject{}, ErrorPolicy: editorgraph.ErrorPolicyStop, Editor: object()},
 				},
 				Edges: []editorgraph.Edge{
 					{ID: "e1", SourceNodeID: "start", SourcePort: "success", TargetNodeID: "target"},
@@ -340,7 +340,7 @@ func TestBackendReferenceTopologyParity(t *testing.T) {
 		{
 			name: "cycle.multiple_nodes",
 			graph: mutateGraph("valid-minimal.json", func(graph *editorgraph.Graph) {
-				delay := editorgraph.Node{ID: "delay_01", Type: "flow.delay", Config: object(), Bindings: object(), ErrorPolicy: editorgraph.ErrorPolicyStop, Editor: editorgraph.Position{X: 220, Y: 180}}
+				delay := editorgraph.Node{ID: "delay_01", Type: "flow.delay", Config: object(), Bindings: object(), ErrorPolicy: editorgraph.ErrorPolicyStop, Editor: editorgraph.JSONObject{"x": json.RawMessage("220"), "y": json.RawMessage("180")}}
 				graph.Nodes = append(graph.Nodes[:1], append([]editorgraph.Node{delay}, graph.Nodes[1:]...)...)
 				graph.Edges = []editorgraph.Edge{
 					{ID: "edge_01", SourceNodeID: "start_01", SourcePort: "success", TargetNodeID: "delay_01"},

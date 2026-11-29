@@ -24,7 +24,7 @@ func TestDecodeContractBoundaries(t *testing.T) {
 		{name: "unsupported version", raw: strings.Replace(minimalGraph, `"schemaVersion":1`, `"schemaVersion":2`, 1), wantGraph: true, wantCode: validation.CodeGraphSchemaVersionUnsupported},
 		{name: "unknown root field", raw: strings.Replace(minimalGraph, `"schemaVersion":1`, `"schemaVersion":1,"unknown":true`, 1), wantCode: validation.CodeEditorGraphContractInvalid},
 		{name: "unknown node field", raw: strings.Replace(minimalGraph, `"id":"start"`, `"id":"start","unknown":true`, 1), wantCode: validation.CodeEditorGraphContractInvalid},
-		{name: "unknown editor field", raw: strings.Replace(minimalGraph, `"x":0,"y":0`, `"x":0,"y":0,"z":0`, 1), wantCode: validation.CodeEditorGraphContractInvalid},
+		{name: "opaque editor field", raw: strings.Replace(minimalGraph, `"x":0,"y":0`, `"x":0,"y":0,"z":0`, 1), wantGraph: true},
 		{name: "null required field", raw: strings.Replace(minimalGraph, `"entryNodeId":"start"`, `"entryNodeId":null`, 1), wantCode: validation.CodeEditorGraphContractInvalid},
 		{name: "invalid version", raw: strings.Replace(minimalGraph, `"schemaVersion":1`, `"schemaVersion":1.5`, 1), wantCode: validation.CodeEditorGraphContractInvalid},
 		{name: "invalid trailing value", raw: minimalGraph + `{}`, wantCode: validation.CodeEditorGraphContractInvalid},
@@ -62,7 +62,7 @@ func TestDecodeStrictFieldContract(t *testing.T) {
 		{name: "invalid node type shape", raw: strings.Replace(minimalGraph, `"type":"flow.start"`, `"type":"flow"`, 1), path: validation.Path{"nodes", 0, "type"}},
 		{name: "overlength node type", raw: strings.Replace(minimalGraph, `"type":"flow.start"`, `"type":"flow.`+strings.Repeat("a", 251)+`"`, 1), path: validation.Path{"nodes", 0, "type"}},
 		{name: "unknown error policy", raw: strings.Replace(minimalGraph, `"errorPolicy":"STOP"`, `"errorPolicy":"CONTINUE"`, 1), path: validation.Path{"nodes", 0, "errorPolicy"}},
-		{name: "coordinate overflow", raw: strings.Replace(minimalGraph, `"x":0`, `"x":1e309`, 1), path: validation.Path{"nodes", 0, "editor", "x"}},
+		{name: "non-object editor", raw: strings.Replace(minimalGraph, `"editor":{"x":0,"y":0}`, `"editor":[]`, 1), path: validation.Path{"nodes", 0, "editor"}},
 		{name: "version zero", raw: strings.Replace(minimalGraph, `"schemaVersion":1`, `"schemaVersion":0`, 1), path: validation.Path{"schemaVersion"}},
 		{name: "version above safe integer", raw: strings.Replace(minimalGraph, `"schemaVersion":1`, `"schemaVersion":9007199254740992`, 1), path: validation.Path{"schemaVersion"}},
 	}
@@ -96,7 +96,7 @@ func TestDecodeNormalizesIdentifiersAndPreservesOpaqueObjects(t *testing.T) {
 	if first == nil || len(firstDiagnostics) != 0 || !reflect.DeepEqual(first, second) || !reflect.DeepEqual(firstDiagnostics, secondDiagnostics) {
 		t.Fatalf("decode was not stable: first=%+v/%+v second=%+v/%+v", first, firstDiagnostics, second, secondDiagnostics)
 	}
-	if first.EntryNodeID != "start" || first.Nodes[0].ErrorPolicy != ErrorPolicyErrorBranch || first.Nodes[0].Editor.X != 1.5 {
+	if first.EntryNodeID != "start" || first.Nodes[0].ErrorPolicy != ErrorPolicyErrorBranch || string(first.Nodes[0].Editor["x"]) != "1.5" {
 		t.Fatalf("normalized graph = %+v", first)
 	}
 	var duplicate int

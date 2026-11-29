@@ -5,11 +5,9 @@ import (
 	"math"
 	"regexp"
 	"slices"
-	"unicode/utf16"
 
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/ir"
 	"github.com/A2MaTex/a2matex-runtime/internal/validation"
-	"github.com/A2MaTex/a2matex-runtime/internal/validation/editorgraph"
 	"github.com/A2MaTex/a2matex-runtime/pkg/constants"
 )
 
@@ -145,7 +143,7 @@ func validateBindings(graph *graphView, registry *Registry, nodes map[string]nod
 			}
 			producer := bindingString(binding["nodeId"])
 			if node.form.source == "kind" {
-				producer = editorgraph.TrimIdentifier(producer)
+				producer = ir.TrimIdentifier(producer)
 			}
 			outputSchema := registry.catalog[nodes[producer].Type].OutputSchema
 			outputField := bindingString(binding["field"])
@@ -212,12 +210,10 @@ func validBindingShape(kind string, binding ir.Object, tag string) bool {
 	switch kind {
 	case bindingNodeOutput:
 		id := bindingString(binding["nodeId"])
-		validID := ir.ValidIdentifier(id)
 		if tag == "kind" {
-			id = editorgraph.TrimIdentifier(id)
-			validID = id != "" && len(utf16.Encode([]rune(id))) <= validation.EditorGraphIdentifierMaxUTF16
+			id = ir.TrimIdentifier(id)
 		}
-		return len(binding) == 3 && validID &&
+		return len(binding) == 3 && ir.ValidIdentifier(id) &&
 			fieldName.MatchString(bindingString(binding["field"]))
 	case bindingFlowVariable, bindingGlobalVariable:
 		return len(binding) == 2 && bindingName.MatchString(bindingString(binding["name"]))

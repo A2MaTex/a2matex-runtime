@@ -1,15 +1,13 @@
 package execution
 
 import (
-	"regexp"
 	"strings"
 
+	"github.com/A2MaTex/a2matex-runtime/internal/execution/ir"
 	"github.com/google/uuid"
 )
 
-var entryNodeID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
-
-func ValidNodeID(id string) bool { return entryNodeID.MatchString(id) }
+func ValidNodeID(id string) bool { return ir.ValidIdentifier(id) }
 
 // ValidID reports whether id is a canonical Runtime UUID v4.
 func ValidID(id string) bool {

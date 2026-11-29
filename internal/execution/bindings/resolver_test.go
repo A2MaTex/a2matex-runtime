@@ -383,8 +383,8 @@ func TestResolveNodeOutput(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			// Generic lookup fixtures exercise presence without adding producer schemas.
-			node := inputNode("flow.set_variable", "value", json.RawMessage(`{"source":"NODE_OUTPUT","nodeId":"producer","field":"result"}`))
-			values := bindings.Values{CommittedOutputs: map[string]ir.Object{"producer": {"result": json.RawMessage(tc.value)}}}
+			node := inputNode("flow.set_variable", "value", json.RawMessage(`{"source":"NODE_OUTPUT","nodeId":"producer 你好","field":"result"}`))
+			values := bindings.Values{CommittedOutputs: map[string]ir.Object{"producer 你好": {"result": json.RawMessage(tc.value)}}}
 			got, err := r.Resolve(context.Background(), node, "value", values)
 			if err != nil || string(got) != tc.value {
 				t.Fatalf("got %s (%v), want %s", got, err, tc.value)

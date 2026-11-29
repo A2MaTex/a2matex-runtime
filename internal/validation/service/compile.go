@@ -3,7 +3,6 @@ package service
 import (
 	"encoding/json"
 	"fmt"
-	"regexp"
 
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/ir"
 	"github.com/A2MaTex/a2matex-runtime/internal/validation"
@@ -18,8 +17,6 @@ type CompilationResult struct {
 }
 
 const maxIRNodeFields = constants.RuntimeIRMaxFields
-
-var runtimeID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
 
 func (s *Service) Compile(rawGraph, rawInputSchema []byte) (CompilationResult, error) {
 	if len(rawGraph) > validation.EditorGraphMaxContentBytes {
@@ -61,7 +58,7 @@ func (s *Service) Compile(rawGraph, rawInputSchema []byte) (CompilationResult, e
 func validateIRSource(graph *editorgraph.Graph) []validation.Diagnostic {
 	var diagnostics []validation.Diagnostic
 	check := func(value string, path validation.Path) {
-		if !runtimeID.MatchString(value) {
+		if !ir.ValidIdentifier(value) {
 			diagnostics = append(diagnostics, validation.NewDiagnostic(validation.CodeEditorGraphContractInvalid, path, "", ""))
 		}
 	}
@@ -135,7 +132,7 @@ func (s *Service) buildIR(graph *editorgraph.Graph, inputSchema json.RawMessage)
 				if err := json.Unmarshal(encoded, &id); err != nil {
 					return ir.Document{}, err
 				}
-				binding["nodeId"], _ = json.Marshal(editorgraph.TrimIdentifier(id))
+				binding["nodeId"], _ = json.Marshal(ir.TrimIdentifier(id))
 			}
 			encoded, err := json.Marshal(binding)
 			if err != nil {

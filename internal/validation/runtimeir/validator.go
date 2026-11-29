@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"regexp"
 
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/ir"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/registry"
@@ -44,6 +45,8 @@ type checks struct {
 	semantic   bool
 	structural bool
 }
+
+var diagnosticPathPart = regexp.MustCompile(constants.RuntimeDiagnosticPathPattern)
 
 // Validate returns owned checked data, expected rejection diagnostics, or an operational error.
 func (v *Validator) Validate(ctx context.Context, rawIR json.RawMessage, deviceInputs []json.RawMessage) (Result, error) {
@@ -108,7 +111,7 @@ func (c *checks) add(finding validation.Diagnostic) {
 		return
 	}
 	for index, part := range finding.Path {
-		if name, ok := part.(string); ok && !ir.ValidIdentifier(name) {
+		if name, ok := part.(string); ok && !diagnosticPathPart.MatchString(name) {
 			finding.Path = finding.Path[:index]
 			break
 		}

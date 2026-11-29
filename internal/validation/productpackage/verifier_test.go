@@ -224,7 +224,7 @@ func TestVerifyManifestFields(t *testing.T) {
 		{"bad release version", func(m *Manifest) { m.Version = "v1.0.0" }, "", ""},
 		{"bad runtime minimum", func(m *Manifest) { m.MinimumRuntimeVersion = "0.1.0-beta" }, "", ""},
 		{"bad launcher minimum", func(m *Manifest) { m.MinimumLauncherVersion = "0.01.0" }, "", ""},
-		{"bad entry", func(m *Manifest) { m.EntryNodeID = "SECRET/entry" }, "", ""},
+		{"bad entry", func(m *Manifest) { m.EntryNodeID = strings.Repeat("x", 101) }, "", ""},
 		{"workflow reference", func(m *Manifest) { m.Workflow.Path = "../SECRET" }, "", ""},
 		{"schema reference", func(m *Manifest) { m.InputSchema.Path = "other.json" }, "", ""},
 		{"uppercase workflow hash", func(m *Manifest) { m.Workflow.SHA256 = strings.ToUpper(m.Workflow.SHA256) }, "", ""},
