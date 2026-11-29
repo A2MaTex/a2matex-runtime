@@ -386,7 +386,7 @@ SELECT n,'RUN_GROUP_STATE_CHANGED',?,?,'{"status":"RUNNING"}' FROM cursors`
 	if err != nil {
 		t.Fatal(err)
 	}
-	worker := services.NewEventRetention(s, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	worker := services.NewEventRetention(s, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err := worker.Start(t.Context()); err != nil {
 		t.Fatal(err)
 	}

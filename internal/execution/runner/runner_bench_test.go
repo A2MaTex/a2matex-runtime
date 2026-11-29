@@ -190,7 +190,7 @@ func BenchmarkRunnerBaseline(b *testing.B) {
 			repo := &baselineRepository{ExecutionRepository: repositories.NewExecutionRepository(store)}
 			checkpoints := &baselineCheckpoints{CheckpointService: services.NewCheckpointService(repo, nil)}
 			b.Cleanup(func() { _ = checkpoints.Shutdown(context.Background()) })
-			maintenance := services.NewEventRetention(repo, slog.New(slog.NewTextHandler(io.Discard, nil)))
+			maintenance := services.NewEventRetention(repo, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 			if err := maintenance.Start(b.Context()); err != nil {
 				b.Fatal(err)
 			}

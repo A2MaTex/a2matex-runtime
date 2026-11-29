@@ -33,9 +33,9 @@ import (
 
 const artifactID = "a3526b0c-b066-43d9-a681-5630b4469e87"
 
-type readerFunc func(context.Context, string) (execution.Artifact, *os.File, error)
+type readerFunc func(context.Context, string) (execution.Artifact, io.ReadCloser, error)
 
-func (f readerFunc) Open(ctx context.Context, id string) (execution.Artifact, *os.File, error) {
+func (f readerFunc) Open(ctx context.Context, id string) (execution.Artifact, io.ReadCloser, error) {
 	return f(ctx, id)
 }
 
@@ -96,7 +96,7 @@ func TestDownloadRequestAndErrorContracts(t *testing.T) {
 			}
 			var file *os.File
 			calls := 0
-			reader := readerFunc(func(ctx context.Context, id string) (execution.Artifact, *os.File, error) {
+			reader := readerFunc(func(ctx context.Context, id string) (execution.Artifact, io.ReadCloser, error) {
 				calls++
 				a := metadata(data)
 				switch name {
@@ -269,7 +269,7 @@ func TestTransferFailureAbortsWithoutJSONAndClosesHandle(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 			logs := &logBuffer{}
-			router, token := testRouter(t, readerFunc(func(context.Context, string) (execution.Artifact, *os.File, error) {
+			router, token := testRouter(t, readerFunc(func(context.Context, string) (execution.Artifact, io.ReadCloser, error) {
 				calls++
 				var err error
 				file, err = os.Open(path)
@@ -329,7 +329,7 @@ func TestRealHTTPShortBodyAndPanicAbortKeepServerAlive(t *testing.T) {
 			path := fixtureFile(t, data)
 			var file *os.File
 			logs := &logBuffer{}
-			router, token := testRouter(t, readerFunc(func(context.Context, string) (execution.Artifact, *os.File, error) {
+			router, token := testRouter(t, readerFunc(func(context.Context, string) (execution.Artifact, io.ReadCloser, error) {
 				var err error
 				file, err = os.Open(path)
 				a := metadata(data)
@@ -398,7 +398,7 @@ func TestRealHTTPClientCancellationReleasesHandle(t *testing.T) {
 	path := fixtureFile(t, data)
 	var file *os.File
 	logs := &logBuffer{}
-	router, token := testRouter(t, readerFunc(func(context.Context, string) (execution.Artifact, *os.File, error) {
+	router, token := testRouter(t, readerFunc(func(context.Context, string) (execution.Artifact, io.ReadCloser, error) {
 		var err error
 		file, err = os.Open(path)
 		return metadata(data), file, err

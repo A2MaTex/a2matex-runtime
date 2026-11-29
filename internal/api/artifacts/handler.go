@@ -6,7 +6,6 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"os"
 	"strconv"
 	"time"
 
@@ -19,7 +18,7 @@ import (
 )
 
 type Reader interface {
-	Open(context.Context, string) (execution.Artifact, *os.File, error)
+	Open(context.Context, string) (execution.Artifact, io.ReadCloser, error)
 }
 
 type Handler struct {

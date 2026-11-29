@@ -80,6 +80,12 @@ func publishEntry(dir *os.File, from, to string) error {
 // MoveFileEx uses write-through on Windows.
 func syncDirectory(_ *os.File) error { return nil }
 
+func scanDirectory(dir *os.File) (*os.File, error) { return openDirectory(dir.Name()) }
+
+func isFileBusy(err error) bool {
+	return errors.Is(err, windows.ERROR_SHARING_VIOLATION) || errors.Is(err, windows.ERROR_LOCK_VIOLATION)
+}
+
 func removeEntry(dir *os.File, name string) error {
 	file, err := openEntry(dir, name)
 	if err != nil {

@@ -204,16 +204,6 @@ func TestArtifactDownloadOfG19CommittedPNG(t *testing.T) {
 			if err != nil || after.Cursor != before.Cursor {
 				t.Fatal("download mutated execution", before, after, err)
 			}
-			backup := path + ".saved"
-			if err := os.Rename(path, backup); err != nil {
-				t.Fatal(err)
-			}
-			if rr := get(outputID.ArtifactID); rr.Code != 404 {
-				t.Fatal("missing content", rr.Code, rr.Body.String())
-			}
-			if err := os.Rename(backup, path); err != nil {
-				t.Fatal(err)
-			}
 			if err := os.Truncate(path, 0); err != nil {
 				t.Fatal(err)
 			}
@@ -225,6 +215,19 @@ func TestArtifactDownloadOfG19CommittedPNG(t *testing.T) {
 			}
 			if rr := get(outputID.ArtifactID); rr.Code != 200 || !bytes.Equal(rr.Body.Bytes(), stored) {
 				t.Fatal(rr.Code)
+			}
+			backup := path + ".saved"
+			if err := os.Rename(path, backup); err != nil {
+				t.Fatal(err)
+			}
+			if rr := get(outputID.ArtifactID); rr.Code != 404 {
+				t.Fatal("missing content", rr.Code, rr.Body.String())
+			}
+			if err := os.Rename(backup, path); err != nil {
+				t.Fatal(err)
+			}
+			if rr := get(outputID.ArtifactID); rr.Code != 404 {
+				t.Fatal("restored bytes resurrected expired artifact metadata", rr.Code)
 			}
 		})
 	}

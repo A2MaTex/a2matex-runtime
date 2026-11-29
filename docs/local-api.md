@@ -67,6 +67,14 @@ GET `/artifacts/{artifactId}` using the same local Bearer token. Download return
 the saved PNG and does not capture another frame. Attempt/artifact IDs belong to
 the specific device execution even if two screenshots contain identical pixels.
 
+Screenshot files share a 256 MiB/1,024-file Runtime cache, including staged and
+deferred-removal files. Older eligible PNGs may expire while successful history
+still contains their IDs; GET then returns the existing 404. Save desired copies
+promptly outside Runtime storage. Open downloads are protected until Close;
+variables containing IDs do not pin files. Capacity blocked by protected work
+causes the existing screenshot `PERSISTENCE_FAILED` outcome, without recapture or
+new API fields. Restoring a removed file does not resurrect expired metadata.
+
 ## Event stream
 
 GET `/events` with the current Bearer token and `Accept: text/event-stream`:

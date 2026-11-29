@@ -300,13 +300,24 @@ func TestAttemptRetentionIndexMigrationPreservesHistoryAndDown(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = db.Close() })
 	files := migrationFiles(t)
+	for name := range files {
+		if name > "migrations/20261129192317_execution_attempt_retention.sql" {
+			delete(files, name)
+		}
+	}
+	target := migrationFiles(t)
+	for name := range target {
+		if name > "migrations/20261129192317_execution_attempt_retention.sql" {
+			delete(target, name)
+		}
+	}
 	delete(files, "migrations/20261129192317_execution_attempt_retention.sql")
 	if _, err := migrate(t.Context(), db, files); err != nil {
 		t.Fatal(err)
 	}
 	seedMigrationHistory(t, db)
 	before := migrationHistory(t, db)
-	report, err := migrate(t.Context(), db, migrations)
+	report, err := migrate(t.Context(), db, target)
 	if err != nil || len(report.Applied) != 1 || report.Applied[0].Version != 20261129192317 {
 		t.Fatal(report, err)
 	}
@@ -314,7 +325,7 @@ func TestAttemptRetentionIndexMigrationPreservesHistoryAndDown(t *testing.T) {
 		t.Fatal("index migration changed data")
 	}
 	assertForeignKeys(t, db)
-	source, err := fs.Sub(migrations, "migrations")
+	source, err := fs.Sub(target, "migrations")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -334,6 +345,11 @@ func TestAttemptRetentionIndexMigrationPreservesHistoryAndDown(t *testing.T) {
 	}
 	// A failed index migration must roll back its ledger and schema together.
 	faulty := migrationFiles(t)
+	for name := range faulty {
+		if name > "migrations/20261129192317_execution_attempt_retention.sql" {
+			delete(faulty, name)
+		}
+	}
 	faulty["migrations/20261129192317_execution_attempt_retention.sql"].Data = []byte("-- +goose Up\nCREATE INDEX execution_events_node_attempt_id ON execution_events(node_attempt_id);\nINVALID SQL;\n")
 	if _, err := migrate(t.Context(), db, faulty); err == nil {
 		t.Fatal("failed index migration succeeded")
@@ -344,7 +360,60 @@ func TestAttemptRetentionIndexMigrationPreservesHistoryAndDown(t *testing.T) {
 	if !reflect.DeepEqual(before, migrationHistory(t, db)) {
 		t.Fatal("failed index migration changed history")
 	}
-	if report, err := migrate(t.Context(), db, migrations); err != nil || len(report.Applied) != 1 {
+	if report, err := migrate(t.Context(), db, target); err != nil || len(report.Applied) != 1 {
 		t.Fatal("migration retry", report, err)
+	}
+}
+
+func TestArtifactRetentionIndexMigrationPreservesRowsAndDown(t *testing.T) {
+	db, err := openDatabase(t.Context(), filepath.Join(t.TempDir(), databaseName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	files := migrationFiles(t)
+	delete(files, "migrations/20261129194743_artifact_retention.sql")
+	if _, err := migrate(t.Context(), db, files); err != nil {
+		t.Fatal(err)
+	}
+	seedMigrationHistory(t, db)
+	before := migrationHistory(t, db)
+	report, err := migrate(t.Context(), db, migrations)
+	if err != nil || len(report.Applied) != 1 || report.Applied[0].Version != 20261129194743 {
+		t.Fatal(report, err)
+	}
+	if !reflect.DeepEqual(before, migrationHistory(t, db)) {
+		t.Fatal("artifact index migration changed retained rows")
+	}
+	assertForeignKeys(t, db)
+	rows, err := db.QueryContext(t.Context(), "EXPLAIN QUERY PLAN SELECT id FROM artifacts WHERE (created_at,id)>(0,'') ORDER BY created_at,id LIMIT 16")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var indexed bool
+	for rows.Next() {
+		var a, b, c int
+		var detail string
+		if err := rows.Scan(&a, &b, &c, &detail); err != nil {
+			t.Fatal(err)
+		}
+		indexed = indexed || strings.Contains(detail, "artifacts_created_at_id")
+	}
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil || !indexed {
+		t.Fatal("artifact eviction lost index", err)
+	}
+	source, err := fs.Sub(migrations, "migrations")
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider, err := goose.NewProvider(goose.DialectSQLite3, db, source, goose.WithDisableGlobalRegistry(true))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := provider.Down(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(before, migrationHistory(t, db)) {
+		t.Fatal("artifact index Down discarded data")
 	}
 }

@@ -48,6 +48,19 @@ func (s *Store) Close() error {
 }
 
 func (s *Store) Stage(ctx context.Context, attemptID string, data []byte) (execution.Artifact, error) {
+	artifact, err := Prepare(ctx, attemptID, data)
+	if err != nil {
+		return execution.Artifact{}, err
+	}
+	if err := s.Write(ctx, artifact, data); err != nil {
+		return execution.Artifact{}, err
+	}
+	return artifact, nil
+}
+
+// Prepare validates and describes a PNG without creating any file. The owning
+// service must reserve this exact length before calling Write.
+func Prepare(ctx context.Context, attemptID string, data []byte) (execution.Artifact, error) {
 	if !execution.ValidID(attemptID) {
 		return execution.Artifact{}, xerror.ErrExecutionInvalidInput
 	}
@@ -79,10 +92,16 @@ func (s *Store) Stage(ctx context.Context, attemptID string, data []byte) (execu
 		Digest: hex.EncodeToString(digest[:]), CreatedAt: time.Now().UnixMilli(),
 	}
 	artifact.FileKey = execution.ArtifactFileKey(artifact.ID)
-	if err := s.stageFile(ctx, artifact.FileKey, tempPrefix+artifact.ID+tempSuffix, data); err != nil {
-		return execution.Artifact{}, err
-	}
 	return artifact, nil
+}
+
+// Write accepts a descriptor already produced by Prepare; it does not decode
+// the PNG again. Partial writes remain charged until the owner checks Usage.
+func (s *Store) Write(ctx context.Context, artifact execution.Artifact, data []byte) error {
+	if !artifact.Valid() || artifact.ByteLength != int64(len(data)) {
+		return xerror.ErrExecutionInvalidInput
+	}
+	return s.stageFile(ctx, artifact.FileKey, tempPrefix+artifact.ID+tempSuffix, data)
 }
 
 func (s *Store) stageFile(ctx context.Context, final, temp string, data []byte) error {

@@ -65,7 +65,7 @@ func TestEventRetentionStartupBatchesAndCommitSignal(t *testing.T) {
 		}
 		return 0, nil
 	}
-	service := NewEventRetention(repo, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	service := NewEventRetention(repo, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err := service.Start(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +109,7 @@ func TestEventRetentionSuccessfulPassResetsRetryBudget(t *testing.T) {
 		}
 		return execution.AttemptPruneResult{End: true}, nil
 	}
-	s := NewEventRetention(repo, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	s := NewEventRetention(repo, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err := s.Start(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +132,7 @@ func TestEventRetentionSuccessfulPassResetsRetryBudget(t *testing.T) {
 func TestEventRetentionFatalFailureReachesWait(t *testing.T) {
 	repo := &retentionStub{signal: make(chan struct{}, 1), calls: make(chan struct{}, 8),
 		prune: func(context.Context, int, int) (int, error) { return 0, errors.New("storage failed") }}
-	service := NewEventRetention(repo, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	service := NewEventRetention(repo, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err := service.Start(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -171,7 +171,7 @@ func TestEventRetentionRetriesAndResumesFailedPage(t *testing.T) {
 		close(finished)
 		return execution.AttemptPruneResult{End: true}, nil
 	}
-	s := NewEventRetention(repo, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	s := NewEventRetention(repo, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err := s.Start(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -201,7 +201,7 @@ func TestEventRetentionRetryExhaustionAndUnknownCommit(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			repo := &retentionStub{signal: make(chan struct{}, 1), calls: make(chan struct{}, 8),
 				prune: func(context.Context, int, int) (int, error) { return 0, tc.failure }}
-			s := NewEventRetention(repo, slog.New(slog.NewTextHandler(io.Discard, nil)))
+			s := NewEventRetention(repo, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 			if err := s.Start(t.Context()); err != nil {
 				t.Fatal(err)
 			}
@@ -237,7 +237,7 @@ func TestEventRetentionSignalDuringFinalPageAndIdleCancellation(t *testing.T) {
 		}
 		return execution.AttemptPruneResult{End: true}, nil
 	}
-	s := NewEventRetention(repo, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	s := NewEventRetention(repo, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err := s.Start(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -251,5 +251,35 @@ func TestEventRetentionSignalDuringFinalPageAndIdleCancellation(t *testing.T) {
 	defer cancel()
 	if err := s.Shutdown(ctx); err != nil || s.Wait() != nil {
 		t.Fatal(err)
+	}
+}
+
+type retentionArtifacts struct{ calls int }
+
+func (a *retentionArtifacts) MaintainArtifacts(context.Context) (bool, error) {
+	a.calls++
+	return false, xerror.ErrExecutionBusy
+}
+
+func TestArtifactMaintenanceFailureBudgetSurvivesSuccessfulEventPhase(t *testing.T) {
+	repo := &retentionStub{signal: make(chan struct{}, 1), calls: make(chan struct{}, 16), prune: func(context.Context, int, int) (int, error) { return 0, nil }}
+	artifacts := &retentionArtifacts{}
+	s := NewEventRetention(repo, artifacts, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err := s.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Shutdown(context.Background()) })
+	done := make(chan error, 1)
+	go func() { done <- s.Wait() }()
+	select {
+	case err := <-done:
+		if !errors.Is(err, xerror.ErrExecutionBusy) {
+			t.Fatal(err)
+		}
+	case <-time.After(4 * time.Second):
+		t.Fatal("artifact failures were hidden by event success")
+	}
+	if artifacts.calls != constants.MaintenanceFailureLimit || len(repo.calls) != 1 {
+		t.Fatal("acknowledged work repeated or failure budget reset", artifacts.calls, len(repo.calls))
 	}
 }

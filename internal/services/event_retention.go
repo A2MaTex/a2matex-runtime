@@ -14,15 +14,17 @@ import (
 // EventRetention performs bounded maintenance outside execution checkpoints.
 type EventRetention struct {
 	repository execution.EventRetentionRepository
+	artifacts  execution.ArtifactMaintainer
 	logger     *slog.Logger
 	cancel     context.CancelFunc
 	done       chan struct{}
 	failure    error
 }
 
-func NewEventRetention(repository execution.EventRetentionRepository, logger *slog.Logger) *EventRetention {
+func NewEventRetention(repository execution.EventRetentionRepository, artifacts execution.ArtifactMaintainer, logger *slog.Logger) *EventRetention {
 	return &EventRetention{
 		repository: repository,
+		artifacts:  artifacts,
 		logger:     logger, done: make(chan struct{}),
 	}
 }
@@ -44,7 +46,7 @@ func (s *EventRetention) run(ctx context.Context) {
 
 func (s *EventRetention) maintain(ctx context.Context) error {
 	var position execution.AttemptSweepPosition
-	var dirty, eventsDone bool
+	var dirty, eventsDone, artifactsDone, artifactsMore bool
 	sweeping := true
 	var failures, removedEvents int
 	var delay time.Duration
@@ -72,6 +74,10 @@ func (s *EventRetention) maintain(ctx context.Context) error {
 			position, sweeping, dirty = execution.AttemptSweepPosition{}, true, false
 		}
 		var attempts execution.AttemptPruneResult
+		if err == nil && !artifactsDone && s.artifacts != nil {
+			artifactsMore, err = s.artifacts.MaintainArtifacts(ctx)
+			artifactsDone = err == nil
+		}
 		if err == nil && sweeping {
 			attempts, err = s.repository.PruneAttempts(ctx, position)
 		}
@@ -87,7 +93,7 @@ func (s *EventRetention) maintain(ctx context.Context) error {
 			delay = constants.MaintenanceRetryInterval
 			continue
 		}
-		failures, eventsDone = 0, false
+		failures, eventsDone, artifactsDone = 0, false, false
 		if sweeping {
 			position, sweeping = attempts.Next, !attempts.End
 		}
@@ -100,7 +106,7 @@ func (s *EventRetention) maintain(ctx context.Context) error {
 		if !sweeping && dirty {
 			position, sweeping, dirty = execution.AttemptSweepPosition{}, true, false
 		}
-		if removedEvents == constants.EventPruneBatchSize || sweeping {
+		if removedEvents == constants.EventPruneBatchSize || sweeping || artifactsMore {
 			delay = constants.MaintenanceCatchUpInterval
 			continue
 		}

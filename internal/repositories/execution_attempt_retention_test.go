@@ -137,7 +137,7 @@ func TestAttemptRetentionWorkerSettlesStartupAndProtectionRelease(t *testing.T) 
 	repo, _, admission := checkpointFixture(t, 1)
 	device := admission.Devices[0].DeviceExecutionID
 	seedRetentionAttempts(t, repo, device, constants.AttemptPruneBatchSize*2+1)
-	worker := services.NewEventRetention(repo, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	worker := services.NewEventRetention(repo, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err := worker.Start(t.Context()); err != nil {
 		t.Fatal(err)
 	}

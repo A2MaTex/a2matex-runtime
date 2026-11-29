@@ -225,7 +225,11 @@ func TestScreenshotRealHandlerAndSQLiteSettlement(t *testing.T) {
 				t.Fatal(e)
 			}
 			defer recovered.Close()
-			ids, e := repo.ArtifactIDs(t.Context())
+			page, e := repo.ArtifactPage(t.Context(), execution.ArtifactPosition{})
+			ids := make(map[string]struct{}, len(page))
+			for _, artifact := range page {
+				ids[artifact.ID] = struct{}{}
+			}
 			if e != nil {
 				t.Fatal(e)
 			}

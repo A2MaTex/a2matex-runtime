@@ -31,12 +31,24 @@ func (a Artifact) Valid() bool {
 	digest, err := hex.DecodeString(a.Digest)
 	return ValidID(a.ID) && ValidID(a.AttemptID) && a.FileKey == ArtifactFileKey(a.ID) &&
 		a.MediaType == constants.ScreenshotMediaType &&
-		a.ByteLength > 0 && a.ByteLength <= constants.MaxScreenshotBytes &&
+		a.ByteLength > 0 && a.ByteLength <= constants.MaxScreenshotBytes && a.CreatedAt >= 0 &&
 		ValidScreenshotDimensions(a.Width, a.Height) &&
 		err == nil && hex.EncodeToString(digest) == a.Digest
 }
 
 type ArtifactRepository interface {
 	ArtifactByID(ctx context.Context, id string) (Artifact, error)
-	ArtifactIDs(ctx context.Context) (map[string]struct{}, error)
+	LookupArtifacts(context.Context, []string) (map[string]Artifact, error)
+	ArtifactPage(context.Context, ArtifactPosition) ([]Artifact, error)
+	ExpireArtifacts(context.Context, []Artifact) error
+	NotifyMaintenance()
+}
+
+type ArtifactPosition struct {
+	CreatedAt int64
+	ID        string
+}
+
+type ArtifactMaintainer interface {
+	MaintainArtifacts(context.Context) (bool, error)
 }

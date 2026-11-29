@@ -25,6 +25,7 @@ type CheckpointService struct {
 
 type ArtifactDiscarder interface {
 	DiscardUncommitted(context.Context, string)
+	SettleCommitted(context.Context, string) error
 }
 
 func NewCheckpointService(repository execution.CheckpointRepository, artifacts ArtifactDiscarder) *CheckpointService {
@@ -87,7 +88,7 @@ func (s *CheckpointService) write(ctx context.Context, ref execution.AttemptRef,
 	})
 	if err == nil {
 		keepStage = write.artifactID == stagedID
-		return s.result(write.result)
+		return s.confirmArtifact(ctx, write)
 	}
 	if errors.Is(err, xerror.ErrExecutionNotFound) || errors.Is(err, xerror.ErrExecutionStaleState) {
 		return execution.CheckpointResult{Disposition: constants.CheckpointStale}, nil
@@ -102,7 +103,7 @@ func (s *CheckpointService) write(ctx context.Context, ref execution.AttemptRef,
 		if readErr == nil && cursorErr == nil && watermark >= cursor && write.matches != nil && write.matches(state) {
 			keepStage = write.artifactID == stagedID
 			s.repository.NotifyRecoveredCheckpoint()
-			return s.result(write.result)
+			return s.confirmArtifact(ctx, write)
 		}
 		keepStage = true
 		failure := &xerror.OperationError{
@@ -123,6 +124,15 @@ func (s *CheckpointService) write(ctx context.Context, ref execution.AttemptRef,
 		return execution.CheckpointResult{}, s.fail(failure)
 	}
 	return execution.CheckpointResult{}, s.checkpointError(finishing, err)
+}
+
+func (s *CheckpointService) confirmArtifact(ctx context.Context, write checkpointWrite) (execution.CheckpointResult, error) {
+	if write.artifactID != "" && s.artifacts != nil {
+		if err := s.artifacts.SettleCommitted(ctx, write.artifactID); err != nil {
+			return execution.CheckpointResult{}, s.fail(xerror.WithOperation("settle_artifact_checkpoint", err))
+		}
+	}
+	return s.result(write.result)
 }
 
 func (s *CheckpointService) result(result execution.CheckpointResult) (execution.CheckpointResult, error) {

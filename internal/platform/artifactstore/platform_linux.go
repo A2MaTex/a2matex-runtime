@@ -46,6 +46,9 @@ func createEntry(dir *os.File, name string) (*os.File, error) {
 func openEntry(dir *os.File, name string) (*os.File, error) {
 	fd, err := unix.Openat(int(dir.Fd()), name, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
 	if err != nil {
+		if errors.Is(err, unix.ELOOP) {
+			return nil, errUnsafeEntry
+		}
 		return nil, err
 	}
 	var info unix.Stat_t
@@ -62,6 +65,16 @@ func publishEntry(dir *os.File, from, to string) error {
 }
 
 func syncDirectory(dir *os.File) error { return dir.Sync() }
+
+func scanDirectory(dir *os.File) (*os.File, error) {
+	fd, err := unix.Openat(int(dir.Fd()), ".", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return nil, err
+	}
+	return os.NewFile(uintptr(fd), directoryName), nil
+}
+
+func isFileBusy(err error) bool { return errors.Is(err, unix.EBUSY) }
 
 func removeEntry(dir *os.File, name string) error {
 	fd := int(dir.Fd())

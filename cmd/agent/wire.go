@@ -95,6 +95,7 @@ func initializeAppWithOwner(cfg config.Config, info buildinfo.Info, owner *disco
 		events.NewHandler,
 		wire.Bind(new(services.ArtifactDiscarder), new(*services.ArtifactService)),
 		wire.Bind(new(execution.EventRetentionRepository), new(*repositories.ExecutionRepository)),
+		wire.Bind(new(execution.ArtifactMaintainer), new(*services.ArtifactService)),
 		services.NewEventRetention,
 		wire.Bind(new(execution.CheckpointRepository), new(*repositories.ExecutionRepository)),
 		services.NewCheckpointService,

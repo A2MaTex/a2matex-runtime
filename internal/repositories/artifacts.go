@@ -21,33 +21,6 @@ func (s *ExecutionRepository) ArtifactByID(ctx context.Context, id string) (exec
 	return readArtifact(ctx, db.QueryRowContext(ctx, `SELECT `+artifactFields+` FROM artifacts WHERE id = ? AND EXISTS(SELECT 1 FROM node_attempts n JOIN device_executions d ON d.id=n.device_execution_id JOIN run_groups g ON g.id=d.run_group_id WHERE n.id=artifacts.attempt_id AND g.execution_kind='DEVELOPMENT')`, id))
 }
 
-func (s *ExecutionRepository) ArtifactIDs(ctx context.Context) (map[string]struct{}, error) {
-	db := s.store.DB()
-	if db == nil {
-		return nil, missingStore(ctx, "open_artifact_metadata")
-	}
-	rows, err := db.QueryContext(ctx, `SELECT id FROM artifacts`)
-	if err != nil {
-		return nil, storageError(ctx, "read_artifact_inventory", err)
-	}
-	defer rows.Close()
-	ids := make(map[string]struct{})
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, storageError(ctx, "decode_artifact_inventory", err)
-		}
-		if !execution.ValidID(id) {
-			return nil, storageError(ctx, "validate_artifact_inventory", nil)
-		}
-		ids[id] = struct{}{}
-	}
-	if err := rows.Err(); err != nil {
-		return nil, storageError(ctx, "read_artifact_inventory", err)
-	}
-	return ids, nil
-}
-
 func (tx Tx) InsertArtifact(ctx context.Context, artifact execution.Artifact) error {
 	const query = `INSERT INTO artifacts (` + artifactFields + `) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
 	return tx.updateExpected(ctx, "insert_artifact", query, artifact.ID, artifact.AttemptID, artifact.FileKey,

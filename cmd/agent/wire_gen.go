@@ -108,7 +108,7 @@ func initializeAppWithOwner(cfg config.Config, info buildinfo.Info, owner *disco
 	server := httpserver.New(cfg, httpHandler)
 	publisher := discovery.NewOwnerPublisher(cfg, session, owner)
 	executionRecovery := services.NewExecutionRecovery(executionRepository, logger)
-	eventRetention := services.NewEventRetention(executionRepository, logger)
+	eventRetention := services.NewEventRetention(executionRepository, artifactService, logger)
 	app := supervisor.New(server, publisher, store, executionRecovery, artifactService, eventRetention, checkpointService, executionlifecycleService, productsessionService, cfg, logger)
 	return app, nil
 }
