@@ -6,7 +6,7 @@ Android screen. One READY ADB device is still required by run admission.
 1. Build with `make build`, then start `bin/a2matex-runtime` on Linux or the
    built `a2matex-runtime.exe` on Windows. The build must satisfy the compiled
    IR version requirement. Use the normal configured ADB path.
-2. Follow the [authentication guide](../../../a2matex-plan/components/a2matex-runtime/integration/local_authentication.md)
+2. Follow the [local authentication guide](../../docs/local-api.md#startup-and-authentication)
    to get `apiBaseUrl` and the session token. In Postman use Bearer Token and
    `Content-Type: application/json` for POST requests.
 3. Send `GET {apiBaseUrl}/runtime-info`. Check that `supportedNodes` includes
@@ -59,5 +59,5 @@ cleanup releases its maps. Runtime exit loses variables; old unfinished runs
 are interrupted after restart and never resumed.
 
 For replacement, failed-overwrite, and empty-run variants, follow the
-[G18 manual scenarios](../../../a2matex-plan/components/a2matex-runtime/g_workflow_engine/g18_set_variable_execution.md#113-replacement-failed-assignment-and-fresh-run-checks).
+[local manual checks](../../docs/local-api.md#manual-checks).
 Public multi-device scheduling, Pause/Resume, and Wait Variable remain Phase H.

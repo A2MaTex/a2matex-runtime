@@ -70,6 +70,5 @@ while PAUSED, then ten successful attempts/two controlled actions and 44 events
 for that completed group. A separate stop-at-pause run preserved four attempts
 and settled CANCELLED. This is not real-ADB or native-Windows acceptance.
 
-The main spec is [H9–H11](../../../a2matex-plan/components/a2matex-runtime/h_multi_device_execution/h9_h11_pause_resume.md).
 The future H13 API will make the same lifecycle behavior available to Postman,
 Studio and Launcher; do not add temporary HTTP control routes for this demo.

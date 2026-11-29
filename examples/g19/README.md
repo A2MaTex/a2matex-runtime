@@ -4,7 +4,7 @@ Use the running Runtime with a compatible version, configured ADB, and one
 READY device. Screenshot is now executable through the normal workflow API.
 Build with `make build` and restart the built Runtime after updating the code;
 an already-running process keeps its previous executable registry.
-The [authentication guide](../../../a2matex-plan/components/a2matex-runtime/integration/local_authentication.md)
+The [local authentication guide](../../docs/local-api.md#startup-and-authentication)
 explains how to find apiBaseUrl and attach the session token in Postman.
 
 1. Send `GET {apiBaseUrl}/runtime-info`. Check for the exact
@@ -12,7 +12,7 @@ explains how to find apiBaseUrl and attach the session token in Postman.
 2. Send the complete [compile-screenshot.json](compile-screenshot.json) body to
    `POST {apiBaseUrl}/workflow-compilation`. Expect valid Runtime IR.
 3. Paste that exact runtimeIr object into the existing
-   [POST /runs request](../../../a2matex-plan/components/a2matex-runtime/integration/managed_runtime.md#single-device-start-api),
+   [Local API guide](../../docs/local-api.md),
    with a **new lowercase UUIDv4 requestId**, one exact READY adbSerial,
    and `inputs: {}`. Expect HTTP 201 and retain runGroup.id.
 4. Poll `GET {apiBaseUrl}/runs/{runGroup.id}` until SUCCEEDED. The snapshot
@@ -68,7 +68,7 @@ images remain downloadable after restart using the new session token.
 Run snapshots do not expose per-node outputs yet. The SQL above is a manual
 test aid; Studio must obtain IDs through the later A7/I1 committed-output
 transport, not by querying SQLite. See the
-[shared download reference](../../../a2matex-plan/components/a2matex-runtime/integration/managed_runtime.md#screenshot-artifact-download-api)
+[screenshot download guide](../../docs/local-api.md#history-and-screenshots)
 for errors, cancellation, incomplete transfers, and native/UI ownership.
 
 ## Capture a region
@@ -95,6 +95,6 @@ axes and the rectangle must fit the captured frame.
 
 Resending an existing successful requestId returns HTTP 200 for the old run
 and takes no new screenshot. Use the
-[G19 acceptance scenarios](../../../a2matex-plan/components/a2matex-runtime/g_workflow_engine/g19_screenshot_execution.md#113-small-manual-variants)
+[local manual checks](../../docs/local-api.md#manual-checks)
 for failure/error-route variants. Runtime restart interrupts unfinished runs;
 it never repeats their captures.

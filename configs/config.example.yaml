@@ -12,5 +12,14 @@ logging:
   format: json
 
 adb:
+  # Set an absolute Platform Tools path, or enable PATH fallback for development.
   executable_path: ""
   allow_path_fallback: false
+
+production:
+  # Paths are relative to this YAML file; use the Backend's exact signing kid.
+  authorization_enabled: false
+  verification_key_files: {}
+  # verification_key_files:
+  #   staging-lease-v1: keys/staging-lease-v1.public.pem
+  clock_skew: 30s

@@ -31,21 +31,42 @@ phases and are not implemented yet.
 
 ## Configuration
 
-Runtime uses built-in defaults when no configuration file is supplied. To use local overrides, copy `configs/config.example.yaml` to `configs/config.yaml` and select it explicitly with `-config configs/config.yaml`.
+Runtime uses built-in defaults when no configuration file is supplied. Copy
+`configs/config.example.yaml` to `configs/config.yaml`, edit the YAML, then run
+`make run`. To select another file, use `make run CONFIG=/absolute/path/runtime.yaml`
+or pass `--config /absolute/path/runtime.yaml` to the binary.
+Supported file formats are YAML (`.yaml`, `.yml`) and JSON (`.json`).
 
 Configuration precedence is:
 
 1. command-line overrides;
-2. `A2MATEX_RUNTIME_*` environment variables;
-3. explicitly selected configuration file;
-4. built-in defaults.
+2. explicitly selected configuration file;
+3. built-in defaults.
 
-Nested environment keys use underscores. For example:
+Application settings come from the configuration file; Runtime does not load
+`.env` files or read `A2MATEX_RUNTIME_*` environment overrides. Existing deployments
+must move those values into YAML. OS conventions such as `PATH`, `XDG_*`, and
+`LOCALAPPDATA` still apply to tool discovery and per-user directories.
 
-```text
-A2MATEX_RUNTIME_HTTP_LISTEN_ADDRESS=127.0.0.1:9000
-A2MATEX_RUNTIME_LOGGING_LEVEL=debug
+```yaml
+adb:
+  executable_path: /absolute/path/platform-tools/adb
+  allow_path_fallback: false
+
+production:
+  authorization_enabled: false
+  verification_key_files: {}
+  clock_skew: 30s
 ```
+
+To enable Production authorization, populate `production.verification_key_files`
+with the Backend's exact, case-sensitive signing kid mapped to an Ed25519 SPKI
+`PUBLIC KEY` PEM file path, then set `authorization_enabled: true`. Relative paths
+resolve from the selected YAML/JSON file directory. Files are read once at startup.
+Only public PEM file paths are accepted as startup trust. Runtime receives only
+public signing keys. See the [Runtime authorization setup guide](docs/production-authorization-setup.md)
+for installation, YAML and restart commands, and the [Local API guide](docs/local-api.md)
+for authentication and examples.
 
 Supported command-line overrides:
 
@@ -64,9 +85,10 @@ execute. The current public start API still accepts one device; H3/H4 add full
 multi-device completion and public dispatch. Practical capacity depends on hardware.
 
 Remove the former execution-concurrency section from local YAML files; unknown
-configuration keys remain errors. The former capacity environment variable is
-unregistered and has no effect. Other configuration still loads only when selected
-with `--config`; `make run` does not select a configuration file automatically.
+configuration keys remain errors. Configuration loads only when selected with
+`--config`; `make run` supplies `configs/config.yaml` by default. Managed clients
+must also pass `--config` in their native spawn arguments to load deployment YAML.
+The current Studio process manager does not yet supply this argument.
 
 Unknown configuration-file keys and invalid values stop startup before the HTTP server is created. Configuration is loaded once; changing the file requires restarting Runtime.
 

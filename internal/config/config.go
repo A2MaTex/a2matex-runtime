@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"net/netip"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -12,8 +13,6 @@ import (
 )
 
 const (
-	envPrefix = "A2MATEX_RUNTIME"
-
 	defaultShutdownTimeout = 10 * time.Second
 	minShutdownTimeout     = time.Second
 	maxShutdownTimeout     = time.Minute
@@ -79,7 +78,6 @@ func Load(overrides Overrides) (Config, error) {
 	if _, ok := loader.Get("adb.allow_path_fallback").(bool); !ok {
 		return Config{}, invalidSetting("adb.allow_path_fallback", fmt.Errorf("adb.allow_path_fallback must be a boolean"))
 	}
-	configureEnvironment(loader)
 	production, err := loadProduction(loader, overrides.ConfigFile)
 	if err != nil {
 		return Config{}, err
@@ -119,15 +117,14 @@ func setDefaults(loader *viper.Viper) {
 	loader.SetDefault("logging.format", defaultLogFormat)
 }
 
-func configureEnvironment(loader *viper.Viper) {
-	loader.SetEnvPrefix(envPrefix)
-	loader.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
-	loader.AutomaticEnv()
-}
-
 func readConfigFile(loader *viper.Viper, configFile string) error {
 	if configFile == "" {
 		return nil
+	}
+	switch strings.ToLower(filepath.Ext(configFile)) {
+	case ".yaml", ".yml", ".json":
+	default:
+		return fmt.Errorf("configuration file must use YAML (.yaml or .yml) or JSON (.json)")
 	}
 
 	loader.SetConfigFile(configFile)

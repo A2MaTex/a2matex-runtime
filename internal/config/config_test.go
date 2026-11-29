@@ -10,8 +10,6 @@ import (
 )
 
 func TestLoadDefaults(t *testing.T) {
-	clearEnvironment(t)
-
 	got, err := Load(Overrides{})
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
@@ -24,15 +22,11 @@ func TestLoadDefaults(t *testing.T) {
 }
 
 func TestLoadPrecedence(t *testing.T) {
-	clearEnvironment(t)
-	t.Setenv("A2MATEX_RUNTIME_HTTP_READ_TIMEOUT", "15s")
-	t.Setenv("A2MATEX_RUNTIME_HTTP_LISTEN_ADDRESS", "127.0.0.1:9001")
-	t.Setenv("A2MATEX_RUNTIME_LOGGING_LEVEL", "WARN")
-
 	configFile := writeConfigFile(t, `
 shutdown_timeout: 20s
 http:
   listen_address: 127.0.0.1:9000
+  read_timeout: 15s
   write_timeout: 45s
 logging:
   level: info
@@ -55,7 +49,7 @@ logging:
 		t.Errorf("HTTP.ListenAddress = %q, want command-line override", got.HTTP.ListenAddress)
 	}
 	if got.HTTP.ReadTimeout != 15*time.Second {
-		t.Errorf("HTTP.ReadTimeout = %s, want environment override", got.HTTP.ReadTimeout)
+		t.Errorf("HTTP.ReadTimeout = %s, want file value", got.HTTP.ReadTimeout)
 	}
 	if got.HTTP.WriteTimeout != 45*time.Second {
 		t.Errorf("HTTP.WriteTimeout = %s, want file value", got.HTTP.WriteTimeout)
@@ -72,8 +66,6 @@ logging:
 }
 
 func TestLoadRejectsInvalidFile(t *testing.T) {
-	clearEnvironment(t)
-
 	tests := []struct {
 		name        string
 		content     string
@@ -112,11 +104,24 @@ mode: production
 }
 
 func TestLoadRejectsMissingExplicitFile(t *testing.T) {
-	clearEnvironment(t)
-
 	_, err := Load(Overrides{ConfigFile: filepath.Join(t.TempDir(), "missing.yaml")})
 	if err == nil || !strings.Contains(err.Error(), "read configuration file") {
 		t.Fatalf("Load() error = %v, want explicit file error", err)
+	}
+}
+
+func TestLoadRejectsUnsupportedFileFormats(t *testing.T) {
+	for _, name := range []string{".env", "runtime.env", "runtime.toml", "runtime.ini"} {
+		t.Run(name, func(t *testing.T) {
+			file := filepath.Join(t.TempDir(), name)
+			if err := os.WriteFile(file, []byte("logging:\n  level: debug\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			_, err := Load(Overrides{ConfigFile: file})
+			if err == nil || !strings.Contains(err.Error(), "configuration file must use YAML") {
+				t.Fatalf("unsupported configuration file accepted or misclassified: %v", err)
+			}
+		})
 	}
 }
 
@@ -136,11 +141,8 @@ func TestLoadNormalizesSupportedLoggingValues(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			clearEnvironment(t)
-			t.Setenv("A2MATEX_RUNTIME_LOGGING_LEVEL", tt.level)
-			t.Setenv("A2MATEX_RUNTIME_LOGGING_FORMAT", tt.format)
-
-			cfg, err := Load(Overrides{})
+			file := writeConfigFile(t, "logging:\n  level: "+tt.level+"\n  format: "+tt.format+"\n")
+			cfg, err := Load(Overrides{ConfigFile: file})
 			if err != nil {
 				t.Fatalf("Load() error = %v", err)
 			}
@@ -302,9 +304,7 @@ func validConfig() Config {
 	}
 }
 
-func clearEnvironment(t *testing.T) {
-	t.Helper()
-
+func TestLoadIgnoresApplicationEnvironment(t *testing.T) {
 	for _, key := range []string{
 		"A2MATEX_RUNTIME_PRODUCTION_AUTHORIZATION_ENABLED",
 		"A2MATEX_RUNTIME_PRODUCTION_VERIFICATION_KEYS",
@@ -317,8 +317,70 @@ func clearEnvironment(t *testing.T) {
 		"A2MATEX_RUNTIME_HTTP_IDLE_TIMEOUT",
 		"A2MATEX_RUNTIME_LOGGING_LEVEL",
 		"A2MATEX_RUNTIME_LOGGING_FORMAT",
+		"A2MATEX_RUNTIME_ADB_EXECUTABLE_PATH",
+		"A2MATEX_RUNTIME_ADB_ALLOW_PATH_FALLBACK",
+		"A2MATEX_RUNTIME_EXECUTION_MAX_CONCURRENT_DEVICES",
 	} {
-		t.Setenv(key, "")
+		t.Setenv(key, "invalid-environment-value")
+	}
+	file := writeConfigFile(t, `
+http:
+  listen_address: 127.0.0.1:9000
+logging:
+  level: debug
+production:
+  authorization_enabled: true
+  verification_key_files:
+    Execution.Test: public.pem
+  clock_skew: 12s
+`)
+	if err := os.WriteFile(filepath.Join(filepath.Dir(file), "public.pem"), []byte("PUBLIC-FILE"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	fileConfig := validConfig()
+	fileConfig.HTTP.ListenAddress = "127.0.0.1:9000"
+	fileConfig.Logging.Level = "debug"
+	fileConfig.Production = ProductionConfig{
+		AuthorizationEnabled: true,
+		VerificationKeys:     map[string]string{"Execution.Test": "PUBLIC-FILE"},
+		VerificationKeyFiles: map[string]string{"Execution.Test": "public.pem"},
+		ClockSkew:            12 * time.Second,
+	}
+	cliConfig := fileConfig
+	cliConfig.HTTP.ListenAddress = "127.0.0.1:9002"
+	cliConfig.Logging.Level = "warn"
+
+	for _, test := range []struct {
+		name      string
+		overrides Overrides
+		want      Config
+	}{
+		{name: "defaults", want: validConfig()},
+		{name: "YAML", overrides: Overrides{ConfigFile: file}, want: fileConfig},
+		{name: "CLI", overrides: Overrides{ConfigFile: file, ListenAddress: "127.0.0.1:9002", LogLevel: "WARN"}, want: cliConfig},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			got, err := Load(test.overrides)
+			if err != nil {
+				t.Fatalf("application environment affected configuration: %v", err)
+			}
+			if !reflect.DeepEqual(got, test.want) {
+				t.Fatalf("Load() = %#v, want %#v", got, test.want)
+			}
+		})
+	}
+}
+
+func TestLoadExampleConfig(t *testing.T) {
+	got, err := Load(Overrides{ConfigFile: filepath.Join("..", "..", "configs", "config.example.yaml")})
+	if err != nil {
+		t.Fatalf("Load(example) error = %v", err)
+	}
+	want := validConfig()
+	want.Production.VerificationKeys = map[string]string{}
+	want.Production.VerificationKeyFiles = map[string]string{}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("Load(example) = %#v, want %#v", got, want)
 	}
 }
 

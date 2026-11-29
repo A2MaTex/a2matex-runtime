@@ -7,7 +7,7 @@ ADB readiness is still required. One-device requests remain valid.
 1. Start a versioned Runtime with the correct ADB path. Linux: `make build`,
    then run `./bin/a2matex-runtime` with the existing ADB configuration.
    Windows: use the installed `a2matex-runtime.exe` and Windows platform-tools.
-   Follow the [authentication guide](../../../a2matex-plan/components/a2matex-runtime/integration/local_authentication.md)
+   Follow the [local authentication guide](../../docs/local-api.md#startup-and-authentication)
    for the current connection URL/token. Managed apps read their private ready record.
 2. In Postman, set the published API base URL and Bearer token. Call
    `POST /devices/refresh` with no body. Select exact READY serials.
@@ -62,7 +62,6 @@ The ordinary HTTP/race tests and `TestH4MultiDeviceAgentAcceptance` use isolated
 SQLite and controlled endpoints. This does not prove native Windows or real
 multi-device Android execution. The existing G22 harness remains missing.
 
-See the [shared API/process guide](../../../a2matex-plan/components/a2matex-runtime/integration/managed_runtime.md#workflow-start-api),
-[Studio guide](../../../a2matex-plan/components/a2matex-runtime/integration/studio.md)
-and [H4 specification](../../../a2matex-plan/components/a2matex-runtime/h_multi_device_execution/h4_public_multi_device_start.md).
+See the [Local API guide](../../docs/local-api.md) for startup, authentication
+and workflow requests.
 Production encrypted-package authorization, live run controls and SSE remain later work.
