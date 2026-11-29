@@ -42,6 +42,7 @@ func run() int {
 	flags.StringVar(&overrides.ConfigFile, "config", "", "path to the optional configuration file")
 	flags.StringVar(&overrides.ListenAddress, "listen-address", "", "loopback HTTP listen address")
 	flags.StringVar(&overrides.LogLevel, "log-level", "", "log level: debug, info, warn, or error")
+	flags.StringVar(&overrides.ADBExecutable, "adb-executable", "", "absolute ADB executable path; overrides configuration file")
 	flags.BoolVar(&migrateUp, "migrate-up", false, "apply pending SQLite migrations and exit")
 	flags.Uint64Var(&ownerCommands, "owner-command-pipe", 0, "inherited command pipe handle")
 	flags.Uint64Var(&ownerReady, "owner-ready-pipe", 0, "inherited readiness pipe handle")

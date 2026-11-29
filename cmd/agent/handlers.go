@@ -31,6 +31,7 @@ func newHandlerRegistry(catalog *nodecontract.Registry, dispatcher *adb.Dispatch
 		{Type: "android.long_press", RuntimeHandler: "android.long_press", Run: longpress.NewLongPress(dispatcher).Invoke},
 		{Type: "android.press_back", RuntimeHandler: "android.press_back", Run: keyEvents.PressBack},
 		{Type: "android.press_home", RuntimeHandler: "android.press_home", Run: keyEvents.PressHome},
+		{Type: "android.key_event", RuntimeHandler: "android.key_event", Run: keyEvents.Invoke},
 		{Type: "android.launch_app", RuntimeHandler: "android.launch_app", Run: launchapp.NewLaunchApp(dispatcher).Invoke},
 		{Type: "android.input_text", RuntimeHandler: "android.input_text", Run: inputtext.NewInputText(dispatcher).Invoke},
 		{Type: "android.screenshot", RuntimeHandler: "android.screenshot", Run: screenshot.NewScreenshot(dispatcher).Invoke},

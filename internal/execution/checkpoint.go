@@ -18,6 +18,7 @@ type AttemptRef struct {
 type BeginAttemptRequest struct {
 	AttemptRef
 	ExpectedDeviceStatus string
+	ExpectedSequence     int64 // Last sequence confirmed to the worker; zero only before its first attempt.
 	AttemptNumber        int
 	MaxAttempts          int
 	PreviousAttemptID    string

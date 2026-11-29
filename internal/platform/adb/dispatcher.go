@@ -118,9 +118,14 @@ func commandArgs(command DeviceCommand) ([]string, time.Duration, error) {
 		args := swipeArgs(command.X, command.Y, command.X, command.Y, command.DurationMS)
 		return args, time.Duration(command.DurationMS) * time.Millisecond, nil
 	case PressBackCommand:
-		return []string{"shell", "-T", "input", "keyevent", "KEYCODE_BACK"}, 0, nil
+		return []string{"shell", "-T", "input", "keyevent", constants.AndroidKeyBack}, 0, nil
 	case PressHomeCommand:
-		return []string{"shell", "-T", "input", "keyevent", "KEYCODE_HOME"}, 0, nil
+		return []string{"shell", "-T", "input", "keyevent", constants.AndroidKeyHome}, 0, nil
+	case KeyEventCommand:
+		if !command.Valid() {
+			return nil, 0, xerror.CommandError{Code: constants.CommandInputUnsupported, Message: "Choose a supported Android key code for Key Event"}
+		}
+		return []string{"shell", "-T", "input", "keyevent", command.KeyCode}, 0, nil
 	case InputTextCommand:
 		if err := command.Validate(); err != nil {
 			return nil, 0, err

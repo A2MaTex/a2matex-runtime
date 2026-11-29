@@ -1,7 +1,7 @@
 APP_NAME := a2matex-runtime
 BUILD_DIR := bin
 CONFIG ?= configs/config.yaml
-VERSION ?= 0.1.0
+VERSION ?= 0.1.1
 COMMIT ?= unknown
 BUILD_TIME ?= unknown
 LDFLAGS := -X github.com/A2MaTex/a2matex-runtime/internal/buildinfo.Version=$(VERSION) \

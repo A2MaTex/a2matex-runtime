@@ -68,6 +68,7 @@ func TestDefaultRegistryContainsApprovedContracts(t *testing.T) {
 		"android.swipe":      {"success", "error"},
 		"android.long_press": {"success", "error"},
 		"android.input_text": {"success", "error"},
+		"android.key_event":  {"success", "error"},
 		"android.press_back": {"success", "error"},
 		"android.press_home": {"success", "error"},
 		"android.screenshot": {"success", "error"},
@@ -80,7 +81,7 @@ func TestDefaultRegistryContainsApprovedContracts(t *testing.T) {
 		if !ok {
 			t.Fatalf("missing contract %q", nodeType)
 		}
-		if nodeType != setVariableType && nodeType != waitVariableType &&
+		if nodeType != setVariableType && nodeType != waitVariableType && nodeType != "android.key_event" &&
 			(len(contract.properties) != 0 || len(contract.required) != 0) {
 			t.Fatalf("contract %q does not have an empty config schema", nodeType)
 		}
@@ -102,7 +103,7 @@ func TestDefaultRegistryContainsApprovedContracts(t *testing.T) {
 		case setVariableType:
 			wantConfigErrors = 2
 			wantBindingErrors = 1
-		case waitVariableType:
+		case waitVariableType, "android.key_event":
 			wantConfigErrors = 1
 		case "flow.delay", "utility.log", "android.launch_app", "android.input_text":
 			wantBindingErrors = 1

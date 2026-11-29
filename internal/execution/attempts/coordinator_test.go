@@ -166,6 +166,12 @@ func TestNewAndRunGuards(t *testing.T) {
 		change func(*Request)
 	}{
 		{"identity", func(r *Request) { r.Ref.AttemptID = "private invalid ID" }}, {"node pairing", func(r *Request) { r.Node.ID = "other" }},
+		{"negative sequence", func(r *Request) { r.ExpectedSequence = -1 }},
+		{"retry missing sequence", func(r *Request) {
+			r.Node.RetryPolicy.MaxAttempts = 2
+			r.AttemptNumber = 2
+			r.PreviousAttemptID = uuid.NewString()
+		}},
 		{"device status", func(r *Request) { r.ExpectedDeviceStatus = constants.ExecutionSucceeded }},
 		{"attempt zero", func(r *Request) { r.AttemptNumber = 0 }}, {"attempt exhausted", func(r *Request) { r.AttemptNumber = 2 }},
 		{"overflow policy", func(r *Request) { r.Node.RetryPolicy.MaxAttempts = math.MaxInt64 }},
@@ -434,5 +440,42 @@ func TestWholeEventCeilingAndBackwardClock(t *testing.T) {
 		outcome.Error.Code != constants.NodeOutputInvalid || outcome.Error.Retryable || outcome.Output != nil ||
 		finish.NextNodeID != "" || finish.Retry != nil {
 		t.Fatalf("oversized success was not converted to a safe failure: %+v %+v %v", outcome, finish, err)
+	}
+}
+
+func TestBeginSequenceEvidenceBeforeDispatch(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		sequence int64
+		valid    bool
+	}{{"next committed sequence", 6, true}, {"wrong positive acknowledgement", 7, false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := requestFor("flow.start")
+			r.ExpectedSequence, r.ExpectedDeviceStatus = 5, constants.ExecutionRunning
+			calls := 0
+			s := &checkpointStub{
+				begin: func(_ context.Context, request execution.BeginAttemptRequest) (execution.CheckpointResult, error) {
+					if request.ExpectedSequence != r.ExpectedSequence {
+						t.Fatal("coordinator replaced worker evidence", request.ExpectedSequence)
+					}
+					return execution.CheckpointResult{Disposition: constants.CheckpointCommitted, Sequence: tc.sequence, Cursor: "30"}, nil
+				},
+				finish: func(context.Context, execution.FinishAttemptRequest) (execution.CheckpointResult, error) {
+					return execution.CheckpointResult{Disposition: constants.CheckpointCommitted, Sequence: tc.sequence, Cursor: "31"}, nil
+				},
+			}
+			c := coordinator(t, dependencies(t, r, func(context.Context, registry.Invocation) (map[string]any, error) {
+				calls++
+				return map[string]any{}, nil
+			}, s))
+			got, err := c.Run(t.Context(), r)
+			if tc.valid {
+				if err != nil || !got.Finished || calls != 1 {
+					t.Fatal(got, err, calls)
+				}
+			} else if !errors.Is(err, xerror.ErrAttemptInvalid) || calls != 0 || s.finishes != 0 {
+				t.Fatal("wrong acknowledgement dispatched", got, err, calls)
+			}
+		})
 	}
 }

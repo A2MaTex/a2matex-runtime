@@ -39,3 +39,25 @@ targeting, port-count, and topology fixtures continue to pass unchanged.
 G1 compiler-to-admission tests separately cover decimal workflow input assignment
 and UUID Switch rules using test-only enabled callables. This does not enable
 Set Variable or Switch execution in the shipped agent registry.
+
+## Additive Key Event contract (2026-11-29)
+
+The installed projection adds `android.key_event` from the Backend working
+checkout at HEAD `606cc7b6bac4e4c9c6bfed4142471ed02d8c5a3f` plus its uncommitted
+Key Event feature. The complete Backend definition's canonical SHA-256 is
+`eb783960e2283319b957992a2bc745fe69c738ee0bc7d1e0adf5be55d61e2a66`.
+This is source evidence, not a claim that the commit alone contains the feature
+or that the database catalog has been published.
+
+The metadata was projected directly from BASIC_NODE_DEFINITIONS with no database
+access: handler, timeout 30,000 ms, minimum Runtime version 0.1.1, device-control
+capability and empty input/output schemas. The native config contract uses the
+same five ordered values: KEYCODE_ENTER, KEYCODE_SEARCH, KEYCODE_TAB, KEYCODE_BACK
+and KEYCODE_HOME. Existing navigation entries remain unchanged.
+
+Per the user's existing-tests-only scope, no new parity cases or test functions
+were added. Existing compilation/binding/targeting fixtures pass unchanged;
+registry inventory expectations were adapted. The five source-derived keys and
+unchanged Back/Home handlers were additionally dispatched through the existing
+smoke runner against a controlled executable. This does not establish full new
+Editor Graph/IR diagnostic parity or native/live-device acceptance.

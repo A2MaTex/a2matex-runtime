@@ -53,3 +53,16 @@ const (
 	DeviceNotReady     = "DEVICE_NOT_READY"
 	DeviceDisconnected = "DEVICE_DISCONNECTED"
 )
+
+const (
+	AndroidKeyEnter  = "KEYCODE_ENTER"
+	AndroidKeySearch = "KEYCODE_SEARCH"
+	AndroidKeyTab    = "KEYCODE_TAB"
+	AndroidKeyBack   = "KEYCODE_BACK"
+	AndroidKeyHome   = "KEYCODE_HOME"
+)
+
+// AndroidKeyCodes returns the supported catalog values without sharing mutable state.
+func AndroidKeyCodes() []string {
+	return []string{AndroidKeyEnter, AndroidKeySearch, AndroidKeyTab, AndroidKeyBack, AndroidKeyHome}
+}

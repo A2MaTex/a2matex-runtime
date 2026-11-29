@@ -189,7 +189,8 @@ func (r *Runner) Run(ctx context.Context, request Request) (Result, error) {
 		}
 		ref := execution.AttemptRef{RunGroupID: request.RunGroupID, DeviceExecutionID: request.DeviceExecutionID, NodeID: node.ID, AttemptID: id.String()}
 		completed, err := r.attempts.Run(ctx, attempts.Request{Ref: ref, Node: node, ExpectedDeviceStatus: expected,
-			AttemptNumber: number, PreviousAttemptID: previousID, ADBSerial: request.ADBSerial, Values: values,
+			ExpectedSequence: result.LastAttempt.Sequence,
+			AttemptNumber:    number, PreviousAttemptID: previousID, ADBSerial: request.ADBSerial, Values: values,
 			VariableStore: request.VariableStore, Control: request.Control, BeforeBegin: request.BeforeBegin, BeforeInvoke: request.BeforeInvoke})
 		if completed.Parked && !completed.Began {
 			return parked()

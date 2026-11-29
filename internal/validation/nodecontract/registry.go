@@ -7,6 +7,9 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"slices"
+
+	"github.com/A2MaTex/a2matex-runtime/pkg/constants"
 )
 
 type FieldType string
@@ -25,6 +28,7 @@ type FieldSchema struct {
 	MinLength    *int
 	MaxLength    *int
 	Pattern      string
+	Enum         []string
 	BindingKinds map[string]json.RawMessage
 }
 
@@ -113,6 +117,16 @@ func NewDefaultRegistry() (*Registry, error) {
 		empty("android.swipe", "success", "error"),
 		empty("android.long_press", "success", "error"),
 		empty("android.input_text", "success", "error"),
+		{
+			Type: "android.key_event",
+			Config: ConfigSchema{
+				Properties: map[string]FieldSchema{
+					"keyCode": {Type: FieldTypeString, Enum: constants.AndroidKeyCodes()},
+				},
+				Required: []string{"keyCode"},
+			},
+			OutputPorts: []string{"success", "error"},
+		},
 		empty("android.press_back", "success", "error"),
 		empty("android.press_home", "success", "error"),
 		empty("android.screenshot", "success", "error"),
@@ -162,6 +176,18 @@ func compileContract(contract Contract) (compiledContract, error) {
 }
 
 func compileField(schema FieldSchema) (compiledField, error) {
+	if schema.Enum != nil {
+		if schema.Type != FieldTypeString || len(schema.Enum) == 0 {
+			return compiledField{}, errors.New("enum requires a nonempty string list")
+		}
+		seen := make(map[string]bool, len(schema.Enum))
+		for _, value := range schema.Enum {
+			if value == "" || seen[value] {
+				return compiledField{}, errors.New("enum values must be nonempty and unique")
+			}
+			seen[value] = true
+		}
+	}
 	if schema.Type == "" && len(schema.BindingKinds) > 0 {
 		for kind := range schema.BindingKinds {
 			switch kind {
@@ -202,6 +228,7 @@ func compileField(schema FieldSchema) (compiledField, error) {
 
 func cloneFieldSchema(schema FieldSchema) FieldSchema {
 	clone := schema
+	clone.Enum = slices.Clone(schema.Enum)
 	if schema.BindingKinds != nil {
 		clone.BindingKinds = make(map[string]json.RawMessage, len(schema.BindingKinds))
 		for kind, raw := range schema.BindingKinds {

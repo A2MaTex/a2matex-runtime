@@ -85,6 +85,7 @@ func TestAssignmentSQLiteCreateReplaceAndReadOnce(t *testing.T) {
 		r.Node.Inputs["value"] = []byte(`{"source":"WORKFLOW_INPUT","inputName":"score"}`)
 		r.Values.WorkflowInputs = ir.Object{"score": []byte(tc.value)}
 		if i > 0 {
+			r.ExpectedSequence = int64(i)
 			r.ExpectedDeviceStatus = constants.ExecutionRunning
 		}
 		deps := dependencies(t, r, setvariable.Invoke, checkpoints)
@@ -108,6 +109,7 @@ func TestAssignmentSQLiteCreateReplaceAndReadOnce(t *testing.T) {
 	}
 	r.Ref.AttemptID = uuid.NewString()
 	r.Ref.NodeID, r.Node.ID = "assign_3", "assign_3"
+	r.ExpectedSequence = 3
 	r.Node.Config["scope"] = []byte(`"FLOW"`)
 	r.Node.Inputs["value"] = []byte(`{"source":"GLOBAL_VARIABLE","name":"score"}`)
 	deps := dependencies(t, r, setvariable.Invoke, checkpoints)
@@ -503,6 +505,7 @@ func TestAssignmentCrossDevicePublicationWithSQLite(t *testing.T) {
 				r.Node.ID, r.Ref.NodeID = fmt.Sprintf("assign_%d", i), fmt.Sprintf("assign_%d", i)
 				r.Node.Inputs["value"] = []byte(`{"source":"LITERAL","value":` + value + `}`)
 				if i > 0 {
+					r.ExpectedSequence = int64(i)
 					r.ExpectedDeviceStatus = constants.ExecutionRunning
 				}
 				var cp Checkpoints = normal

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"math"
+	"slices"
 	"strconv"
 	"unicode/utf16"
 
@@ -119,7 +120,8 @@ func validValue(raw json.RawMessage, schema compiledField) bool {
 			return false
 		}
 		length := len(utf16.Encode([]rune(value)))
-		return (schema.MinLength == nil || length >= *schema.MinLength) &&
+		return (schema.Enum == nil || slices.Contains(schema.Enum, value)) &&
+			(schema.MinLength == nil || length >= *schema.MinLength) &&
 			(schema.MaxLength == nil || length <= *schema.MaxLength) &&
 			(schema.pattern == nil || schema.pattern.MatchString(value))
 	case FieldTypeInteger, FieldTypeNumber:
