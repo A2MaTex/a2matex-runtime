@@ -25,6 +25,7 @@ type Controller struct {
 	runCancel       context.CancelFunc
 	runContext      context.Context
 	budgetPaused    bool
+	grant           *executionlease.Verified
 	wake            chan struct{}
 	changed         chan struct{}
 }
@@ -45,7 +46,7 @@ func New(grant *executionlease.Verified, owner Owner, writer PauseWriter, option
 	} else if nilDependency(clock) {
 		return nil, configuration("create_product_authorization", "clock_invalid")
 	}
-	c := &Controller{owner: owner, writer: writer, clock: clock, wake: make(chan struct{}, 1), changed: make(chan struct{}, 1),
+	c := &Controller{owner: owner, writer: writer, clock: clock, grant: grant, wake: make(chan struct{}, 1), changed: make(chan struct{}, 1),
 		state: Snapshot{Phase: constants.ProductAuthorizationActive, Generation: 1, Revision: 1,
 			ExecutionID: claims.ExecutionID, RuntimeSessionID: claims.RuntimeSessionID, LeaseFamilyID: claims.LeaseFamilyID,
 			Sequence: claims.Sequence, RefreshAt: grant.RefreshAt(), ExpiresAt: grant.ExpiresAt()}}
@@ -126,6 +127,7 @@ func (c *Controller) Changed() <-chan struct{} { return c.changed }
 
 func (c *Controller) End() {
 	c.mu.Lock()
+	c.grant = nil
 	if c.state.Phase != constants.ProductAuthorizationEnded {
 		c.state.Phase = constants.ProductAuthorizationEnded
 		c.transitionLocked()

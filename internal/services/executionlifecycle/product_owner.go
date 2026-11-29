@@ -11,13 +11,23 @@ import (
 )
 
 func (p *ProductGroup) Quiesce(ctx context.Context, id string, generation uint64, mode constants.ProductQuiesceMode) (productauthorization.Quiescence, error) {
-	return p.quiesce(ctx, id, generation, mode, true)
+	return p.quiesce(ctx, id, generation, mode, true, nil)
 }
 
-func (p *ProductGroup) quiesce(ctx context.Context, id string, generation uint64, mode constants.ProductQuiesceMode, joinControls bool) (productauthorization.Quiescence, error) {
+func (p *ProductGroup) quiesce(ctx context.Context, id string, generation uint64, mode constants.ProductQuiesceMode, joinControls bool, fence *productauthorization.GrantFence) (productauthorization.Quiescence, error) {
+	if fence != nil {
+		p.checkpointMu.Lock()
+		if err := p.controller.MatchFence(ctx, *fence, mode); err != nil {
+			p.checkpointMu.Unlock()
+			return productauthorization.Quiescence{}, err
+		}
+	}
 	p.mu.Lock()
 	if id != p.id || generation != constants.ProductInitialGeneration {
 		p.mu.Unlock()
+		if fence != nil {
+			p.checkpointMu.Unlock()
+		}
 		return productauthorization.Quiescence{}, xerror.ErrExecutionStaleState
 	}
 	p.fenceLocked()
@@ -29,6 +39,9 @@ func (p *ProductGroup) quiesce(ctx context.Context, id string, generation uint64
 	}
 	done := p.epochDone
 	p.mu.Unlock()
+	if fence != nil {
+		p.checkpointMu.Unlock()
+	}
 	if done != nil {
 		select {
 		case <-ctx.Done():
@@ -41,6 +54,15 @@ func (p *ProductGroup) quiesce(ctx context.Context, id string, generation uint64
 	if joinControls {
 		p.controls.Wait()
 	}
+	// Renewal may have installed and restarted the joined epoch while this old
+	// callback was waiting. Reject it before touching live continuation maps.
+	if fence != nil {
+		p.checkpointMu.Lock()
+		defer p.checkpointMu.Unlock()
+		if err := p.controller.MatchFence(ctx, *fence, mode); err != nil {
+			return productauthorization.Quiescence{}, err
+		}
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.failure != nil {
@@ -50,6 +72,9 @@ func (p *ProductGroup) quiesce(ctx context.Context, id string, generation uint64
 		return productauthorization.Quiescence{}, context.Canceled
 	}
 	report := productauthorization.Quiescence{ExecutionID: id, Generation: generation, PauseConfirmed: p.paused}
+	if fence != nil {
+		report.Sequence = fence.Sequence
+	}
 	for i, s := range p.states {
 		if p.terminal[i] {
 			continue
@@ -75,6 +100,9 @@ func (p *ProductGroup) quiesce(ctx context.Context, id string, generation uint64
 func (p *ProductGroup) Pause(ctx context.Context, r execution.GroupControlRequest) (execution.GroupControlResult, error) {
 	p.checkpointMu.Lock()
 	defer p.checkpointMu.Unlock()
+	return p.pauseLocked(ctx, r)
+}
+func (p *ProductGroup) pauseLocked(ctx context.Context, r execution.GroupControlRequest) (execution.GroupControlResult, error) {
 	result, err := p.lifecycle.checkpoints.PauseGroup(ctx, r)
 	if err != nil {
 		return result, err
@@ -157,4 +185,25 @@ func (p *ProductGroup) cleanup() {
 	close(p.done)
 	p.lifecycle.signalDrained()
 	p.lifecycle.mu.Unlock()
+}
+
+func (p *ProductGroup) QuiesceAuthorization(ctx context.Context, f productauthorization.GrantFence, mode constants.ProductQuiesceMode) (productauthorization.Quiescence, error) {
+	return p.quiesce(ctx, f.ExecutionID, f.Generation, mode, true, &f)
+}
+func (p *ProductGroup) PauseAuthorization(ctx context.Context, f productauthorization.GrantFence, mode constants.ProductQuiesceMode, r execution.GroupControlRequest) (execution.GroupControlResult, error) {
+	p.checkpointMu.Lock()
+	defer p.checkpointMu.Unlock()
+	if err := p.controller.MatchFence(ctx, f, mode); err != nil {
+		return execution.GroupControlResult{}, err
+	}
+	return p.pauseLocked(ctx, r)
+}
+func (p *ProductGroup) ReleaseAuthorizedDefinition(ctx context.Context, f productauthorization.GrantFence) error {
+	p.controls.Wait()
+	p.checkpointMu.Lock()
+	defer p.checkpointMu.Unlock()
+	if err := p.controller.MatchFence(ctx, f, constants.ProductQuiesceExpiry); err != nil {
+		return err
+	}
+	return p.ReleaseDefinition(ctx, f.ExecutionID, f.Generation)
 }

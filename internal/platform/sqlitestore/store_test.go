@@ -1,6 +1,8 @@
 package sqlitestore
 
 import (
+	"github.com/pressly/goose/v3"
+	"io/fs"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -113,5 +115,45 @@ func TestExecutionSchemaConstraints(t *testing.T) {
 				t.Fatal("expected constraint failure")
 			}
 		})
+	}
+}
+
+func TestRenewalMigrationDownPreservesReceipts(t *testing.T) {
+	store := New()
+	if err := store.startAt(t.Context(), t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+	defer store.release()
+	for _, statement := range []string{
+		`INSERT INTO run_groups(id,request_id,status,created_at,execution_kind) VALUES ('g','r','RUNNING',1,'PRODUCT')`,
+		`INSERT INTO product_authorization_mutations VALUES ('mutation','RENEW','g','session','family','lease',2,'digest',1)`,
+	} {
+		if _, err := store.db.Exec(statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	source, err := fs.Sub(migrations, "migrations")
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider, err := goose.NewProvider(goose.DialectSQLite3, store.db, source, goose.WithDisableGlobalRegistry(true))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = provider.Down(t.Context()); err == nil {
+		t.Fatal("downgrade discarded retained receipt")
+	}
+	var count int
+	if err := store.db.QueryRow(`SELECT count(*) FROM product_authorization_mutations`).Scan(&count); err != nil || count != 1 {
+		t.Fatal(count, err)
+	}
+	if _, err = store.db.Exec(`DELETE FROM product_authorization_mutations`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = provider.Down(t.Context()); err != nil {
+		t.Fatal("empty receipt migration cannot be rolled back", err)
+	}
+	if _, err = provider.Up(t.Context()); err != nil {
+		t.Fatal(err)
 	}
 }

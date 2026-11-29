@@ -70,6 +70,8 @@ func (s *selection) ProbeReadiness(_ context.Context, e adb.Endpoint) (adb.Readi
 }
 
 type fixture struct {
+	workflowChange         func(map[string]any)
+	startHook              func(context.Context, registry.Invocation) error
 	admission              *runadmission.Service
 	loader                 *productworkflow.Loader
 	verifier               *executionlease.Verifier
@@ -115,7 +117,14 @@ func setup(t *testing.T, hold bool, blocked bool) *fixture {
 	must(t, f.owner.Start(context.Background()))
 	catalog, err := nodecontract.NewDefaultRegistry()
 	must(t, err)
-	handlers, err := registry.New(catalog, []registry.Registration{{Type: "flow.start", RuntimeHandler: "flow.start", Run: start.Invoke}, {Type: "flow.end", RuntimeHandler: "flow.end", Run: end.Invoke}, {Type: "flow.delay", RuntimeHandler: "flow.delay", Run: func(ctx context.Context, call registry.Invocation) (map[string]any, error) {
+	handlers, err := registry.New(catalog, []registry.Registration{{Type: "flow.start", RuntimeHandler: "flow.start", Run: func(ctx context.Context, call registry.Invocation) (map[string]any, error) {
+		if f.startHook != nil {
+			if err := f.startHook(ctx, call); err != nil {
+				return nil, err
+			}
+		}
+		return start.Invoke(ctx, call)
+	}}, {Type: "flow.end", RuntimeHandler: "flow.end", Run: end.Invoke}, {Type: "flow.delay", RuntimeHandler: "flow.delay", Run: func(ctx context.Context, call registry.Invocation) (map[string]any, error) {
 		f.calls.Add(1)
 		f.entered <- struct{}{}
 		if f.block != nil {
@@ -201,6 +210,9 @@ func (f *fixture) install(t *testing.T, hold bool) {
 		must(t, json.Unmarshal(plaintext, &document))
 		nodes := document["nodes"].([]any)
 		nodes[1].(map[string]any)["timeoutMs"] = 60000
+		if f.workflowChange != nil {
+			f.workflowChange(document)
+		}
 		plaintext, err = json.Marshal(document)
 		must(t, err)
 		block, err := aes.NewCipher(f.contentKey)
@@ -213,6 +225,10 @@ func (f *fixture) install(t *testing.T, hold bool) {
 		entries["workflow.enc"] = gcm.Seal(nil, nonce, plaintext, nil)
 		var manifest packagevalidation.Manifest
 		must(t, json.Unmarshal(entries["manifest.json"], &manifest))
+		if f.workflowChange != nil {
+			caps, _ := json.Marshal(document["requiredCapabilities"])
+			must(t, json.Unmarshal(caps, &manifest.RequiredCapabilities))
+		}
 		manifest.Workflow.SHA256 = hash(entries["workflow.enc"])
 		manifest.Workflow.Encryption.Nonce = base64.StdEncoding.EncodeToString(nonce)
 		entries["manifest.json"], err = json.Marshal(manifest)
@@ -236,6 +252,10 @@ func (f *fixture) request(t *testing.T, lifetime time.Duration, count int) produ
 	t.Helper()
 	prepared, err := f.sessions.Prepare(t.Context(), productsession.Request{RequestID: uuid.NewString(), Purpose: constants.ProductSessionStart, DirectoryHeaderValues: []string{url.PathEscape(f.packageRoot)}, PackageRef: f.ref, PackageHash: f.hash, LauncherVersion: "0.2.0"})
 	must(t, err)
+	return f.authorize(t, prepared, lifetime, count)
+}
+func (f *fixture) authorize(t *testing.T, prepared productsession.Prepared, lifetime time.Duration, count int) productrun.Request {
+	t.Helper()
 	der, err := base64.StdEncoding.DecodeString(prepared.RuntimePublicKey)
 	must(t, err)
 	key, err := x509.ParsePKIXPublicKey(der)

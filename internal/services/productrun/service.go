@@ -24,6 +24,7 @@ import (
 )
 
 type Repository interface {
+	execution.ProductAuthorizationStore
 	LookupRequest(context.Context, string) (string, error)
 	Admit(context.Context, execution.Admission) (execution.AdmissionResult, error)
 	SnapshotByID(context.Context, string) (execution.Snapshot, error)
@@ -156,8 +157,10 @@ func (s *Service) Start(ctx context.Context, r Request) (Result, error) {
 	if rejection != nil {
 		return Result{}, &DeviceRejection{Code: rejection.FailureCode}
 	}
+	claims := verified.Grant.Claims()
+	admission.Product = &execution.ProductProvenance{Package: binding.Package, RuntimeIRHash: loaded.RuntimeIRHash, RootHash: rootHash, RuntimeSessionID: binding.RuntimeSessionID, LeaseFamilyID: claims.LeaseFamilyID, Sequence: claims.Sequence, RefreshAfter: time.Unix(claims.RefreshAfter, 0).UTC(), ExpiresAt: time.Unix(claims.ExpiresAt, 0).UTC()}
 	// PrepareChecked transfers inputs out of Loaded; the candidate owns their cleanup.
-	candidate, err := s.owner.PrepareProduct(binding.ExecutionID, loaded, prepared.Runner, prepared.Devices, verified.Grant)
+	candidate, err := s.owner.PrepareProduct(binding.ExecutionID, loaded, prepared.Runner, prepared.Devices, verified.Grant, *admission.Product)
 	if err != nil {
 		for _, d := range prepared.Devices {
 			for _, raw := range d.WorkflowInputs {
@@ -181,8 +184,6 @@ func (s *Service) Start(ctx context.Context, r Request) (Result, error) {
 	if err := candidate.CheckInitial(work, timeout); err != nil {
 		return Result{}, err
 	}
-	claims := verified.Grant.Claims()
-	admission.Product = &execution.ProductProvenance{Package: binding.Package, RuntimeIRHash: loaded.RuntimeIRHash, RootHash: rootHash, RuntimeSessionID: binding.RuntimeSessionID, LeaseFamilyID: claims.LeaseFamilyID, Sequence: claims.Sequence, RefreshAfter: time.Unix(claims.RefreshAfter, 0).UTC(), ExpiresAt: time.Unix(claims.ExpiresAt, 0).UTC()}
 	admitted, err := s.repository.Admit(work, admission)
 	if err != nil {
 		if errors.Is(err, xerror.ErrExecutionCommitUnknown) {

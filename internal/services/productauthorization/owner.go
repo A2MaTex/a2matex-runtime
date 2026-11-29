@@ -39,19 +39,20 @@ type Snapshot struct {
 type Quiescence struct {
 	ExecutionID    string               `json:"-"`
 	Generation     uint64               `json:"-"`
+	Sequence       int64                `json:"-"`
 	Members        []execution.Boundary `json:"-"`
 	PauseConfirmed bool                 `json:"-"`
 	Terminal       bool                 `json:"-"`
 }
 
 type Owner interface {
-	Quiesce(context.Context, string, uint64, constants.ProductQuiesceMode) (Quiescence, error)
-	ReleaseDefinition(context.Context, string, uint64) error
+	QuiesceAuthorization(context.Context, GrantFence, constants.ProductQuiesceMode) (Quiescence, error)
+	ReleaseAuthorizedDefinition(context.Context, GrantFence) error
 	Fail(error)
 }
 
 type PauseWriter interface {
-	Pause(context.Context, execution.GroupControlRequest) (execution.GroupControlResult, error)
+	PauseAuthorization(context.Context, GrantFence, constants.ProductQuiesceMode, execution.GroupControlRequest) (execution.GroupControlResult, error)
 }
 
 type Clock interface {
@@ -90,7 +91,7 @@ func configuration(operation, reason string) error {
 }
 
 func validateReport(report Quiescence, state Snapshot) error {
-	if report.ExecutionID != state.ExecutionID || report.Generation != state.Generation ||
+	if report.ExecutionID != state.ExecutionID || report.Generation != state.Generation || report.Sequence != state.Sequence ||
 		(report.Terminal && (len(report.Members) != 0 || report.PauseConfirmed)) ||
 		(!report.Terminal && len(report.Members) == 0) {
 		return configuration("quiesce_product_execution", "report_stale")

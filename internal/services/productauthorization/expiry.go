@@ -39,7 +39,7 @@ func (c *Controller) Run(ownerContext context.Context) error {
 	if failure != nil {
 		return c.fail(failure)
 	}
-	if err != nil && !(errors.Is(err, context.Canceled) && ctx.Err() != nil) {
+	if err != nil && !(errors.Is(err, context.Canceled) && ownerStopped(ctx)) {
 		return c.fail(err)
 	}
 	c.End()
@@ -90,6 +90,9 @@ func (c *Controller) monitor(ctx, ownerContext context.Context) error {
 				<-done
 			}
 			cancel()
+			if errors.Is(err, xerror.ErrProductAuthorizationSuperseded) {
+				continue
+			}
 			if err != nil {
 				return err
 			}
@@ -104,7 +107,7 @@ func (c *Controller) monitor(ctx, ownerContext context.Context) error {
 		}
 		if state.BudgetBlocked && !budgetPaused {
 			err = c.drainBudget(ctx, state)
-			if errors.Is(err, hardExpiry) {
+			if errors.Is(err, hardExpiry) || errors.Is(err, xerror.ErrProductAuthorizationSuperseded) {
 				continue
 			}
 			if err != nil {
@@ -169,14 +172,18 @@ func (c *Controller) drainBudget(parent context.Context, state Snapshot) error {
 			now, err := c.nowLocked()
 			if err == nil {
 				c.advanceLocked(now)
-				if !now.Before(state.ExpiresAt) {
+				if c.state.Sequence != state.Sequence {
+					err = xerror.ErrProductAuthorizationSuperseded
+				} else if !now.Before(state.ExpiresAt) {
 					err = hardExpiry
 				}
 			}
 			c.mu.Unlock()
 			if err != nil {
 				cancel(err)
-				if errors.Is(err, hardExpiry) {
+				if errors.Is(err, xerror.ErrProductAuthorizationSuperseded) {
+					return
+				} else if errors.Is(err, hardExpiry) {
 					// A cooperative callback joins immediately. A broken one
 					// must still raise a fatal fence within the cleanup bound.
 					c.awaitBudgetJoin(parent, joined)
@@ -195,6 +202,8 @@ func (c *Controller) drainBudget(parent context.Context, state Snapshot) error {
 			case <-ctx.Done():
 				timer.Stop()
 				return
+			case <-c.wake:
+				timer.Stop()
 			case <-timer.C():
 				timer.Stop()
 			}
@@ -228,7 +237,7 @@ func (c *Controller) awaitBudgetJoin(parent context.Context, joined <-chan struc
 }
 
 func (c *Controller) settle(ctx, live context.Context, state Snapshot, mode constants.ProductQuiesceMode) error {
-	report, err := c.owner.Quiesce(ctx, state.ExecutionID, state.Generation, mode)
+	report, err := c.owner.QuiesceAuthorization(ctx, state.Fence(), mode)
 	if currentErr := c.current(ctx, live, state, mode); currentErr != nil {
 		return currentErr
 	}
@@ -245,7 +254,7 @@ func (c *Controller) settle(ctx, live context.Context, state Snapshot, mode cons
 	c.mu.Lock()
 	now := c.lastNow // A validated sample from current; no unsynchronized clock read.
 	c.mu.Unlock()
-	result, err := c.writer.Pause(ctx, execution.GroupControlRequest{
+	result, err := c.writer.PauseAuthorization(ctx, state.Fence(), mode, execution.GroupControlRequest{
 		RunGroupID: state.ExecutionID, Members: append([]execution.Boundary(nil), report.Members...), Now: now})
 	if currentErr := c.current(ctx, live, state, mode); currentErr != nil {
 		return currentErr
@@ -260,7 +269,7 @@ func (c *Controller) settle(ctx, live context.Context, state Snapshot, mode cons
 		return configuration("checkpoint_product_expiry", "pause_unconfirmed")
 	}
 	if mode == constants.ProductQuiesceExpiry {
-		releaseErr := c.owner.ReleaseDefinition(ctx, state.ExecutionID, state.Generation)
+		releaseErr := c.owner.ReleaseAuthorizedDefinition(ctx, state.Fence())
 		if currentErr := c.current(ctx, live, state, mode); currentErr != nil {
 			return currentErr
 		}
@@ -301,6 +310,9 @@ func (c *Controller) currentLocked(ctx, live context.Context, state Snapshot, mo
 		return err
 	}
 	c.advanceLocked(now)
+	if state.Sequence != c.state.Sequence {
+		return xerror.ErrProductAuthorizationSuperseded
+	}
 	if state.Generation != c.state.Generation || state.ExecutionID != c.state.ExecutionID {
 		return configuration("quiesce_product_execution", "report_stale")
 	}
