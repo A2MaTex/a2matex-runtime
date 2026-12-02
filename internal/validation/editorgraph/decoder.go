@@ -10,6 +10,7 @@ import (
 
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/ir"
 	"github.com/A2MaTex/a2matex-runtime/internal/validation"
+	"github.com/A2MaTex/a2matex-runtime/pkg/constants"
 )
 
 const maxSafeInteger = int64(9_007_199_254_740_991)
@@ -79,7 +80,7 @@ func decodeNode(raw json.RawMessage, index int, diagnostics *[]validation.Diagno
 		*diagnostics = append(*diagnostics, contractDiagnostic(base))
 		return Node{}, false
 	}
-	unknownFields(object, []string{"id", "type", "config", "bindings", "errorPolicy", "editor", "timeoutMs", "retryPolicy"}, base, diagnostics)
+	unknownFields(object, []string{"id", "type", "config", "bindings", "errorPolicy", "editor", "timeoutMs", "retryPolicy", "postDelayMs"}, base, diagnostics)
 	valid := true
 
 	id, ok := decodeIdentifier(object["id"])
@@ -114,6 +115,7 @@ func decodeNode(raw json.RawMessage, index int, diagnostics *[]validation.Diagno
 	}
 
 	timeout := decodeOptionalBoundedInteger(object["timeoutMs"], 1, validation.NodeTimeoutMaxMS, appendPath(base, "timeoutMs"), diagnostics)
+	postDelay := decodeOptionalBoundedInteger(object["postDelayMs"], 0, constants.MaxNodePostDelayMS, appendPath(base, "postDelayMs"), diagnostics)
 	var retry *RetryPolicy
 	if raw := object["retryPolicy"]; raw != nil {
 		path := appendPath(base, "retryPolicy")
@@ -127,7 +129,7 @@ func decodeNode(raw json.RawMessage, index int, diagnostics *[]validation.Diagno
 			*diagnostics = append(*diagnostics, contractDiagnostic(path))
 		}
 	}
-	return Node{ID: id, Type: nodeType, Config: config, Bindings: bindings, ErrorPolicy: policy, Editor: editor, TimeoutMS: timeout, RetryPolicy: retry}, valid
+	return Node{ID: id, Type: nodeType, Config: config, Bindings: bindings, ErrorPolicy: policy, Editor: editor, TimeoutMS: timeout, PostDelayMS: postDelay, RetryPolicy: retry}, valid
 }
 
 func decodeOptionalBoundedInteger(raw json.RawMessage, min, max int64, path validation.Path, diagnostics *[]validation.Diagnostic) *int64 {

@@ -217,6 +217,56 @@ func TestControlledLoopIndependentAdmission(t *testing.T) {
 		t.Fatal("duplicate/missing incoming-Start", got.Validation)
 	}
 }
+
+func TestPostDelayAdmissionBoundsAndVersion(t *testing.T) {
+	document := base(t)
+	document.Nodes[0].PostDelayMS = 1000
+	document.MinimumRuntimeVersion = "0.3.0"
+	for _, tc := range []struct {
+		name, build, minimum string
+		code                 validation.Code
+	}{
+		{"supported", "0.3.0", "0.3.0", ""},
+		{"old build", "0.2.0", "0.3.0", validation.CodeRuntimeVersionUnsupported},
+		{"underclaimed", "0.3.0", "0.1.0", validation.CodeRuntimeIRMinimumVersionInvalid},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			document.MinimumRuntimeVersion = tc.minimum
+			v, calls := admission(t, tc.build)
+			got := check(t, v, raw(document))
+			if tc.code == "" {
+				wantValid(t, got)
+			} else {
+				wantCode(t, got, tc.code)
+			}
+			if calls.Load() != 0 {
+				t.Fatal("validation dispatched handler")
+			}
+		})
+	}
+	for _, value := range []string{"0", "1", "300000", "1000.0", "1e3", "null", "-1", "300001", "1.5", `"1000"`, "true", "[]", "{}"} {
+		t.Run(value, func(t *testing.T) {
+			var fields map[string]json.RawMessage
+			json.Unmarshal(raw(document), &fields)
+			var nodes []map[string]json.RawMessage
+			json.Unmarshal(fields["nodes"], &nodes)
+			nodes[0]["postDelayMs"] = json.RawMessage(value)
+			fields["nodes"] = raw(nodes)
+			if value == "0" {
+				fields["minimumRuntimeVersion"] = raw("0.1.0")
+			} else {
+				fields["minimumRuntimeVersion"] = raw("0.3.0")
+			}
+			v, _ := admission(t, "0.3.0")
+			got := check(t, v, raw(fields))
+			if value == "0" || value == "1" || value == "300000" || value == "1000.0" || value == "1e3" {
+				wantValid(t, got)
+			} else {
+				wantCode(t, got, validation.CodeRuntimeIRContractInvalid)
+			}
+		})
+	}
+}
 func wantValid(t *testing.T, r runtimeir.Result) {
 	t.Helper()
 	if r.Validation.Status != validation.StatusValid || r.FailureCode != "" || r.Document == nil || r.DeviceInputs == nil {

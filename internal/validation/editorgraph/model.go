@@ -18,6 +18,7 @@ type RetryPolicy struct {
 
 type Node struct {
 	TimeoutMS   *int64       `json:"timeoutMs,omitempty"`
+	PostDelayMS *int64       `json:"postDelayMs,omitempty"`
 	RetryPolicy *RetryPolicy `json:"retryPolicy,omitempty"`
 	ID          string       `json:"id"`
 	Type        string       `json:"type"`

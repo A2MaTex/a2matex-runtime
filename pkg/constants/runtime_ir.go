@@ -11,6 +11,8 @@ const (
 )
 
 const RuntimeIRControlledLoopMinimumVersion = "0.2.0"
+const RuntimeIRPostDelayMinimumVersion = "0.3.0"
+const MaxNodePostDelayMS int64 = 300_000
 
 const (
 	RuntimeIRMaxNodes            = 500

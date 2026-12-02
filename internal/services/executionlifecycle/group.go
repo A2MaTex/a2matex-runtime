@@ -34,6 +34,7 @@ type groupExecution struct {
 	boundaries   map[string]execution.Boundary
 	changed      chan struct{}
 	resume       chan struct{}
+	pauseWake    chan struct{}
 	controls     sync.WaitGroup
 	retiring     bool
 	cancellation *groupCancellation
@@ -53,7 +54,7 @@ func newGroup(ctx context.Context, id string, worker *runner.Runner, devices []r
 		view := device.Variables
 		if device.RunGroupID != id || !execution.ValidID(device.DeviceExecutionID) || seenIDs[device.DeviceExecutionID] ||
 			!adb.ValidSerial(device.ADBSerial) || seenSerials[device.ADBSerial] || device.WorkflowInputs == nil ||
-			device.Control != nil || device.BeforeAttempt != nil || device.State != nil || device.Permission != nil || device.BeforeBegin != nil || device.BeforeInvoke != nil || device.Park != nil || device.VariableStore != nil || view.RunGroupID != "" || view.DeviceExecutionID != "" || view.Lookup != nil {
+			device.Control != nil || device.BeforeAttempt != nil || device.State != nil || device.Permission != nil || device.BeforeBegin != nil || device.BeforeInvoke != nil || device.Park != nil || device.PauseWake != nil || device.VariableStore != nil || view.RunGroupID != "" || view.DeviceExecutionID != "" || view.Lookup != nil {
 			return invalid()
 		}
 		ids[i], seenIDs[device.DeviceExecutionID], seenSerials[device.ADBSerial] = device.DeviceExecutionID, true, true
@@ -81,7 +82,7 @@ func newGroup(ctx context.Context, id string, worker *runner.Runner, devices []r
 	}
 	groupCtx, cancel := context.WithCancel(ctx)
 	return &groupExecution{id: id, ctx: groupCtx, cancel: cancel, worker: worker, devices: owned, store: store, queue: queue, done: make(chan struct{}),
-		boundaries: make(map[string]execution.Boundary), changed: make(chan struct{}, 1)}, nil
+		boundaries: make(map[string]execution.Boundary), changed: make(chan struct{}, 1), pauseWake: make(chan struct{})}, nil
 }
 
 // close runs only after execution and its synchronous checkpoint callbacks return.
@@ -189,6 +190,11 @@ func (l *Service) startGroup(g *groupExecution) error {
 		device := g.devices[index]
 		device.BeforeAttempt = func(ctx context.Context, boundary execution.Boundary) (bool, error) {
 			return l.awaitBoundary(ctx, g, boundary)
+		}
+		device.PauseWake = func() <-chan struct{} {
+			l.mu.Lock()
+			defer l.mu.Unlock()
+			return g.pauseWake
 		}
 		if _, exists := l.workers[device.DeviceExecutionID]; exists {
 			err := lifecycleError(operation, errors.Join(xerror.ErrExecutionStaleState, g.queue.release(device.DeviceExecutionID)))

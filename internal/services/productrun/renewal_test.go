@@ -146,6 +146,68 @@ func TestProtectedLoopRenewalPauseAndExpiry(t *testing.T) {
 		})
 	}
 }
+func TestProtectedPostDelayPauseRenewalAndExpiry(t *testing.T) {
+	for _, mode := range []string{"pause-renew-cancel", "expiry"} {
+		t.Run(mode, func(t *testing.T) {
+			f := setup(t, false, false)
+			f.workflowChange = func(doc map[string]any) {
+				doc["minimumRuntimeVersion"] = "0.3.0"
+				for _, raw := range doc["nodes"].([]any) {
+					raw.(map[string]any)["timeoutMs"] = 100
+				}
+				node := doc["nodes"].([]any)[1].(map[string]any)
+				node["postDelayMs"], node["timeoutMs"] = 10000, 100
+				node["inputs"] = map[string]any{"durationMs": map[string]any{"source": "LITERAL", "value": 0}}
+			}
+			f.install(t, true)
+			lifetime := time.Minute
+			if mode == "expiry" {
+				lifetime = 4 * time.Second
+			}
+			request := f.request(t, lifetime, 1)
+			result, err := f.service.Start(t.Context(), request)
+			must(t, err)
+			id := result.Snapshot.RunGroup.ID
+			waitSignal(t, f.entered)
+			// A Pause during settling must join immediately, preserving the successful row.
+			if mode == "pause-renew-cancel" {
+				_, _, err = f.service.Action(t.Context(), id, constants.RunActionPause)
+				must(t, err)
+				f.wait(t, id, constants.ExecutionPaused)
+				renew := f.renewal(t, request.Authorization.Lease, request.RuntimeSessionID, 2)
+				_, err = f.service.Renew(t.Context(), id, renew)
+				must(t, err)
+				f.wait(t, id, constants.ExecutionPaused)
+				_, _, err = f.service.Action(t.Context(), id, constants.RunActionResume)
+				must(t, err)
+				f.wait(t, id, constants.ExecutionRunning)
+			} else {
+				f.wait(t, id, constants.ExecutionPaused)
+				deadline := time.Now().Add(5 * time.Second)
+				for {
+					snap, err := f.service.ByID(t.Context(), id)
+					must(t, err)
+					if snap.Authorization.State == "EXPIRED" {
+						break
+					}
+					if time.Now().After(deadline) {
+						t.Fatal("post-delay expiry did not settle", snap)
+					}
+					time.Sleep(time.Millisecond)
+				}
+			}
+			var total, succeeded int
+			must(t, f.store.DB().QueryRow(`SELECT count(*),sum(status='SUCCEEDED') FROM node_attempts WHERE device_execution_id=?`, result.Snapshot.Devices[0].ID).Scan(&total, &succeeded))
+			if total != 2 || succeeded != 2 || f.calls.Load() != 1 {
+				t.Fatal("post-delay duplicated or failed a completed visit", total, succeeded, f.calls.Load())
+			}
+			_, _, err = f.service.Action(t.Context(), id, constants.RunActionCancel)
+			must(t, err)
+			f.wait(t, id, constants.ExecutionCancelled)
+		})
+	}
+}
+
 func TestRenewalLiveReplayAndPrivacy(t *testing.T) {
 	f := setup(t, false, true)
 	request := f.request(t, time.Minute, 2)

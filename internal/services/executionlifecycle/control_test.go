@@ -48,6 +48,81 @@ func awaitControlSnapshot(t *testing.T, l *Service, repo *repositories.Execution
 	}
 }
 
+func TestPostDelayPauseResumeCancelWithSQLite(t *testing.T) {
+	handler := func(_ context.Context, call registry.Invocation) (map[string]any, error) {
+		var duration int
+		if err := json.Unmarshal(call.Inputs["durationMs"], &duration); err != nil {
+			return nil, err
+		}
+		return map[string]any{"durationMs": duration}, nil
+	}
+	l, _, devices, repo, _ := sqliteGroup(t, 2, handler)
+	doc := &ir.Document{EntryNodeID: "delay", Nodes: []ir.Node{
+		{ID: "delay", Type: "flow.delay", RuntimeHandler: "flow.delay", Config: ir.Object{}, Inputs: ir.Object{"durationMs": json.RawMessage(`{"source":"WORKFLOW_INPUT","inputName":"duration"}`)}, TimeoutMS: 1000, PostDelayMS: 5000, RetryPolicy: ir.RetryPolicy{MaxAttempts: 1}, ErrorPolicy: constants.ErrorPolicyStop},
+		{ID: "end", Type: constants.EndNodeType, RuntimeHandler: constants.EndNodeType, Config: ir.Object{}, Inputs: ir.Object{}, TimeoutMS: 1000, RetryPolicy: ir.RetryPolicy{MaxAttempts: 1}, ErrorPolicy: constants.ErrorPolicyStop},
+	}, Edges: []ir.Edge{{ID: "next", SourceNodeID: "delay", SourcePort: "success", TargetNodeID: "end"}}}
+	worker := lifecycleRunner(t, l.checkpoints, doc, []registry.Registration{{Type: "flow.delay", RuntimeHandler: "flow.delay", Run: handler}, {Type: constants.EndNodeType, RuntimeHandler: constants.EndNodeType, Run: end.Invoke}})
+	id := devices[0].RunGroupID
+	if err := l.DispatchGroup(id, worker, devices); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	for {
+		ready := true
+		for _, device := range devices {
+			page, err := repo.Attempts(ctx, device.DeviceExecutionID, 0, 100)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ready = ready && len(page.Attempts) == 1 && page.Attempts[0].Status == constants.ExecutionSucceeded
+		}
+		if ready {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatal("both device outcomes did not commit before delay")
+		case <-time.After(time.Millisecond):
+		}
+	}
+	started := time.Now()
+	if _, err := l.Pause(t.Context(), id); err != nil {
+		t.Fatal(err)
+	}
+	awaitControlSnapshot(t, l, repo, id, constants.ExecutionPaused)
+	if time.Since(started) > time.Second {
+		t.Fatal("Pause waited for post-delay")
+	}
+	if _, err := l.Resume(t.Context(), id); err != nil {
+		t.Fatal(err)
+	}
+	awaitControlSnapshot(t, l, repo, id, constants.ExecutionRunning)
+	if _, err := l.Cancel(t.Context(), id); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(time.Second)
+	for {
+		snapshot, err := repo.SnapshotByID(t.Context(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if snapshot.RunGroup.Status == constants.ExecutionCancelled {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("Cancel did not settle")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	for _, device := range devices {
+		page, err := repo.Attempts(t.Context(), device.DeviceExecutionID, 0, 100)
+		if err != nil || len(page.Attempts) != 1 || page.Attempts[0].Status != constants.ExecutionSucceeded {
+			t.Fatal("idle wait created/replayed an attempt", page, err)
+		}
+	}
+}
+
 func TestGroupPauseResumePreservesOutputsRAMAndWorkerIdentity(t *testing.T) {
 	entered := make(chan registry.Invocation, 4)
 	release := []chan struct{}{make(chan struct{}), make(chan struct{})}

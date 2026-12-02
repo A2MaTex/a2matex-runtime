@@ -97,9 +97,6 @@ func (s *Service) buildIR(graph *editorgraph.Graph, inputSchema json.RawMessage,
 		if !found {
 			return ir.Document{}, fmt.Errorf("missing installed compilation definition")
 		}
-		if versionGreater(definition.MinimumRuntimeVersion, document.MinimumRuntimeVersion) {
-			document.MinimumRuntimeVersion = definition.MinimumRuntimeVersion
-		}
 		for _, capability := range definition.Capabilities {
 			if !seenCapabilities[capability] {
 				document.RequiredCapabilities = append(document.RequiredCapabilities, capability)
@@ -115,6 +112,12 @@ func (s *Service) buildIR(graph *editorgraph.Graph, inputSchema json.RawMessage,
 		}
 		if node.TimeoutMS != nil {
 			compiled.TimeoutMS = *node.TimeoutMS
+		}
+		if node.PostDelayMS != nil {
+			compiled.PostDelayMS = *node.PostDelayMS
+		}
+		if required := compiled.MinimumRuntimeVersion(definition.MinimumRuntimeVersion); versionGreater(required, document.MinimumRuntimeVersion) {
+			document.MinimumRuntimeVersion = required
 		}
 		if node.RetryPolicy != nil {
 			if node.RetryPolicy.MaxAttempts != nil {

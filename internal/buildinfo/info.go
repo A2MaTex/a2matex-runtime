@@ -3,7 +3,7 @@ package buildinfo
 const Name = "a2matex-runtime"
 
 var (
-	Version   = "0.2.0"
+	Version   = "0.3.0"
 	Commit    = "unknown"
 	BuildTime = "unknown"
 )

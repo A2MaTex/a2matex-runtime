@@ -62,6 +62,7 @@ func (l *Service) requestControl(ctx context.Context, id string, pause bool) (co
 	g.control = op
 	if pause {
 		g.resume = make(chan struct{})
+		close(g.pauseWake)
 	}
 	l.admissions++ // Accepted control must drain before SQLite closes, just like a start lease.
 	g.controls.Add(1)
@@ -175,6 +176,7 @@ func (l *Service) runControl(g *groupExecution, op *groupControl) {
 			g.boundaries[id] = boundary
 		}
 		if !op.pause {
+			g.pauseWake = make(chan struct{})
 			close(g.resume) // Only a confirmed Resume may grant continuation.
 		}
 	}

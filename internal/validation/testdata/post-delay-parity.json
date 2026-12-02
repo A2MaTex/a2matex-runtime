@@ -1,0 +1,448 @@
+{
+  "description": "Contract-authored T12/T13 parity. Select graph and expected IR by case.graph; replace the selected source node postDelayMs only when present in the case. Optional definitionMinimumVersion replaces flow.delay minimum. For valid cases, replace the expected minimum and add expectedPostDelayMs only when non-null on nodeId. Invalid cases compare ordered code/path diagnostics and return no IR. flow.delay durationMs remains 10, independent of post-delay.",
+  "graphs": {
+    "acyclic": {
+      "schemaVersion": 1,
+      "entryNodeId": "start",
+      "nodes": [
+        {
+          "id": "start",
+          "type": "flow.start",
+          "config": {},
+          "bindings": {},
+          "errorPolicy": "STOP",
+          "editor": {
+            "x": 0,
+            "y": 0,
+            "name": "start"
+          }
+        },
+        {
+          "id": "body",
+          "type": "flow.delay",
+          "config": {},
+          "bindings": {
+            "durationMs": {
+              "kind": "LITERAL",
+              "value": 10
+            }
+          },
+          "errorPolicy": "STOP",
+          "editor": {
+            "x": 0,
+            "y": 0,
+            "name": "body"
+          }
+        },
+        {
+          "id": "end",
+          "type": "flow.end",
+          "config": {},
+          "bindings": {},
+          "errorPolicy": "STOP",
+          "editor": {
+            "x": 0,
+            "y": 0,
+            "name": "end"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "entry",
+          "sourceNodeId": "start",
+          "sourcePort": "success",
+          "targetNodeId": "body"
+        },
+        {
+          "id": "exit",
+          "sourceNodeId": "body",
+          "sourcePort": "success",
+          "targetNodeId": "end"
+        }
+      ]
+    },
+    "loop": {
+      "schemaVersion": 1,
+      "entryNodeId": "start",
+      "nodes": [
+        {
+          "id": "start",
+          "type": "flow.start",
+          "config": {},
+          "bindings": {},
+          "errorPolicy": "STOP",
+          "editor": {
+            "x": 0,
+            "y": 0,
+            "name": "start"
+          }
+        },
+        {
+          "id": "switch",
+          "type": "flow.switch",
+          "config": {
+            "rules": [
+              {
+                "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+                "operator": "IS_TRUE"
+              }
+            ]
+          },
+          "bindings": {
+            "value": {
+              "kind": "LITERAL",
+              "value": true
+            }
+          },
+          "errorPolicy": "STOP",
+          "editor": {
+            "x": 0,
+            "y": 0,
+            "name": "switch"
+          }
+        },
+        {
+          "id": "body",
+          "type": "flow.delay",
+          "config": {},
+          "bindings": {
+            "durationMs": {
+              "kind": "LITERAL",
+              "value": 10
+            }
+          },
+          "errorPolicy": "STOP",
+          "editor": {
+            "x": 0,
+            "y": 0,
+            "name": "body"
+          }
+        },
+        {
+          "id": "end",
+          "type": "flow.end",
+          "config": {},
+          "bindings": {},
+          "errorPolicy": "STOP",
+          "editor": {
+            "x": 0,
+            "y": 0,
+            "name": "end"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "entry",
+          "sourceNodeId": "start",
+          "sourcePort": "success",
+          "targetNodeId": "switch"
+        },
+        {
+          "id": "continue",
+          "sourceNodeId": "switch",
+          "sourcePort": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          "targetNodeId": "body"
+        },
+        {
+          "id": "return",
+          "sourceNodeId": "body",
+          "sourcePort": "success",
+          "targetNodeId": "switch"
+        },
+        {
+          "id": "exit",
+          "sourceNodeId": "switch",
+          "sourcePort": "default",
+          "targetNodeId": "end"
+        }
+      ]
+    }
+  },
+  "inputSchema": {
+    "type": "object",
+    "properties": {},
+    "required": [],
+    "additionalProperties": false
+  },
+  "runtimeIr": {
+    "acyclic": {
+      "formatVersion": 1,
+      "minimumRuntimeVersion": "0.1.0",
+      "metadata": {
+        "sourceGraphSchemaVersion": 1
+      },
+      "entryNodeId": "start",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "nodes": [
+        {
+          "id": "start",
+          "type": "flow.start",
+          "runtimeHandler": "flow.start",
+          "config": {},
+          "inputs": {},
+          "timeoutMs": 1000,
+          "retryPolicy": {
+            "maxAttempts": 1,
+            "delayMs": 0
+          },
+          "errorPolicy": "STOP"
+        },
+        {
+          "id": "body",
+          "type": "flow.delay",
+          "runtimeHandler": "flow.delay",
+          "config": {},
+          "inputs": {
+            "durationMs": {
+              "source": "LITERAL",
+              "value": 10
+            }
+          },
+          "timeoutMs": 300000,
+          "retryPolicy": {
+            "maxAttempts": 1,
+            "delayMs": 0
+          },
+          "errorPolicy": "STOP"
+        },
+        {
+          "id": "end",
+          "type": "flow.end",
+          "runtimeHandler": "flow.end",
+          "config": {},
+          "inputs": {},
+          "timeoutMs": 1000,
+          "retryPolicy": {
+            "maxAttempts": 1,
+            "delayMs": 0
+          },
+          "errorPolicy": "STOP"
+        }
+      ],
+      "edges": [
+        {
+          "id": "entry",
+          "sourceNodeId": "start",
+          "sourcePort": "success",
+          "targetNodeId": "body"
+        },
+        {
+          "id": "exit",
+          "sourceNodeId": "body",
+          "sourcePort": "success",
+          "targetNodeId": "end"
+        }
+      ],
+      "requiredCapabilities": []
+    },
+    "loop": {
+      "formatVersion": 1,
+      "minimumRuntimeVersion": "0.2.0",
+      "metadata": {
+        "sourceGraphSchemaVersion": 1
+      },
+      "entryNodeId": "start",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "nodes": [
+        {
+          "id": "start",
+          "type": "flow.start",
+          "runtimeHandler": "flow.start",
+          "config": {},
+          "inputs": {},
+          "timeoutMs": 1000,
+          "retryPolicy": {
+            "maxAttempts": 1,
+            "delayMs": 0
+          },
+          "errorPolicy": "STOP"
+        },
+        {
+          "id": "switch",
+          "type": "flow.switch",
+          "runtimeHandler": "flow.switch",
+          "config": {
+            "rules": [
+              {
+                "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+                "operator": "IS_TRUE"
+              }
+            ]
+          },
+          "inputs": {
+            "value": {
+              "source": "LITERAL",
+              "value": true
+            }
+          },
+          "timeoutMs": 1000,
+          "retryPolicy": {
+            "maxAttempts": 1,
+            "delayMs": 0
+          },
+          "errorPolicy": "STOP"
+        },
+        {
+          "id": "body",
+          "type": "flow.delay",
+          "runtimeHandler": "flow.delay",
+          "config": {},
+          "inputs": {
+            "durationMs": {
+              "source": "LITERAL",
+              "value": 10
+            }
+          },
+          "timeoutMs": 300000,
+          "retryPolicy": {
+            "maxAttempts": 1,
+            "delayMs": 0
+          },
+          "errorPolicy": "STOP"
+        },
+        {
+          "id": "end",
+          "type": "flow.end",
+          "runtimeHandler": "flow.end",
+          "config": {},
+          "inputs": {},
+          "timeoutMs": 1000,
+          "retryPolicy": {
+            "maxAttempts": 1,
+            "delayMs": 0
+          },
+          "errorPolicy": "STOP"
+        }
+      ],
+      "edges": [
+        {
+          "id": "entry",
+          "sourceNodeId": "start",
+          "sourcePort": "success",
+          "targetNodeId": "switch"
+        },
+        {
+          "id": "continue",
+          "sourceNodeId": "switch",
+          "sourcePort": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          "targetNodeId": "body"
+        },
+        {
+          "id": "return",
+          "sourceNodeId": "body",
+          "sourcePort": "success",
+          "targetNodeId": "switch"
+        },
+        {
+          "id": "exit",
+          "sourceNodeId": "switch",
+          "sourcePort": "default",
+          "targetNodeId": "end"
+        }
+      ],
+      "requiredCapabilities": []
+    }
+  },
+  "cases": [
+    {
+      "name": "absent",
+      "graph": "acyclic",
+      "nodeId": "body",
+      "expectedMinimumRuntimeVersion": "0.1.0",
+      "expectedPostDelayMs": null
+    },
+    {
+      "name": "zero",
+      "graph": "acyclic",
+      "nodeId": "body",
+      "postDelayMs": 0,
+      "expectedMinimumRuntimeVersion": "0.1.0",
+      "expectedPostDelayMs": null
+    },
+    {
+      "name": "positive",
+      "graph": "acyclic",
+      "nodeId": "body",
+      "postDelayMs": 1000,
+      "expectedMinimumRuntimeVersion": "0.3.0",
+      "expectedPostDelayMs": 1000
+    },
+    {
+      "name": "upper boundary",
+      "graph": "acyclic",
+      "nodeId": "body",
+      "postDelayMs": 300000,
+      "expectedMinimumRuntimeVersion": "0.3.0",
+      "expectedPostDelayMs": 300000
+    },
+    {
+      "name": "End retains encoded policy",
+      "graph": "acyclic",
+      "nodeId": "end",
+      "postDelayMs": 1,
+      "expectedMinimumRuntimeVersion": "0.3.0",
+      "expectedPostDelayMs": 1
+    },
+    {
+      "name": "loop zero",
+      "graph": "loop",
+      "nodeId": "body",
+      "postDelayMs": 0,
+      "expectedMinimumRuntimeVersion": "0.2.0",
+      "expectedPostDelayMs": null
+    },
+    {
+      "name": "loop positive",
+      "graph": "loop",
+      "nodeId": "body",
+      "postDelayMs": 1000,
+      "expectedMinimumRuntimeVersion": "0.3.0",
+      "expectedPostDelayMs": 1000
+    },
+    {
+      "name": "higher definition minimum",
+      "graph": "acyclic",
+      "nodeId": "body",
+      "postDelayMs": 1000,
+      "definitionMinimumVersion": "0.10.0",
+      "expectedMinimumRuntimeVersion": "0.10.0",
+      "expectedPostDelayMs": 1000
+    },
+    {
+      "name": "negative",
+      "graph": "acyclic",
+      "nodeId": "body",
+      "postDelayMs": -1,
+      "expectedDiagnostics": [
+        {
+          "code": "EDITOR_GRAPH_CONTRACT_INVALID",
+          "path": ["nodes", 1, "postDelayMs"]
+        }
+      ]
+    },
+    {
+      "name": "no string coercion",
+      "graph": "acyclic",
+      "nodeId": "body",
+      "postDelayMs": "1000",
+      "expectedDiagnostics": [
+        {
+          "code": "EDITOR_GRAPH_CONTRACT_INVALID",
+          "path": ["nodes", 1, "postDelayMs"]
+        }
+      ]
+    }
+  ]
+}

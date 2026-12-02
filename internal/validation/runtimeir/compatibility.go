@@ -32,9 +32,10 @@ func (v *Validator) compatibility(c *checks, document *ir.Document, hasCycle boo
 			c.add(validation.NewDiagnostic(validation.CodeNodeRuntimeHandlerUnavailable,
 				validation.Path{"runtimeIr", "nodes", index, "runtimeHandler"}, node.ID, ""))
 		}
-		comparison, _ := ir.CompareVersions(definition.MinimumRuntimeVersion, minimum)
+		required := node.MinimumRuntimeVersion(definition.MinimumRuntimeVersion)
+		comparison, _ := ir.CompareVersions(required, minimum)
 		if comparison > 0 {
-			minimum = definition.MinimumRuntimeVersion
+			minimum = required
 		}
 		for _, capability := range definition.Capabilities {
 			if !seen[capability] {

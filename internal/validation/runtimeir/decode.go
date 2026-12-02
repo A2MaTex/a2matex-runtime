@@ -107,7 +107,7 @@ func (c *checks) node(raw json.RawMessage, index int) ir.Node {
 	if object == nil {
 		return ir.Node{}
 	}
-	c.keys(object, path, "id", "type", "runtimeHandler", "config", "inputs", "timeoutMs", "retryPolicy", "errorPolicy")
+	c.keys(object, path, "id", "type", "runtimeHandler", "config", "inputs", "timeoutMs", "retryPolicy", "errorPolicy", "postDelayMs")
 	node := ir.Node{
 		ID:             c.identifier(object["id"], appendPath(path, "id")),
 		Type:           c.string(object["type"], appendPath(path, "type"), ir.ValidCode),
@@ -118,6 +118,9 @@ func (c *checks) node(raw json.RawMessage, index int) ir.Node {
 		ErrorPolicy: c.string(object["errorPolicy"], appendPath(path, "errorPolicy"), func(value string) bool {
 			return value == constants.ErrorPolicyStop || value == constants.ErrorPolicyErrorBranch
 		}),
+	}
+	if raw, present := object["postDelayMs"]; present {
+		node.PostDelayMS = c.integer(raw, appendPath(path, "postDelayMs"), 0, constants.MaxNodePostDelayMS)
 	}
 	if len(node.Config) > constants.RuntimeIRMaxFields {
 		c.contract(appendPath(path, "config"))

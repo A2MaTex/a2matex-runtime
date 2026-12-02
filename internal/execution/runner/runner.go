@@ -3,6 +3,7 @@ package runner
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
 
@@ -35,6 +36,7 @@ type Request struct {
 	BeforeBegin  func(context.Context, int64) (bool, error)
 	BeforeInvoke func(context.Context, int64) error
 	Park         <-chan struct{}
+	PauseWake    func() <-chan struct{}
 
 	RunGroupID        string
 	DeviceExecutionID string
@@ -89,7 +91,7 @@ func New(ctx context.Context, document *ir.Document, dependencies Dependencies) 
 		if err := ctx.Err(); err != nil {
 			return nil, xerror.WithOperation(operation, err)
 		}
-		if _, exists := nodes[node.ID]; exists || !execution.ValidNodeID(node.ID) {
+		if _, exists := nodes[node.ID]; exists || !execution.ValidNodeID(node.ID) || node.PostDelayMS < 0 || node.PostDelayMS > constants.MaxNodePostDelayMS {
 			return nil, runnerError(operation, "runner_document_invalid")
 		}
 		nodes[node.ID] = node
@@ -137,6 +139,7 @@ func (r *Runner) Run(ctx context.Context, request Request) (Result, error) {
 	}
 	result := state.Result
 	result.Parked = false
+	postDelayBoundary := !state.PostDelayDue.IsZero()
 	values := state.Values
 	number, previousID, expected := state.Number, state.PreviousID, state.Expected
 	defer func() {
@@ -145,8 +148,18 @@ func (r *Runner) Run(ctx context.Context, request Request) (Result, error) {
 	}()
 	parked := func() (Result, error) { result.Parked = true; return result, nil }
 	for {
+		if postDelayBoundary && result.LastAttempt.Finished && postDelayParked(request) {
+			return parked()
+		}
 		if err := lifecycleError(ctx, request); err != nil {
+			if postDelayBoundary && postDelayParked(request) {
+				return parked()
+			}
 			return result, err
+		}
+		var pause <-chan struct{}
+		if !state.PostDelayDue.IsZero() && request.PauseWake != nil {
+			pause = request.PauseWake()
 		}
 		if request.BeforeAttempt != nil {
 			resumed, err := request.BeforeAttempt(ctx, execution.Boundary{DeviceExecutionID: request.DeviceExecutionID,
@@ -158,6 +171,22 @@ func (r *Runner) Run(ctx context.Context, request Request) (Result, error) {
 				expected = constants.ExecutionQueued
 			}
 		}
+		if !state.PostDelayDue.IsZero() {
+			if !state.RetryDue.IsZero() {
+				return result, runnerError(operation, "runner_pending_delay_invalid")
+			}
+			elapsed, err := waitPostDelay(ctx, request, pause, state.PostDelayDue)
+			if err == xerror.ErrProductRunParked {
+				return parked()
+			}
+			if err != nil {
+				return result, xerror.WithOperation("wait_node_post_delay", err)
+			}
+			if elapsed {
+				state.PostDelayDue = time.Time{}
+			}
+			continue // Recheck current lifecycle gates after every wakeup.
+		}
 		node, exists := r.nodes[result.NextNodeID]
 		if !exists {
 			return result, runnerError(operation, "runner_transition_invalid")
@@ -165,6 +194,9 @@ func (r *Runner) Run(ctx context.Context, request Request) (Result, error) {
 		if request.Permission != nil {
 			allowed, err := request.Permission(ctx, node.TimeoutMS, execution.Boundary{DeviceExecutionID: request.DeviceExecutionID, Status: expected, NextNodeID: result.NextNodeID, Sequence: result.LastAttempt.Sequence, AttemptID: result.LastAttempt.Ref.AttemptID})
 			if err != nil {
+				if postDelayBoundary && ctx.Err() != nil && errors.Is(err, ctx.Err()) && postDelayParked(request) {
+					return parked()
+				}
 				return result, err
 			}
 			if !allowed {
@@ -185,6 +217,9 @@ func (r *Runner) Run(ctx context.Context, request Request) (Result, error) {
 			return result, runnerError(operation, "runner_attempt_identity_unavailable")
 		}
 		if err := lifecycleError(ctx, request); err != nil {
+			if postDelayBoundary && postDelayParked(request) {
+				return parked()
+			}
 			return result, err
 		}
 		ref := execution.AttemptRef{RunGroupID: request.RunGroupID, DeviceExecutionID: request.DeviceExecutionID, NodeID: node.ID, AttemptID: id.String()}
@@ -195,6 +230,10 @@ func (r *Runner) Run(ctx context.Context, request Request) (Result, error) {
 		if completed.Parked && !completed.Began {
 			return parked()
 		}
+		if !completed.Began && err != nil && postDelayBoundary && ctx.Err() != nil && errors.Is(err, ctx.Err()) && postDelayParked(request) {
+			return parked()
+		}
+		postDelayBoundary = false
 		result.LastAttempt = AttemptEvidence{Ref: ref, Began: completed.Began, Finished: completed.Finished, Sequence: completed.Sequence, Cursor: completed.Cursor}
 		if err != nil {
 			return result, xerror.WithOperation(operation, err)
@@ -222,6 +261,10 @@ func (r *Runner) Run(ctx context.Context, request Request) (Result, error) {
 			state.RetryDue = time.Time{}
 		}
 		expected = constants.ExecutionRunning
+		if completed.Outcome.Status == constants.ExecutionSucceeded && node.PostDelayMS > 0 {
+			state.PostDelayDue = time.Now().Add(time.Duration(node.PostDelayMS) * time.Millisecond)
+			postDelayBoundary = true
+		}
 		// Ordinary workers finish the retry gap before their next Pause boundary.
 		// Parkable owners retain the absolute deadline in their continuation.
 		if completed.Retry != nil && request.State == nil {

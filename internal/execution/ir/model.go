@@ -27,6 +27,7 @@ type Node struct {
 	Config         Object      `json:"config"`
 	Inputs         Object      `json:"inputs"`
 	TimeoutMS      int64       `json:"timeoutMs"`
+	PostDelayMS    int64       `json:"postDelayMs,omitempty"`
 	RetryPolicy    RetryPolicy `json:"retryPolicy"`
 	ErrorPolicy    string      `json:"errorPolicy"`
 }

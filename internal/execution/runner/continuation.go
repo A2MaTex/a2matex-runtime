@@ -12,13 +12,14 @@ import (
 // Continuation is device-owned live state with no graph/runner reference.
 // Only its joined owner may inspect, resume, or clear it.
 type Continuation struct {
-	initialized bool
-	Result      Result
-	Values      bindings.Values
-	Number      int
-	PreviousID  string
-	Expected    string
-	RetryDue    time.Time
+	initialized  bool
+	Result       Result
+	Values       bindings.Values
+	Number       int
+	PreviousID   string
+	Expected     string
+	RetryDue     time.Time
+	PostDelayDue time.Time
 }
 
 func (s *Continuation) Resume() { s.Expected = "QUEUED" }

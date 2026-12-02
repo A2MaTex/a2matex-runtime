@@ -34,6 +34,7 @@ import (
 	"github.com/A2MaTex/a2matex-runtime/internal/services"
 	"github.com/A2MaTex/a2matex-runtime/internal/services/executionlifecycle"
 	"github.com/A2MaTex/a2matex-runtime/internal/services/runadmission"
+	"github.com/A2MaTex/a2matex-runtime/internal/validation"
 	"github.com/A2MaTex/a2matex-runtime/internal/validation/editorgraph"
 	"github.com/A2MaTex/a2matex-runtime/internal/validation/nodecontract"
 	"github.com/A2MaTex/a2matex-runtime/internal/validation/runtimeir"
@@ -85,10 +86,62 @@ func TestLoopCompilationExecutionPauseResumeCancel(t *testing.T) {
 	}
 }
 
+func TestPostDelayExampleCompileStartAndHistory(t *testing.T) {
+	f := startStore(t)
+	close(f.resume)
+	data, err := os.ReadFile("../../examples/t13/compile-post-delay.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/workflow-compilation", bytes.NewReader(data))
+	req.Header.Set("Authorization", "Bearer "+f.token)
+	req.Header.Set("Content-Type", "application/json")
+	out := httptest.NewRecorder()
+	f.router.ServeHTTP(out, req)
+	var compiled validationservice.CompilationResult
+	if err := json.Unmarshal(out.Body.Bytes(), &compiled); err != nil || out.Code != 200 || compiled.Validation.Status != validation.StatusValid {
+		t.Fatal(out.Code, out.Body.String(), err)
+	}
+	f.request.RuntimeIR = compiled.RuntimeIR
+	f.request.Devices[0].Inputs = json.RawMessage(`{}`)
+	created := f.post(t, t.Context(), f.request, http.StatusCreated)
+	final := f.settled(t, created.RunGroup.ID, constants.ExecutionSucceeded)
+	page, err := f.repo.Attempts(t.Context(), final.DeviceExecutions[0].ID, 0, 100)
+	if err != nil || len(page.Attempts) != 4 || f.delayCalls.Load() != 2 {
+		t.Fatal(page, err)
+	}
+	for _, i := range []int{2, 3} {
+		started, err := time.Parse(constants.ExecutionTimestampLayout, page.Attempts[i].StartedAt)
+		if err != nil {
+			t.Fatal(err)
+		}
+		finished, err := time.Parse(constants.ExecutionTimestampLayout, *page.Attempts[i-1].FinishedAt)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if started.Sub(finished) < time.Second {
+			t.Fatal("successor started before settling deadline", page)
+		}
+	}
+	events, err := f.repo.ReplayEvents(t.Context(), 0, constants.MaxEventPageSize)
+	if err != nil {
+		t.Fatal(err)
+	}
+	count := 0
+	for _, event := range events.Events {
+		if event.RunGroupID == created.RunGroup.ID && event.Type == constants.EventAttemptStateChanged {
+			count++
+		}
+	}
+	if count != 8 {
+		t.Fatal("post-delay added attempt events", count)
+	}
+}
+
 func checkLoopAPIControls(t *testing.T, name string) {
 	t.Helper()
 	f := startStore(t)
-	if buildinfo.Current().Version != "0.2.0" {
+	if buildinfo.Current().Version != "0.3.0" {
 		t.Fatal("loop execution build version is not advertised")
 	}
 	var fixture struct {
@@ -173,7 +226,7 @@ func checkLoopAPIControls(t *testing.T, name string) {
 	info.Header.Set("Authorization", "Bearer "+f.token)
 	out = httptest.NewRecorder()
 	f.router.ServeHTTP(out, info)
-	if out.Code != 200 || !strings.Contains(out.Body.String(), `"runtimeVersion":"0.2.0"`) {
+	if out.Code != 200 || !strings.Contains(out.Body.String(), `"runtimeVersion":"0.3.0"`) {
 		t.Fatal("loop version advertisement", out.Code, out.Body.String())
 	}
 }

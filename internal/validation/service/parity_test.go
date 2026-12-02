@@ -22,6 +22,111 @@ import (
 
 const backendReferenceCommit = "f7e6ef8b89c8d1b5a70e1d921fdae022b8aa75e8"
 
+func TestPostDelayBackendParity(t *testing.T) {
+	// Exact T12 fixture from Backend 7ef3e84; its digest also seals any local source changes.
+	data, err := os.ReadFile("../testdata/post-delay-parity.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if digest := sha256.Sum256(data); hex.EncodeToString(digest[:]) != "4cc63bd0fc84ff0fde8a3c6b2f475ba7e4e77074a43efeb6b142282fde72eed9" {
+		t.Fatal("T12 Backend fixture provenance changed")
+	}
+	var fixture struct {
+		Graphs map[string]struct {
+			SchemaVersion int
+			EntryNodeID   string
+			Nodes         []map[string]json.RawMessage
+			Edges         []ir.Edge
+		}
+		InputSchema json.RawMessage
+		RuntimeIR   map[string]ir.Document
+		Cases       []struct {
+			Name, Graph, NodeID, DefinitionMinimumVersion, ExpectedMinimumRuntimeVersion string
+			PostDelayMS                                                                  json.RawMessage
+			ExpectedPostDelayMS                                                          *int64
+			ExpectedDiagnostics                                                          []struct {
+				Code validation.Code
+				Path validation.Path
+			}
+		}
+	}
+	if err := json.Unmarshal(data, &fixture); err != nil {
+		t.Fatal(err)
+	}
+	compiler := defaultService(t)
+	for _, tc := range fixture.Cases {
+		t.Run(tc.Name, func(t *testing.T) {
+			// The installed catalog is immutable. Exercise the same policy-floor
+			// calculation used by compilation/admission for a synthetic higher definition.
+			if tc.DefinitionMinimumVersion != "" {
+				node := ir.Node{PostDelayMS: *tc.ExpectedPostDelayMS}
+				if got := node.MinimumRuntimeVersion(tc.DefinitionMinimumVersion); got != tc.ExpectedMinimumRuntimeVersion {
+					t.Fatal("higher definition floor lost")
+				}
+				return
+			}
+			graph := fixture.Graphs[tc.Graph]
+			nodes := make([]map[string]json.RawMessage, len(graph.Nodes))
+			for i, fields := range graph.Nodes {
+				nodes[i] = make(map[string]json.RawMessage, len(fields)+1)
+				for key, value := range fields {
+					nodes[i][key] = value
+				}
+				var id string
+				json.Unmarshal(fields["id"], &id)
+				if id == tc.NodeID && tc.PostDelayMS != nil {
+					nodes[i]["postDelayMs"] = tc.PostDelayMS
+				}
+			}
+			rawGraph, _ := json.Marshal(map[string]any{"schemaVersion": graph.SchemaVersion, "entryNodeId": graph.EntryNodeID, "nodes": nodes, "edges": graph.Edges})
+			got, err := compiler.Compile(rawGraph, fixture.InputSchema)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(tc.ExpectedDiagnostics) > 0 {
+				if got.Validation.Status != validation.StatusInvalid || len(got.RuntimeIR) != 0 || len(got.Validation.Errors) != len(tc.ExpectedDiagnostics) {
+					t.Fatal(got)
+				}
+				for i, want := range tc.ExpectedDiagnostics {
+					actual, _ := json.Marshal(got.Validation.Errors[i].Path)
+					expected, _ := json.Marshal(want.Path)
+					if got.Validation.Errors[i].Code != want.Code || !bytes.Equal(actual, expected) {
+						t.Fatal(got.Validation)
+					}
+				}
+				return
+			}
+			if got.Validation.Status != validation.StatusValid {
+				t.Fatal(got.Validation)
+			}
+			var actual ir.Document
+			if err := json.Unmarshal(got.RuntimeIR, &actual); err != nil {
+				t.Fatal(err)
+			}
+			expected := fixture.RuntimeIR[tc.Graph]
+			expected.Nodes = append([]ir.Node(nil), expected.Nodes...)
+			expected.MinimumRuntimeVersion = tc.ExpectedMinimumRuntimeVersion
+			if tc.ExpectedPostDelayMS != nil {
+				for i := range expected.Nodes {
+					if expected.Nodes[i].ID == tc.NodeID {
+						expected.Nodes[i].PostDelayMS = *tc.ExpectedPostDelayMS
+					}
+				}
+			}
+			var actualJSON, expectedJSON any
+			expectedRaw, _ := json.Marshal(expected)
+			json.Unmarshal(got.RuntimeIR, &actualJSON)
+			json.Unmarshal(expectedRaw, &expectedJSON)
+			if !reflect.DeepEqual(actualJSON, expectedJSON) {
+				t.Fatalf("got %s want %s", got.RuntimeIR, expectedRaw)
+			}
+			if tc.ExpectedPostDelayMS == nil && bytes.Contains(got.RuntimeIR, []byte(`"postDelayMs"`)) {
+				t.Fatal("zero field not omitted")
+			}
+		})
+	}
+}
+
 func TestControlledLoopBackendParity(t *testing.T) {
 	t.Parallel()
 	fixture, err := os.ReadFile("../testdata/loop-parity.json")
