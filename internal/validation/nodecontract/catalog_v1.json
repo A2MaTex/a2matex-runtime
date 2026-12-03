@@ -532,5 +532,46 @@
       "additionalProperties": false
     },
     "bindingKinds": []
+  },
+  {
+    "type": "android.read_text",
+    "runtimeHandler": "android.read_text",
+    "defaultTimeoutMs": 30000,
+    "minimumRuntimeVersion": "0.3.0",
+    "capabilities": [
+      "android.device.control"
+    ],
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "selector_id": {
+          "type": "string",
+          "pattern": "^[^\\s:]+:id/[^\\s/]+$"
+        }
+      },
+      "required": [
+        "selector_id"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "bindingKinds": [
+      "LITERAL",
+      "WORKFLOW_INPUT",
+      "NODE_OUTPUT",
+      "FLOW_VARIABLE",
+      "GLOBAL_VARIABLE"
+    ]
   }
 ]

@@ -642,3 +642,43 @@ func ExampleResolver_ResolveInputs() {
 	fmt.Println(string(encoded))
 	// Output: {"text":"hello"}
 }
+
+func TestReadTextResolvedSelectors(t *testing.T) {
+	r := resolver(t)
+	for _, id := range []string{"com.example:id/balance", "ứng.dụng:id/tiền", "com.example:id/a\u00a0b", "com.example:id/a\ufeffb"} {
+		raw, _ := json.Marshal(id)
+		for _, source := range []string{"LITERAL", "WORKFLOW_INPUT", "NODE_OUTPUT", "FLOW_VARIABLE", "GLOBAL_VARIABLE"} {
+			t.Run(source+"/"+id, func(t *testing.T) {
+				values := bindings.Values{WorkflowInputs: ir.Object{"resourceId": raw}, CommittedOutputs: map[string]ir.Object{"read": {"text": raw}}}
+				values.Variables = bindings.VariableView{RunGroupID: "10000000-0000-4000-8000-000000000001", DeviceExecutionID: "10000000-0000-4000-8000-000000000002", Lookup: func(context.Context, constants.VariableScope, string) (json.RawMessage, bool, error) {
+					return raw, true, nil
+				}}
+				binding := map[string]any{"source": source}
+				switch source {
+				case "LITERAL":
+					binding["value"] = id
+				case "WORKFLOW_INPUT":
+					binding["inputName"] = "resourceId"
+				case "NODE_OUTPUT":
+					binding["nodeId"] = "read"
+					binding["field"] = "text"
+				default:
+					binding["name"] = "resourceId"
+				}
+				encoded, _ := json.Marshal(binding)
+				node := inputNode("android.read_text", "selector_id", encoded)
+				got, err := r.Resolve(t.Context(), node, "selector_id", values)
+				invalid := strings.ContainsAny(id, "\u00a0\ufeff")
+				if invalid {
+					if err == nil {
+						t.Fatal("Unicode whitespace accepted")
+					}
+					return
+				}
+				if err != nil || string(got) != string(raw) {
+					t.Fatalf("%s %v", got, err)
+				}
+			})
+		}
+	}
+}

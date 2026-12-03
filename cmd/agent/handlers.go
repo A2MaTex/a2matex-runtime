@@ -7,6 +7,7 @@ import (
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/keyevent"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/launchapp"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/longpress"
+	"github.com/A2MaTex/a2matex-runtime/internal/handlers/readtext"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/registry"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/screenshot"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/setvariable"
@@ -34,6 +35,7 @@ func newHandlerRegistry(catalog *nodecontract.Registry, dispatcher *adb.Dispatch
 		{Type: "android.key_event", RuntimeHandler: "android.key_event", Run: keyEvents.Invoke},
 		{Type: "android.launch_app", RuntimeHandler: "android.launch_app", Run: launchapp.NewLaunchApp(dispatcher).Invoke},
 		{Type: "android.input_text", RuntimeHandler: "android.input_text", Run: inputtext.NewInputText(dispatcher).Invoke},
+		{Type: "android.read_text", RuntimeHandler: "android.read_text", Run: readtext.NewReadText(dispatcher).Invoke},
 		{Type: "android.screenshot", RuntimeHandler: "android.screenshot", Run: screenshot.NewScreenshot(dispatcher).Invoke},
 	})
 }

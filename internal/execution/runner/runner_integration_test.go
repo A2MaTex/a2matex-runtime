@@ -45,7 +45,7 @@ type integration struct {
 	requests []Request
 }
 
-func integrationFixture(t *testing.T, doc *ir.Document, inputs []string, handler registry.Handler, wrap func(*services.CheckpointService) attempts.Checkpoints) *integration {
+func integrationFixture(t *testing.T, doc *ir.Document, inputs []string, handler registry.Handler, wrap func(*services.CheckpointService) attempts.Checkpoints, extra ...registry.Registration) *integration {
 	t.Helper()
 	root := t.TempDir()
 	t.Setenv("XDG_STATE_HOME", root)
@@ -59,9 +59,9 @@ func integrationFixture(t *testing.T, doc *ir.Document, inputs []string, handler
 			t.Error(err)
 		}
 	})
-	return initializeIntegration(t, doc, inputs, handler, wrap, store)
+	return initializeIntegration(t, doc, inputs, handler, wrap, store, extra...)
 }
-func initializeIntegration(t *testing.T, doc *ir.Document, inputs []string, handler registry.Handler, wrap func(*services.CheckpointService) attempts.Checkpoints, store *sqlitestore.Store) *integration {
+func initializeIntegration(t *testing.T, doc *ir.Document, inputs []string, handler registry.Handler, wrap func(*services.CheckpointService) attempts.Checkpoints, store *sqlitestore.Store, extra ...registry.Registration) *integration {
 	t.Helper()
 	f := &integration{store: store, repo: repositories.NewExecutionRepository(store)}
 	catalog, _, deps := components(t, nil)
@@ -89,12 +89,17 @@ func initializeIntegration(t *testing.T, doc *ir.Document, inputs []string, hand
 			return run(ctx, call)
 		}
 	}
-	handlers, err := registry.New(catalog, []registry.Registration{
+	entries := []registry.Registration{
 		{Type: "flow.start", RuntimeHandler: "flow.start", Run: observe(start.Invoke)},
 		{Type: "flow.end", RuntimeHandler: "flow.end", Run: observe(end.Invoke)},
 		{Type: "flow.delay", RuntimeHandler: "flow.delay", Run: observe(handler)},
 		{Type: constants.SwitchNodeType, RuntimeHandler: constants.SwitchNodeType, Run: observe(switcher.Invoke)},
-	})
+	}
+	for _, entry := range extra {
+		entry.Run = observe(entry.Run)
+		entries = append(entries, entry)
+	}
+	handlers, err := registry.New(catalog, entries)
 	if err != nil {
 		t.Fatal(err)
 	}

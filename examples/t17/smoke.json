@@ -1,0 +1,25 @@
+{
+  "adbPath": "/absolute/path/to/platform-tools/adb",
+  "adbSerial": "YOUR_DEVICE_SERIAL",
+  "steps": [
+    {
+      "type": "flow.start"
+    },
+    {
+      "type": "flow.delay",
+      "inputs": {
+        "durationMs": 1000
+      }
+    },
+    {
+      "type": "android.read_text",
+      "config": {},
+      "inputs": {
+        "selector_id": "com.example:id/balance"
+      }
+    },
+    {
+      "type": "flow.end"
+    }
+  ]
+}

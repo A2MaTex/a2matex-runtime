@@ -313,3 +313,21 @@ func TestCurrentFlowHandlerOutputs(t *testing.T) {
 		})
 	}
 }
+
+func TestReadTextOutputContract(t *testing.T) {
+	v := validator(t)
+	for _, text := range []string{"", " 1,250 & vàng "} {
+		got, err := v.Validate(t.Context(), "android.read_text", map[string]any{"text": text})
+		var output map[string]string
+		json.Unmarshal(got, &output)
+		if err != nil || output["text"] != text {
+			t.Fatalf("%s %v", got, err)
+		}
+	}
+	for _, out := range []map[string]any{{}, {"text": 1}, {"text": nil}, {"text": "ok", "extra": true}} {
+		data, err := v.Validate(t.Context(), "android.read_text", out)
+		assertFailure(t, data, err, constants.NodeOutputInvalid, "output_contract_invalid")
+	}
+	data, err := v.Validate(t.Context(), "android.read_text", map[string]any{"text": strings.Repeat("x", constants.MaxEventBytes)})
+	assertFailure(t, data, err, constants.NodeOutputInvalid, "output_too_large")
+}
