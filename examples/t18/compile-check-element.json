@@ -1,0 +1,192 @@
+{
+  "editorGraph": {
+    "schemaVersion": 1,
+    "entryNodeId": "start",
+    "nodes": [
+      {
+        "id": "start",
+        "type": "flow.start",
+        "config": {},
+        "bindings": {},
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 0,
+          "y": 0
+        }
+      },
+      {
+        "id": "settle",
+        "type": "flow.delay",
+        "config": {},
+        "bindings": {
+          "durationMs": {
+            "kind": "LITERAL",
+            "value": 1000
+          }
+        },
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 200,
+          "y": 0
+        },
+        "timeoutMs": 3000
+      },
+      {
+        "id": "check",
+        "type": "android.check_element",
+        "config": {},
+        "bindings": {
+          "selector_id": {
+            "kind": "WORKFLOW_INPUT",
+            "inputName": "resourceId"
+          },
+          "waitMs": {
+            "kind": "WORKFLOW_INPUT",
+            "inputName": "waitMs"
+          }
+        },
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 400,
+          "y": 0
+        }
+      },
+      {
+        "id": "branch",
+        "type": "flow.switch",
+        "config": {
+          "rules": [
+            {
+              "id": "11111111-1111-4111-8111-111111111111",
+              "operator": "EQ"
+            }
+          ]
+        },
+        "bindings": {
+          "value": {
+            "kind": "NODE_OUTPUT",
+            "nodeId": "check",
+            "field": "exists"
+          },
+          "11111111-1111-4111-8111-111111111111": {
+            "kind": "LITERAL",
+            "value": true
+          }
+        },
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 600,
+          "y": 0
+        }
+      },
+      {
+        "id": "found",
+        "type": "flow.set_variable",
+        "config": {
+          "scope": "FLOW",
+          "name": "elementFound"
+        },
+        "bindings": {
+          "value": {
+            "kind": "LITERAL",
+            "value": true
+          }
+        },
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 800,
+          "y": 0
+        }
+      },
+      {
+        "id": "missing",
+        "type": "flow.set_variable",
+        "config": {
+          "scope": "FLOW",
+          "name": "elementFound"
+        },
+        "bindings": {
+          "value": {
+            "kind": "LITERAL",
+            "value": false
+          }
+        },
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 1000,
+          "y": 100
+        }
+      },
+      {
+        "id": "end",
+        "type": "flow.end",
+        "config": {},
+        "bindings": {},
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 1200,
+          "y": 0
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e1",
+        "sourceNodeId": "start",
+        "sourcePort": "success",
+        "targetNodeId": "settle"
+      },
+      {
+        "id": "e2",
+        "sourceNodeId": "settle",
+        "sourcePort": "success",
+        "targetNodeId": "check"
+      },
+      {
+        "id": "e3",
+        "sourceNodeId": "check",
+        "sourcePort": "success",
+        "targetNodeId": "branch"
+      },
+      {
+        "id": "e4",
+        "sourceNodeId": "branch",
+        "sourcePort": "11111111-1111-4111-8111-111111111111",
+        "targetNodeId": "found"
+      },
+      {
+        "id": "e5",
+        "sourceNodeId": "branch",
+        "sourcePort": "default",
+        "targetNodeId": "missing"
+      },
+      {
+        "id": "e6",
+        "sourceNodeId": "found",
+        "sourcePort": "success",
+        "targetNodeId": "end"
+      },
+      {
+        "id": "e7",
+        "sourceNodeId": "missing",
+        "sourcePort": "success",
+        "targetNodeId": "end"
+      }
+    ]
+  },
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "resourceId": {
+        "type": "string"
+      },
+      "waitMs": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 300000
+      }
+    },
+    "required": ["resourceId"],
+    "additionalProperties": false
+  }
+}

@@ -331,3 +331,19 @@ func TestReadTextOutputContract(t *testing.T) {
 	data, err := v.Validate(t.Context(), "android.read_text", map[string]any{"text": strings.Repeat("x", constants.MaxEventBytes)})
 	assertFailure(t, data, err, constants.NodeOutputInvalid, "output_too_large")
 }
+
+func TestCheckElementOutputContract(t *testing.T) {
+	v := validator(t)
+	for _, exists := range []bool{false, true} {
+		got, err := v.Validate(t.Context(), "android.check_element", map[string]any{"exists": exists})
+		var output map[string]bool
+		json.Unmarshal(got, &output)
+		if err != nil || len(output) != 1 || output["exists"] != exists {
+			t.Fatalf("%s %v", got, err)
+		}
+	}
+	for _, out := range []map[string]any{{}, {"exists": "false"}, {"exists": nil}, {"exists": true, "text": "extra"}} {
+		data, err := v.Validate(t.Context(), "android.check_element", out)
+		assertFailure(t, data, err, constants.NodeOutputInvalid, "output_contract_invalid")
+	}
+}

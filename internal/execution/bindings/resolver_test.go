@@ -682,3 +682,48 @@ func TestReadTextResolvedSelectors(t *testing.T) {
 		}
 	}
 }
+
+func TestCheckElementResolvedInputs(t *testing.T) {
+	r := resolver(t)
+	for _, field := range []string{"selector_id", "waitMs"} {
+		for _, source := range []string{"LITERAL", "WORKFLOW_INPUT", "NODE_OUTPUT", "FLOW_VARIABLE", "GLOBAL_VARIABLE"} {
+			t.Run(field+"/"+source, func(t *testing.T) {
+				value := json.RawMessage(`"ứng.dụng:id/tiền"`)
+				if field == "waitMs" {
+					value = json.RawMessage(`1000.0`)
+				}
+				values := bindings.Values{WorkflowInputs: ir.Object{"value": value}, CommittedOutputs: map[string]ir.Object{"producer": {"value": value}}}
+				values.Variables = bindings.VariableView{RunGroupID: "10000000-0000-4000-8000-000000000001", DeviceExecutionID: "10000000-0000-4000-8000-000000000002", Lookup: func(context.Context, constants.VariableScope, string) (json.RawMessage, bool, error) {
+					return value, true, nil
+				}}
+				binding := map[string]any{"source": source}
+				switch source {
+				case "LITERAL":
+					binding["value"] = value
+				case "WORKFLOW_INPUT":
+					binding["inputName"] = "value"
+				case "NODE_OUTPUT":
+					binding["nodeId"] = "producer"
+					binding["field"] = "value"
+				default:
+					binding["name"] = "value"
+				}
+				raw, _ := json.Marshal(binding)
+				got, err := r.Resolve(t.Context(), inputNode("android.check_element", field, raw), field, values)
+				if err != nil || string(got) != string(value) {
+					t.Fatalf("%s %v", got, err)
+				}
+			})
+		}
+	}
+	// Omitted optional wait stays omitted, rather than being injected by the resolver.
+	node := inputNode("android.check_element", "selector_id", literal(`"com.example:id/submit"`))
+	got, err := r.ResolveInputs(t.Context(), node, bindings.Values{})
+	if err != nil || len(got) != 1 || got["waitMs"] != nil {
+		t.Fatalf("%v %v", got, err)
+	}
+	node = inputNode("android.check_element", "selector_id", literal(`"com.example:id/a\u00a0b"`))
+	if _, err := r.ResolveInputs(t.Context(), node, bindings.Values{}); err == nil {
+		t.Fatal("Unicode whitespace accepted")
+	}
+}

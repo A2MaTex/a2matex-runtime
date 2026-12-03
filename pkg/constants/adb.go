@@ -23,6 +23,9 @@ const (
 	AndroidHierarchyMaxBytes      = 1 << 20
 	AndroidHierarchyCleanup       = time.Second
 	MaxAndroidInputTextLength     = 10_000
+	MaxAndroidElementWaitMS       = 300_000
+	AndroidElementProbeInterval   = 2 * time.Second
+	AndroidElementCaptureTimeout  = 30 * time.Second
 
 	AndroidTargetPixels   = "ABSOLUTE_PIXELS"
 	AndroidTargetPercent  = "SCREEN_PERCENT"
