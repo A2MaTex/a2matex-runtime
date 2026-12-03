@@ -117,6 +117,7 @@ func NewDefaultRegistry() (*Registry, error) {
 		empty("android.swipe", "success", "error"),
 		empty("android.long_press", "success", "error"),
 		empty("android.input_text", "success", "error"),
+		empty("android.read_text", "success", "error"),
 		{
 			Type: "android.key_event",
 			Config: ConfigSchema{
@@ -217,7 +218,11 @@ func compileField(schema FieldSchema) (compiledField, error) {
 	}
 	compiled := compiledField{FieldSchema: cloneFieldSchema(schema)}
 	if schema.Pattern != "" {
-		pattern, err := regexp.Compile(schema.Pattern)
+		source := schema.Pattern
+		if source == constants.AndroidSelectorIDCatalogPattern {
+			source = constants.AndroidSelectorIDPattern
+		}
+		pattern, err := regexp.Compile(source)
 		if err != nil {
 			return compiledField{}, errors.New("string pattern is invalid")
 		}

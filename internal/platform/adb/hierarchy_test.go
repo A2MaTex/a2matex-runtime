@@ -75,8 +75,70 @@ func TestHierarchyReadSkipsCleanupAfterCancellation(t *testing.T) {
 		}
 		return processrunner.Result{Outcome: processrunner.Succeeded, ExitCode: &code}
 	}
-	_, err := NewDispatcher(resolver).readHierarchy(ctx, "emulator-5554")
+	_, err := NewDispatcher(resolver).QueryElement(ctx, "emulator-5554", "com.example:id/value")
 	if !errors.Is(err, context.Canceled) || calls != 2 {
 		t.Fatalf("error = %v, invocations = %d, want cancelled after two invocations", err, calls)
+	}
+}
+
+func TestParseHierarchyQuery(t *testing.T) {
+	const id = "com.example:id/value"
+	const value = `<node resource-id="com.example:id/value" text=" 1,250 &amp; vàng "/>`
+	for _, test := range []struct {
+		name, body string
+		want       ElementQueryResult
+		invalid    bool
+	}{
+		{"text and entities", value, ElementQueryResult{1, " 1,250 & vàng "}, false},
+		{"empty text", `<node resource-id="com.example:id/value" text=""/>`, ElementQueryResult{1, ""}, false},
+		{"no text fallback", `<node resource-id="com.example:id/value" content-desc="not text"/>`, ElementQueryResult{1, ""}, false},
+		{"absent", `<node resource-id="com.example:id/other"/>`, ElementQueryResult{}, false},
+		{"case sensitive", `<node resource-id="com.example:id/Value"/>`, ElementQueryResult{}, false},
+		{"hidden", `<node resource-id="com.example:id/value" visible-to-user="false"/>`, ElementQueryResult{}, false},
+		{"hidden parent", `<node visible-to-user="false"><node resource-id="com.example:id/value" visible-to-user="true"/></node>`, ElementQueryResult{}, false},
+		{"one visible and hidden", `<node resource-id="com.example:id/value" visible-to-user="false"/>` + value, ElementQueryResult{1, " 1,250 & vàng "}, false},
+		{"saturated duplicates", value + value + value, ElementQueryResult{2, ""}, false},
+		{"disabled still present", `<node resource-id="com.example:id/value" enabled="false" bounds="[0,0][0,0]"/>`, ElementQueryResult{1, ""}, false},
+		{"invalid suffix after match", value + `<node>`, ElementQueryResult{}, true},
+		{"duplicate text", `<node resource-id="com.example:id/value" text="one" text="two"/>`, ElementQueryResult{}, true},
+		{"invalid visibility", `<node resource-id="com.example:id/value" visible-to-user="yes"/>`, ElementQueryResult{}, true},
+		{"invalid UTF8", value + "\xff", ElementQueryResult{}, true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			match, err := parseHierarchy(t.Context(), []byte("<hierarchy>"+test.body+"</hierarchy>"), id)
+			if test.invalid {
+				assertCommandError(t, err, constants.CommandFailed, false)
+				if match != (hierarchyMatch{}) {
+					t.Fatal("invalid hierarchy exposed a partial match")
+				}
+				return
+			}
+			got := ElementQueryResult{match.visibleMatches, match.text}
+			if err != nil || got != test.want {
+				t.Fatalf("result = %#v, error = %v; want %#v", got, err, test.want)
+			}
+		})
+	}
+}
+
+func TestQueryElementRejectsInvalidCallsBeforeADB(t *testing.T) {
+	resolver := NewResolver(config.ADBConfig{})
+	resolver.run = func(context.Context, string, []string, time.Duration) processrunner.Result {
+		t.Fatal("invalid query invoked ADB")
+		return processrunner.Result{}
+	}
+	device := NewDispatcher(resolver)
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	_, err := device.QueryElement(ctx, "emulator-5554", "com.example:id/value/other")
+	assertCommandError(t, err, constants.CommandInputUnsupported, false)
+	_, err = device.QueryElement(ctx, "invalid serial", "com.example:id/value")
+	assertCommandError(t, err, constants.InternalError, false)
+	_, err = device.QueryElement(context.Background(), "emulator-5554", "com.example:id/value")
+	assertCommandError(t, err, constants.InternalError, false)
+	cancel()
+	_, err = device.QueryElement(ctx, "emulator-5554", "com.example:id/value")
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("error = %v, want context cancellation", err)
 	}
 }

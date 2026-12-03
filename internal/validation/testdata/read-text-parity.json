@@ -1,0 +1,293 @@
+{
+  "description": "Read-only subset of Backend T16 element-query-parity.json; apply node overrides before excluding Check Element; expected IR and diagnostics copied unchanged.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {},
+    "required": [],
+    "additionalProperties": false
+  },
+  "graph": {
+    "schemaVersion": 1,
+    "entryNodeId": "start",
+    "nodes": [
+      {
+        "id": "start",
+        "type": "flow.start",
+        "config": {},
+        "bindings": {},
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 0,
+          "y": 0
+        }
+      },
+      {
+        "id": "read",
+        "type": "android.read_text",
+        "config": {},
+        "bindings": {
+          "selector_id": {
+            "kind": "LITERAL",
+            "value": "com.example:id/balance"
+          }
+        },
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 200,
+          "y": 0
+        }
+      },
+      {
+        "id": "consumer",
+        "type": "android.input_text",
+        "config": {},
+        "bindings": {
+          "text": {
+            "kind": "NODE_OUTPUT",
+            "nodeId": "read",
+            "field": "text"
+          }
+        },
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 400,
+          "y": 0
+        }
+      },
+      {
+        "id": "end",
+        "type": "flow.end",
+        "config": {},
+        "bindings": {},
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 600,
+          "y": 0
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e1",
+        "sourceNodeId": "start",
+        "sourcePort": "success",
+        "targetNodeId": "read"
+      },
+      {
+        "id": "e2",
+        "sourceNodeId": "read",
+        "sourcePort": "success",
+        "targetNodeId": "consumer"
+      },
+      {
+        "id": "e3",
+        "sourceNodeId": "consumer",
+        "sourcePort": "success",
+        "targetNodeId": "end"
+      }
+    ]
+  },
+  "runtimeIr": {
+    "formatVersion": 1,
+    "minimumRuntimeVersion": "0.3.0",
+    "metadata": {
+      "sourceGraphSchemaVersion": 1
+    },
+    "entryNodeId": "start",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    },
+    "nodes": [
+      {
+        "id": "start",
+        "type": "flow.start",
+        "runtimeHandler": "flow.start",
+        "config": {},
+        "inputs": {},
+        "timeoutMs": 1000,
+        "retryPolicy": {
+          "maxAttempts": 1,
+          "delayMs": 0
+        },
+        "errorPolicy": "STOP"
+      },
+      {
+        "id": "read",
+        "type": "android.read_text",
+        "runtimeHandler": "android.read_text",
+        "config": {},
+        "inputs": {
+          "selector_id": {
+            "source": "LITERAL",
+            "value": "com.example:id/balance"
+          }
+        },
+        "timeoutMs": 30000,
+        "retryPolicy": {
+          "maxAttempts": 1,
+          "delayMs": 0
+        },
+        "errorPolicy": "STOP"
+      },
+      {
+        "id": "consumer",
+        "type": "android.input_text",
+        "runtimeHandler": "android.input_text",
+        "config": {},
+        "inputs": {
+          "text": {
+            "source": "NODE_OUTPUT",
+            "nodeId": "read",
+            "field": "text"
+          }
+        },
+        "timeoutMs": 30000,
+        "retryPolicy": {
+          "maxAttempts": 1,
+          "delayMs": 0
+        },
+        "errorPolicy": "STOP"
+      },
+      {
+        "id": "end",
+        "type": "flow.end",
+        "runtimeHandler": "flow.end",
+        "config": {},
+        "inputs": {},
+        "timeoutMs": 1000,
+        "retryPolicy": {
+          "maxAttempts": 1,
+          "delayMs": 0
+        },
+        "errorPolicy": "STOP"
+      }
+    ],
+    "edges": [
+      {
+        "id": "e1",
+        "sourceNodeId": "start",
+        "sourcePort": "success",
+        "targetNodeId": "read"
+      },
+      {
+        "id": "e2",
+        "sourceNodeId": "read",
+        "sourcePort": "success",
+        "targetNodeId": "consumer"
+      },
+      {
+        "id": "e3",
+        "sourceNodeId": "consumer",
+        "sourcePort": "success",
+        "targetNodeId": "end"
+      }
+    ],
+    "requiredCapabilities": ["android.device.control"]
+  },
+  "cases": [
+    {
+      "name": "Read Text feeds Input Text",
+      "graph": "read"
+    },
+    {
+      "name": "missing selector",
+      "graph": "read",
+      "nodeOverrides": {
+        "read": {
+          "bindings": {}
+        }
+      },
+      "expectedDiagnostics": [
+        {
+          "code": "NODE_VALUE_BINDING_INVALID",
+          "path": ["nodes", 1, "bindings", "selector_id"]
+        }
+      ]
+    },
+    {
+      "name": "malformed selector",
+      "graph": "read",
+      "nodeOverrides": {
+        "read": {
+          "bindings": {
+            "selector_id": {
+              "kind": "LITERAL",
+              "value": "not-a-resource-id"
+            }
+          }
+        }
+      },
+      "expectedDiagnostics": [
+        {
+          "code": "NODE_VALUE_BINDING_INVALID",
+          "path": ["nodes", 1, "bindings", "selector_id"]
+        }
+      ]
+    },
+    {
+      "name": "targetMode is not a query config",
+      "graph": "read",
+      "nodeOverrides": {
+        "read": {
+          "config": {
+            "targetMode": "SELECTOR_ID"
+          }
+        }
+      },
+      "expectedDiagnostics": [
+        {
+          "code": "NODE_CONFIG_INVALID",
+          "path": ["nodes", 1, "config", "targetMode"]
+        }
+      ]
+    },
+    {
+      "name": "unknown query input",
+      "graph": "read",
+      "nodeOverrides": {
+        "read": {
+          "bindings": {
+            "selector_id": {
+              "kind": "LITERAL",
+              "value": "com.example:id/balance"
+            },
+            "extra": {
+              "kind": "LITERAL",
+              "value": "x"
+            }
+          }
+        }
+      },
+      "expectedDiagnostics": [
+        {
+          "code": "NODE_VALUE_BINDING_INVALID",
+          "path": ["nodes", 1, "bindings", "extra"]
+        }
+      ]
+    },
+    {
+      "name": "unknown output field",
+      "graph": "read",
+      "nodeOverrides": {
+        "consumer": {
+          "bindings": {
+            "text": {
+              "kind": "NODE_OUTPUT",
+              "nodeId": "read",
+              "field": "unknown"
+            }
+          }
+        }
+      },
+      "expectedDiagnostics": [
+        {
+          "code": "NODE_VALUE_BINDING_INVALID",
+          "path": ["nodes", 2, "bindings", "text"]
+        }
+      ]
+    }
+  ]
+}

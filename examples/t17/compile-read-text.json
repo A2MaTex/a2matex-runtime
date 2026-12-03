@@ -1,0 +1,119 @@
+{
+  "editorGraph": {
+    "schemaVersion": 1,
+    "entryNodeId": "start",
+    "nodes": [
+      {
+        "id": "start",
+        "type": "flow.start",
+        "config": {},
+        "bindings": {},
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 0,
+          "y": 0
+        }
+      },
+      {
+        "id": "settle",
+        "type": "flow.delay",
+        "config": {},
+        "bindings": {
+          "durationMs": {
+            "kind": "LITERAL",
+            "value": 1000
+          }
+        },
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 200,
+          "y": 0
+        },
+        "timeoutMs": 3000
+      },
+      {
+        "id": "read",
+        "type": "android.read_text",
+        "config": {},
+        "bindings": {
+          "selector_id": {
+            "kind": "WORKFLOW_INPUT",
+            "inputName": "resourceId"
+          }
+        },
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 400,
+          "y": 0
+        }
+      },
+      {
+        "id": "save",
+        "type": "flow.set_variable",
+        "config": {
+          "scope": "FLOW",
+          "name": "capturedText"
+        },
+        "bindings": {
+          "value": {
+            "kind": "NODE_OUTPUT",
+            "nodeId": "read",
+            "field": "text"
+          }
+        },
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 600,
+          "y": 0
+        }
+      },
+      {
+        "id": "end",
+        "type": "flow.end",
+        "config": {},
+        "bindings": {},
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 800,
+          "y": 0
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e1",
+        "sourceNodeId": "start",
+        "sourcePort": "success",
+        "targetNodeId": "settle"
+      },
+      {
+        "id": "e2",
+        "sourceNodeId": "settle",
+        "sourcePort": "success",
+        "targetNodeId": "read"
+      },
+      {
+        "id": "e3",
+        "sourceNodeId": "read",
+        "sourcePort": "success",
+        "targetNodeId": "save"
+      },
+      {
+        "id": "e4",
+        "sourceNodeId": "save",
+        "sourcePort": "success",
+        "targetNodeId": "end"
+      }
+    ]
+  },
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "resourceId": {
+        "type": "string"
+      }
+    },
+    "required": ["resourceId"],
+    "additionalProperties": false
+  }
+}

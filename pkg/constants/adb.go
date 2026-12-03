@@ -42,7 +42,10 @@ const (
 	AndroidPackageNamePattern   = `^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+$`
 )
 
-// AndroidSelectorIDPattern follows the Backend's ECMAScript whitespace rule.
+// AndroidSelectorIDCatalogPattern is the original Backend schema pattern.
+const AndroidSelectorIDCatalogPattern = `^[^\s:]+:id/[^\s/]+$`
+
+// AndroidSelectorIDPattern expands ECMAScript whitespace for Go regular expressions.
 const AndroidSelectorIDPattern = `^[^` + androidSelectorSpace + `:]+:id/[^/` + androidSelectorSpace + `]+$`
 const androidSelectorSpace = `\x09-\x0D\x20\x{00A0}\x{1680}\x{2000}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}\x{FEFF}`
 

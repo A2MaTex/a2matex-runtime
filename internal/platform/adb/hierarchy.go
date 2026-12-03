@@ -69,77 +69,108 @@ func hierarchyError(message string) error {
 }
 
 func findSelectorPoint(ctx context.Context, data []byte, resourceID string, size DisplaySize) (TapCommand, error) {
-	var point TapCommand
+	match, err := parseHierarchy(ctx, data, resourceID)
+	if err != nil {
+		return TapCommand{}, err
+	}
+	if match.totalMatches > 1 {
+		return TapCommand{}, hierarchyError("Android selector matches more than one node")
+	}
+	if match.totalMatches == 0 || !match.firstVisible {
+		return TapCommand{}, hierarchyError("Android selector has no visible match")
+	}
+	return clippedCenter(match.bounds, size)
+}
+
+type hierarchyMatch struct {
+	totalMatches   int
+	visibleMatches int
+	firstVisible   bool
+	bounds         string
+	text           string
+}
+
+type hierarchyElement struct {
+	id, bounds, text string
+	visible          bool
+}
+
+func parseHierarchy(ctx context.Context, data []byte, resourceID string) (hierarchyMatch, error) {
+	var match hierarchyMatch
 	if len(data) > constants.AndroidHierarchyMaxBytes || !utf8.Valid(data) {
-		return point, hierarchyError("Android UI hierarchy is invalid")
+		return hierarchyMatch{}, hierarchyError("Android UI hierarchy is invalid")
 	}
 	parser := xml.NewDecoder(bytes.NewReader(data))
 	var visible []bool
-	var bounds string
-	seenDeclaration, seenRoot, matched, matchVisible := false, false, false, false
+	seenDeclaration, seenRoot := false, false
 	for {
 		if err := ctx.Err(); err != nil {
-			return point, err
+			return hierarchyMatch{}, err
 		}
 		token, err := parser.Token()
 		if err == io.EOF {
 			break
 		}
 		if err != nil {
-			return point, hierarchyError("Android UI hierarchy is invalid")
+			return hierarchyMatch{}, hierarchyError("Android UI hierarchy is invalid")
 		}
 		switch token := token.(type) {
 		case xml.StartElement:
 			if len(visible) == 0 {
 				if seenRoot || token.Name != (xml.Name{Local: "hierarchy"}) {
-					return point, hierarchyError("Android UI hierarchy is invalid")
+					return hierarchyMatch{}, hierarchyError("Android UI hierarchy is invalid")
 				}
 				seenRoot = true
 				visible = append(visible, true)
 				continue
 			}
 			if token.Name != (xml.Name{Local: "node"}) {
-				return point, hierarchyError("Android UI hierarchy is invalid")
+				return hierarchyMatch{}, hierarchyError("Android UI hierarchy is invalid")
 			}
-			id, nodeBounds, nodeVisible, err := hierarchyNode(token.Attr)
+			node, err := hierarchyNode(token.Attr)
 			if err != nil {
-				return point, err
+				return hierarchyMatch{}, err
 			}
-			nodeVisible = nodeVisible && visible[len(visible)-1]
+			nodeVisible := node.visible && visible[len(visible)-1]
 			visible = append(visible, nodeVisible)
-			if id == resourceID {
-				if matched {
-					return point, hierarchyError("Android selector matches more than one node")
+			if node.id == resourceID {
+				if match.totalMatches == 0 {
+					match.firstVisible, match.bounds = nodeVisible, node.bounds
 				}
-				matched, matchVisible, bounds = true, nodeVisible, nodeBounds
+				match.totalMatches = min(match.totalMatches+1, 2)
+				if nodeVisible {
+					match.visibleMatches = min(match.visibleMatches+1, 2)
+					if match.visibleMatches == 1 {
+						match.text = node.text
+					} else {
+						match.text = ""
+					}
+				}
 			}
 		case xml.EndElement:
 			visible = visible[:len(visible)-1]
 		case xml.CharData:
 			if len(bytes.TrimSpace(token)) > 0 {
-				return point, hierarchyError("Android UI hierarchy is invalid")
+				return hierarchyMatch{}, hierarchyError("Android UI hierarchy is invalid")
 			}
 		case xml.Directive:
-			return point, hierarchyError("Android UI hierarchy is invalid")
+			return hierarchyMatch{}, hierarchyError("Android UI hierarchy is invalid")
 		case xml.ProcInst:
 			if seenRoot || seenDeclaration || token.Target != "xml" {
-				return point, hierarchyError("Android UI hierarchy is invalid")
+				return hierarchyMatch{}, hierarchyError("Android UI hierarchy is invalid")
 			}
 			seenDeclaration = true
 		}
 	}
 	if !seenRoot {
-		return point, hierarchyError("Android UI hierarchy is invalid")
+		return hierarchyMatch{}, hierarchyError("Android UI hierarchy is invalid")
 	}
-	if !matched || !matchVisible {
-		return point, hierarchyError("Android selector has no visible match")
-	}
-	return clippedCenter(bounds, size)
+	return match, nil
 }
 
-func hierarchyNode(attributes []xml.Attr) (id, bounds string, visible bool, err error) {
-	var hasID, hasBounds, hasVisibility bool
-	visible = true
+func hierarchyNode(attributes []xml.Attr) (hierarchyElement, error) {
+	var hasID, hasBounds, hasVisibility, hasText bool
+	node := hierarchyElement{visible: true}
 	for _, attribute := range attributes {
 		if attribute.Name.Space != "" {
 			continue
@@ -147,22 +178,27 @@ func hierarchyNode(attributes []xml.Attr) (id, bounds string, visible bool, err 
 		switch attribute.Name.Local {
 		case "resource-id":
 			if hasID {
-				return "", "", false, hierarchyError("Android UI hierarchy is invalid")
+				return hierarchyElement{}, hierarchyError("Android UI hierarchy is invalid")
 			}
-			id, hasID = attribute.Value, true
+			node.id, hasID = attribute.Value, true
 		case "bounds":
 			if hasBounds {
-				return "", "", false, hierarchyError("Android UI hierarchy is invalid")
+				return hierarchyElement{}, hierarchyError("Android UI hierarchy is invalid")
 			}
-			bounds, hasBounds = attribute.Value, true
+			node.bounds, hasBounds = attribute.Value, true
 		case "visible-to-user":
 			if hasVisibility || (attribute.Value != "true" && attribute.Value != "false") {
-				return "", "", false, hierarchyError("Android UI hierarchy is invalid")
+				return hierarchyElement{}, hierarchyError("Android UI hierarchy is invalid")
 			}
-			visible, hasVisibility = attribute.Value == "true", true
+			node.visible, hasVisibility = attribute.Value == "true", true
+		case "text":
+			if hasText {
+				return hierarchyElement{}, hierarchyError("Android UI hierarchy is invalid")
+			}
+			node.text, hasText = attribute.Value, true
 		}
 	}
-	return id, bounds, visible, nil
+	return node, nil
 }
 
 var nodeBounds = regexp.MustCompile(`^\[(-?[0-9]+),(-?[0-9]+)\]\[(-?[0-9]+),(-?[0-9]+)\]$`)

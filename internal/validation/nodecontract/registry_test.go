@@ -68,6 +68,7 @@ func TestDefaultRegistryContainsApprovedContracts(t *testing.T) {
 		"android.swipe":      {"success", "error"},
 		"android.long_press": {"success", "error"},
 		"android.input_text": {"success", "error"},
+		"android.read_text":  {"success", "error"},
 		"android.key_event":  {"success", "error"},
 		"android.press_back": {"success", "error"},
 		"android.press_home": {"success", "error"},
@@ -105,7 +106,7 @@ func TestDefaultRegistryContainsApprovedContracts(t *testing.T) {
 			wantBindingErrors = 1
 		case waitVariableType, "android.key_event":
 			wantConfigErrors = 1
-		case "flow.delay", "utility.log", "android.launch_app", "android.input_text":
+		case "flow.delay", "utility.log", "android.launch_app", "android.input_text", "android.read_text":
 			wantBindingErrors = 1
 		}
 		if diagnostics := Validate(empty, registry); countValidationCode(diagnostics, validation.CodeNodeConfigInvalid) != wantConfigErrors ||
@@ -187,5 +188,37 @@ func TestRegistryCopiesCallerCollections(t *testing.T) {
 	}
 	if got := *contract.properties["count"].Minimum; got != 1 {
 		t.Fatalf("registry numeric bound = %v, want 1", got)
+	}
+}
+
+func TestReadTextInstalledContract(t *testing.T) {
+	r, err := NewDefaultRegistry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	def, ok := r.CompilationDefinition("android.read_text")
+	if !ok || def.RuntimeHandler != "android.read_text" || def.DefaultTimeoutMS != 30000 || def.MinimumRuntimeVersion != "0.3.0" {
+		t.Fatalf("%+v", def)
+	}
+	if _, ok := r.CompilationDefinition("android.check_element"); ok {
+		t.Fatal("T18 must not be installed")
+	}
+	node := r.catalog["android.read_text"]
+	if len(node.BindingKinds) != 5 || node.InputSchema.Properties["selector_id"].Pattern != constants.AndroidSelectorIDCatalogPattern {
+		t.Fatal("Backend binding/pattern metadata changed")
+	}
+	for _, tc := range []struct {
+		id    string
+		valid bool
+	}{
+		{"com.example:id/balance", true}, {"ứng.dụng:id/tiền", true},
+		{"com.example:id/a\u0085b", true}, // NEL is not ECMAScript whitespace.
+		{"com.example:id/a b", false}, {"com.example:id/a\u00a0b", false},
+		{"com.example:id/a\ufeffb", false}, {"com.example:id/a\u2028b", false},
+	} {
+		raw, _ := json.Marshal(tc.id)
+		if r.ValidInputValue("android.read_text", ir.Object{}, "selector_id", raw) != tc.valid {
+			t.Fatalf("selector %q", tc.id)
+		}
 	}
 }

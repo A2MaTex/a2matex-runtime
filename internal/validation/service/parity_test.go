@@ -840,3 +840,98 @@ func assertFunctionalResult(t *testing.T, got, want validation.Result) {
 		t.Fatalf("Backend reference %s mismatch\ngot:  %#v\nwant: %#v", backendReferenceCommit, got, want)
 	}
 }
+
+func TestReadTextBackendParity(t *testing.T) {
+	data, err := os.ReadFile("../testdata/read-text-parity.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var f struct {
+		InputSchema json.RawMessage
+		Graph       struct {
+			SchemaVersion int
+			EntryNodeID   string
+			Nodes         []map[string]json.RawMessage
+			Edges         []ir.Edge
+		}
+		RuntimeIR json.RawMessage
+		Cases     []struct {
+			Name                string
+			NodeOverrides       map[string]map[string]json.RawMessage
+			ExpectedDiagnostics []struct {
+				Code validation.Code
+				Path validation.Path
+			}
+		}
+	}
+	if err := json.Unmarshal(data, &f); err != nil {
+		t.Fatal(err)
+	}
+	compiler := defaultService(t)
+	for _, tc := range f.Cases {
+		t.Run(tc.Name, func(t *testing.T) {
+			nodes := make([]map[string]json.RawMessage, len(f.Graph.Nodes))
+			for i, original := range f.Graph.Nodes {
+				nodes[i] = make(map[string]json.RawMessage, len(original))
+				for k, v := range original {
+					nodes[i][k] = v
+				}
+				var id string
+				json.Unmarshal(original["id"], &id)
+				for k, v := range tc.NodeOverrides[id] {
+					nodes[i][k] = v
+				}
+			}
+			graph, _ := json.Marshal(map[string]any{"schemaVersion": f.Graph.SchemaVersion, "entryNodeId": f.Graph.EntryNodeID, "nodes": nodes, "edges": f.Graph.Edges})
+			got, err := compiler.Compile(graph, f.InputSchema)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(tc.ExpectedDiagnostics) > 0 {
+				if got.Validation.Status != validation.StatusInvalid || len(got.RuntimeIR) != 0 || len(got.Validation.Errors) != len(tc.ExpectedDiagnostics) {
+					t.Fatalf("%+v", got)
+				}
+				for i, want := range tc.ExpectedDiagnostics {
+					if got.Validation.Errors[i].Code != want.Code || !sameJSONPath(got.Validation.Errors[i].Path, want.Path) {
+						t.Fatalf("%+v", got.Validation)
+					}
+				}
+				return
+			}
+			var actual, expected any
+			json.Unmarshal(got.RuntimeIR, &actual)
+			json.Unmarshal(f.RuntimeIR, &expected)
+			if got.Validation.Status != validation.StatusValid || !reflect.DeepEqual(actual, expected) {
+				t.Fatalf("got %s %+v; want %s", got.RuntimeIR, got.Validation, f.RuntimeIR)
+			}
+		})
+	}
+}
+
+func sameJSONPath(a, b validation.Path) bool {
+	x, _ := json.Marshal(a)
+	y, _ := json.Marshal(b)
+	return bytes.Equal(x, y)
+}
+
+func TestReadTextCompilationExample(t *testing.T) {
+	data, err := os.ReadFile("../../../examples/t17/compile-read-text.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var request struct{ EditorGraph, InputSchema json.RawMessage }
+	if err := json.Unmarshal(data, &request); err != nil {
+		t.Fatal(err)
+	}
+	got, err := defaultService(t).Compile(request.EditorGraph, request.InputSchema)
+	if err != nil || got.Validation.Status != validation.StatusValid {
+		t.Fatalf("%+v %v", got.Validation, err)
+	}
+	var doc ir.Document
+	if err := json.Unmarshal(got.RuntimeIR, &doc); err != nil {
+		t.Fatal(err)
+	}
+	if doc.MinimumRuntimeVersion != "0.3.0" || len(doc.Nodes) != 5 || doc.Nodes[2].Type != "android.read_text" || doc.Nodes[2].TimeoutMS != 30000 {
+		t.Fatalf("%+v", doc)
+	}
+}
