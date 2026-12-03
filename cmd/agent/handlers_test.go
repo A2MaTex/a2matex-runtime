@@ -28,6 +28,7 @@ func TestBuiltInHandlers(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantSupported := []registry.SupportedNode{
+		{Type: "android.check_element", RuntimeHandler: "android.check_element"},
 		{Type: "android.input_text", RuntimeHandler: "android.input_text"},
 		{Type: "android.key_event", RuntimeHandler: "android.key_event"},
 		{Type: "android.launch_app", RuntimeHandler: "android.launch_app"},

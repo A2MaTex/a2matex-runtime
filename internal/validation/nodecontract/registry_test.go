@@ -56,23 +56,24 @@ func TestDefaultRegistryContainsApprovedContracts(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantPorts := map[string][]string{
-		"flow.start":         {"success"},
-		"flow.end":           {},
-		"flow.delay":         {"success", "error"},
-		setVariableType:      {"success", "error"},
-		waitVariableType:     {"success", "error"},
-		switchType:           {"error"},
-		"utility.log":        {"success", "error"},
-		"android.launch_app": {"success", "error"},
-		"android.tap":        {"success", "error"},
-		"android.swipe":      {"success", "error"},
-		"android.long_press": {"success", "error"},
-		"android.input_text": {"success", "error"},
-		"android.read_text":  {"success", "error"},
-		"android.key_event":  {"success", "error"},
-		"android.press_back": {"success", "error"},
-		"android.press_home": {"success", "error"},
-		"android.screenshot": {"success", "error"},
+		"flow.start":            {"success"},
+		"flow.end":              {},
+		"flow.delay":            {"success", "error"},
+		setVariableType:         {"success", "error"},
+		waitVariableType:        {"success", "error"},
+		switchType:              {"error"},
+		"utility.log":           {"success", "error"},
+		"android.launch_app":    {"success", "error"},
+		"android.tap":           {"success", "error"},
+		"android.swipe":         {"success", "error"},
+		"android.long_press":    {"success", "error"},
+		"android.input_text":    {"success", "error"},
+		"android.read_text":     {"success", "error"},
+		"android.check_element": {"success", "error"},
+		"android.key_event":     {"success", "error"},
+		"android.press_back":    {"success", "error"},
+		"android.press_home":    {"success", "error"},
+		"android.screenshot":    {"success", "error"},
 	}
 	if len(registry.contracts) != len(wantPorts) {
 		t.Fatalf("contract count = %d, want %d", len(registry.contracts), len(wantPorts))
@@ -106,7 +107,7 @@ func TestDefaultRegistryContainsApprovedContracts(t *testing.T) {
 			wantBindingErrors = 1
 		case waitVariableType, "android.key_event":
 			wantConfigErrors = 1
-		case "flow.delay", "utility.log", "android.launch_app", "android.input_text", "android.read_text":
+		case "flow.delay", "utility.log", "android.launch_app", "android.input_text", "android.read_text", "android.check_element":
 			wantBindingErrors = 1
 		}
 		if diagnostics := Validate(empty, registry); countValidationCode(diagnostics, validation.CodeNodeConfigInvalid) != wantConfigErrors ||
@@ -191,7 +192,7 @@ func TestRegistryCopiesCallerCollections(t *testing.T) {
 	}
 }
 
-func TestReadTextInstalledContract(t *testing.T) {
+func TestElementQueryInstalledContracts(t *testing.T) {
 	r, err := NewDefaultRegistry()
 	if err != nil {
 		t.Fatal(err)
@@ -200,8 +201,9 @@ func TestReadTextInstalledContract(t *testing.T) {
 	if !ok || def.RuntimeHandler != "android.read_text" || def.DefaultTimeoutMS != 30000 || def.MinimumRuntimeVersion != "0.3.0" {
 		t.Fatalf("%+v", def)
 	}
-	if _, ok := r.CompilationDefinition("android.check_element"); ok {
-		t.Fatal("T18 must not be installed")
+	check, ok := r.CompilationDefinition("android.check_element")
+	if !ok || check.DefaultTimeoutMS != 330000 || check.MinimumRuntimeVersion != "0.3.0" {
+		t.Fatalf("Check Element metadata: %+v", check)
 	}
 	node := r.catalog["android.read_text"]
 	if len(node.BindingKinds) != 5 || node.InputSchema.Properties["selector_id"].Pattern != constants.AndroidSelectorIDCatalogPattern {
@@ -217,8 +219,10 @@ func TestReadTextInstalledContract(t *testing.T) {
 		{"com.example:id/a\ufeffb", false}, {"com.example:id/a\u2028b", false},
 	} {
 		raw, _ := json.Marshal(tc.id)
-		if r.ValidInputValue("android.read_text", ir.Object{}, "selector_id", raw) != tc.valid {
-			t.Fatalf("selector %q", tc.id)
+		for _, kind := range []string{"android.read_text", "android.check_element"} {
+			if r.ValidInputValue(kind, ir.Object{}, "selector_id", raw) != tc.valid {
+				t.Fatalf("%s selector %q", kind, tc.id)
+			}
 		}
 	}
 }

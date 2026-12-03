@@ -1,0 +1,26 @@
+{
+  "adbPath": "/absolute/path/to/platform-tools/adb",
+  "adbSerial": "YOUR_DEVICE_SERIAL",
+  "steps": [
+    {
+      "type": "flow.start"
+    },
+    {
+      "type": "flow.delay",
+      "inputs": {
+        "durationMs": 1000
+      }
+    },
+    {
+      "type": "android.check_element",
+      "config": {},
+      "inputs": {
+        "selector_id": "com.example:id/submit",
+        "waitMs": 10000
+      }
+    },
+    {
+      "type": "flow.end"
+    }
+  ]
+}

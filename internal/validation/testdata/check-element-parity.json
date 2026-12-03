@@ -1,0 +1,575 @@
+{
+  "description": "Backend T16 element-query-parity.json Check-template cases; expected IR/diagnostics copied unchanged. Generic higher-definition-floor coverage is reused.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {},
+    "required": [],
+    "additionalProperties": false
+  },
+  "graph": {
+    "schemaVersion": 1,
+    "entryNodeId": "start",
+    "nodes": [
+      {
+        "id": "start",
+        "type": "flow.start",
+        "config": {},
+        "bindings": {},
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 0,
+          "y": 0
+        }
+      },
+      {
+        "id": "check",
+        "type": "android.check_element",
+        "config": {},
+        "bindings": {
+          "selector_id": {
+            "kind": "LITERAL",
+            "value": "com.example:id/submit"
+          }
+        },
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 200,
+          "y": 0
+        }
+      },
+      {
+        "id": "branch",
+        "type": "flow.switch",
+        "config": {
+          "rules": [
+            {
+              "id": "11111111-1111-4111-8111-111111111111",
+              "operator": "IS_TRUE"
+            }
+          ]
+        },
+        "bindings": {
+          "value": {
+            "kind": "NODE_OUTPUT",
+            "nodeId": "check",
+            "field": "exists"
+          }
+        },
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 400,
+          "y": 0
+        }
+      },
+      {
+        "id": "end",
+        "type": "flow.end",
+        "config": {},
+        "bindings": {},
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 600,
+          "y": 0
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e1",
+        "sourceNodeId": "start",
+        "sourcePort": "success",
+        "targetNodeId": "check"
+      },
+      {
+        "id": "e2",
+        "sourceNodeId": "check",
+        "sourcePort": "success",
+        "targetNodeId": "branch"
+      },
+      {
+        "id": "e3",
+        "sourceNodeId": "branch",
+        "sourcePort": "11111111-1111-4111-8111-111111111111",
+        "targetNodeId": "end"
+      },
+      {
+        "id": "e4",
+        "sourceNodeId": "branch",
+        "sourcePort": "default",
+        "targetNodeId": "end"
+      }
+    ]
+  },
+  "runtimeIr": {
+    "formatVersion": 1,
+    "minimumRuntimeVersion": "0.3.0",
+    "metadata": {
+      "sourceGraphSchemaVersion": 1
+    },
+    "entryNodeId": "start",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    },
+    "nodes": [
+      {
+        "id": "start",
+        "type": "flow.start",
+        "runtimeHandler": "flow.start",
+        "config": {},
+        "inputs": {},
+        "timeoutMs": 1000,
+        "retryPolicy": {
+          "maxAttempts": 1,
+          "delayMs": 0
+        },
+        "errorPolicy": "STOP"
+      },
+      {
+        "id": "check",
+        "type": "android.check_element",
+        "runtimeHandler": "android.check_element",
+        "config": {},
+        "inputs": {
+          "selector_id": {
+            "source": "LITERAL",
+            "value": "com.example:id/submit"
+          }
+        },
+        "timeoutMs": 330000,
+        "retryPolicy": {
+          "maxAttempts": 1,
+          "delayMs": 0
+        },
+        "errorPolicy": "STOP"
+      },
+      {
+        "id": "branch",
+        "type": "flow.switch",
+        "runtimeHandler": "flow.switch",
+        "config": {
+          "rules": [
+            {
+              "id": "11111111-1111-4111-8111-111111111111",
+              "operator": "IS_TRUE"
+            }
+          ]
+        },
+        "inputs": {
+          "value": {
+            "source": "NODE_OUTPUT",
+            "nodeId": "check",
+            "field": "exists"
+          }
+        },
+        "timeoutMs": 1000,
+        "retryPolicy": {
+          "maxAttempts": 1,
+          "delayMs": 0
+        },
+        "errorPolicy": "STOP"
+      },
+      {
+        "id": "end",
+        "type": "flow.end",
+        "runtimeHandler": "flow.end",
+        "config": {},
+        "inputs": {},
+        "timeoutMs": 1000,
+        "retryPolicy": {
+          "maxAttempts": 1,
+          "delayMs": 0
+        },
+        "errorPolicy": "STOP"
+      }
+    ],
+    "edges": [
+      {
+        "id": "e1",
+        "sourceNodeId": "start",
+        "sourcePort": "success",
+        "targetNodeId": "check"
+      },
+      {
+        "id": "e2",
+        "sourceNodeId": "check",
+        "sourcePort": "success",
+        "targetNodeId": "branch"
+      },
+      {
+        "id": "e3",
+        "sourceNodeId": "branch",
+        "sourcePort": "11111111-1111-4111-8111-111111111111",
+        "targetNodeId": "end"
+      },
+      {
+        "id": "e4",
+        "sourceNodeId": "branch",
+        "sourcePort": "default",
+        "targetNodeId": "end"
+      }
+    ],
+    "requiredCapabilities": ["android.device.control"]
+  },
+  "cases": [
+    {
+      "name": "Check Element with omitted wait feeds Switch",
+      "graph": "check"
+    },
+    {
+      "name": "Check wait 0",
+      "graph": "check",
+      "nodeOverrides": {
+        "check": {
+          "bindings": {
+            "selector_id": {
+              "kind": "LITERAL",
+              "value": "com.example:id/submit"
+            },
+            "waitMs": {
+              "kind": "LITERAL",
+              "value": 0
+            }
+          }
+        }
+      },
+      "expectedNodeOverrides": {
+        "check": {
+          "inputs": {
+            "selector_id": {
+              "source": "LITERAL",
+              "value": "com.example:id/submit"
+            },
+            "waitMs": {
+              "source": "LITERAL",
+              "value": 0
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Check wait 1",
+      "graph": "check",
+      "nodeOverrides": {
+        "check": {
+          "bindings": {
+            "selector_id": {
+              "kind": "LITERAL",
+              "value": "com.example:id/submit"
+            },
+            "waitMs": {
+              "kind": "LITERAL",
+              "value": 1
+            }
+          }
+        }
+      },
+      "expectedNodeOverrides": {
+        "check": {
+          "inputs": {
+            "selector_id": {
+              "source": "LITERAL",
+              "value": "com.example:id/submit"
+            },
+            "waitMs": {
+              "source": "LITERAL",
+              "value": 1
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Check wait 300000",
+      "graph": "check",
+      "nodeOverrides": {
+        "check": {
+          "bindings": {
+            "selector_id": {
+              "kind": "LITERAL",
+              "value": "com.example:id/submit"
+            },
+            "waitMs": {
+              "kind": "LITERAL",
+              "value": 300000
+            }
+          }
+        }
+      },
+      "expectedNodeOverrides": {
+        "check": {
+          "inputs": {
+            "selector_id": {
+              "source": "LITERAL",
+              "value": "com.example:id/submit"
+            },
+            "waitMs": {
+              "source": "LITERAL",
+              "value": 300000
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Explicit short attempt timeout remains authoritative",
+      "graph": "check",
+      "nodeOverrides": {
+        "check": {
+          "bindings": {
+            "selector_id": {
+              "kind": "LITERAL",
+              "value": "com.example:id/submit"
+            },
+            "waitMs": {
+              "kind": "LITERAL",
+              "value": 10000
+            }
+          },
+          "timeoutMs": 1000
+        }
+      },
+      "expectedNodeOverrides": {
+        "check": {
+          "inputs": {
+            "selector_id": {
+              "source": "LITERAL",
+              "value": "com.example:id/submit"
+            },
+            "waitMs": {
+              "source": "LITERAL",
+              "value": 10000
+            }
+          },
+          "timeoutMs": 1000
+        }
+      }
+    },
+    {
+      "name": "Workflow input selector and wait",
+      "graph": "check",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string"
+          },
+          "waitBudgetMs": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 300000
+          }
+        },
+        "required": ["resourceId", "waitBudgetMs"],
+        "additionalProperties": false
+      },
+      "nodeOverrides": {
+        "check": {
+          "bindings": {
+            "selector_id": {
+              "kind": "WORKFLOW_INPUT",
+              "inputName": "resourceId"
+            },
+            "waitMs": {
+              "kind": "WORKFLOW_INPUT",
+              "inputName": "waitBudgetMs"
+            }
+          }
+        }
+      },
+      "expectedNodeOverrides": {
+        "check": {
+          "inputs": {
+            "selector_id": {
+              "source": "WORKFLOW_INPUT",
+              "inputName": "resourceId"
+            },
+            "waitMs": {
+              "source": "WORKFLOW_INPUT",
+              "inputName": "waitBudgetMs"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Flow and Global variable inputs",
+      "graph": "check",
+      "nodeOverrides": {
+        "check": {
+          "bindings": {
+            "selector_id": {
+              "kind": "FLOW_VARIABLE",
+              "name": "resourceId"
+            },
+            "waitMs": {
+              "kind": "GLOBAL_VARIABLE",
+              "name": "waitBudgetMs"
+            }
+          }
+        }
+      },
+      "expectedNodeOverrides": {
+        "check": {
+          "inputs": {
+            "selector_id": {
+              "source": "FLOW_VARIABLE",
+              "name": "resourceId"
+            },
+            "waitMs": {
+              "source": "GLOBAL_VARIABLE",
+              "name": "waitBudgetMs"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "negative wait",
+      "graph": "check",
+      "nodeOverrides": {
+        "check": {
+          "bindings": {
+            "selector_id": {
+              "kind": "LITERAL",
+              "value": "com.example:id/submit"
+            },
+            "waitMs": {
+              "kind": "LITERAL",
+              "value": -1
+            }
+          }
+        }
+      },
+      "expectedDiagnostics": [
+        {
+          "code": "NODE_VALUE_BINDING_INVALID",
+          "path": ["nodes", 1, "bindings", "waitMs"]
+        }
+      ]
+    },
+    {
+      "name": "fractional wait",
+      "graph": "check",
+      "nodeOverrides": {
+        "check": {
+          "bindings": {
+            "selector_id": {
+              "kind": "LITERAL",
+              "value": "com.example:id/submit"
+            },
+            "waitMs": {
+              "kind": "LITERAL",
+              "value": 1.5
+            }
+          }
+        }
+      },
+      "expectedDiagnostics": [
+        {
+          "code": "NODE_VALUE_BINDING_INVALID",
+          "path": ["nodes", 1, "bindings", "waitMs"]
+        }
+      ]
+    },
+    {
+      "name": "oversized wait",
+      "graph": "check",
+      "nodeOverrides": {
+        "check": {
+          "bindings": {
+            "selector_id": {
+              "kind": "LITERAL",
+              "value": "com.example:id/submit"
+            },
+            "waitMs": {
+              "kind": "LITERAL",
+              "value": 300001
+            }
+          }
+        }
+      },
+      "expectedDiagnostics": [
+        {
+          "code": "NODE_VALUE_BINDING_INVALID",
+          "path": ["nodes", 1, "bindings", "waitMs"]
+        }
+      ]
+    },
+    {
+      "name": "string wait",
+      "graph": "check",
+      "nodeOverrides": {
+        "check": {
+          "bindings": {
+            "selector_id": {
+              "kind": "LITERAL",
+              "value": "com.example:id/submit"
+            },
+            "waitMs": {
+              "kind": "LITERAL",
+              "value": "1000"
+            }
+          }
+        }
+      },
+      "expectedDiagnostics": [
+        {
+          "code": "NODE_VALUE_BINDING_INVALID",
+          "path": ["nodes", 1, "bindings", "waitMs"]
+        }
+      ]
+    },
+    {
+      "name": "boolean wait",
+      "graph": "check",
+      "nodeOverrides": {
+        "check": {
+          "bindings": {
+            "selector_id": {
+              "kind": "LITERAL",
+              "value": "com.example:id/submit"
+            },
+            "waitMs": {
+              "kind": "LITERAL",
+              "value": true
+            }
+          }
+        }
+      },
+      "expectedDiagnostics": [
+        {
+          "code": "NODE_VALUE_BINDING_INVALID",
+          "path": ["nodes", 1, "bindings", "waitMs"]
+        }
+      ]
+    },
+    {
+      "name": "null wait",
+      "graph": "check",
+      "nodeOverrides": {
+        "check": {
+          "bindings": {
+            "selector_id": {
+              "kind": "LITERAL",
+              "value": "com.example:id/submit"
+            },
+            "waitMs": {
+              "kind": "LITERAL",
+              "value": null
+            }
+          }
+        }
+      },
+      "expectedDiagnostics": [
+        {
+          "code": "NODE_VALUE_BINDING_INVALID",
+          "path": ["nodes", 1, "bindings", "waitMs"]
+        }
+      ]
+    }
+  ]
+}

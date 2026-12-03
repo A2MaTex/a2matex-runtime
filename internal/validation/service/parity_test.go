@@ -842,23 +842,24 @@ func assertFunctionalResult(t *testing.T, got, want validation.Result) {
 }
 
 func TestReadTextBackendParity(t *testing.T) {
-	data, err := os.ReadFile("../testdata/read-text-parity.json")
+	testElementQueryParity(t, "../testdata/read-text-parity.json")
+}
+func TestCheckElementBackendParity(t *testing.T) {
+	testElementQueryParity(t, "../testdata/check-element-parity.json")
+}
+func testElementQueryParity(t *testing.T, path string) {
+	t.Helper()
+	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var f struct {
-		InputSchema json.RawMessage
-		Graph       struct {
-			SchemaVersion int
-			EntryNodeID   string
-			Nodes         []map[string]json.RawMessage
-			Edges         []ir.Edge
-		}
-		RuntimeIR json.RawMessage
-		Cases     []struct {
-			Name                string
-			NodeOverrides       map[string]map[string]json.RawMessage
-			ExpectedDiagnostics []struct {
+		InputSchema, Graph, RuntimeIR json.RawMessage
+		Cases                         []struct {
+			Name                                 string
+			InputSchema                          json.RawMessage
+			NodeOverrides, ExpectedNodeOverrides map[string]map[string]json.RawMessage
+			ExpectedDiagnostics                  []struct {
 				Code validation.Code
 				Path validation.Path
 			}
@@ -870,20 +871,12 @@ func TestReadTextBackendParity(t *testing.T) {
 	compiler := defaultService(t)
 	for _, tc := range f.Cases {
 		t.Run(tc.Name, func(t *testing.T) {
-			nodes := make([]map[string]json.RawMessage, len(f.Graph.Nodes))
-			for i, original := range f.Graph.Nodes {
-				nodes[i] = make(map[string]json.RawMessage, len(original))
-				for k, v := range original {
-					nodes[i][k] = v
-				}
-				var id string
-				json.Unmarshal(original["id"], &id)
-				for k, v := range tc.NodeOverrides[id] {
-					nodes[i][k] = v
-				}
+			graph := overrideQueryNodes(t, f.Graph, tc.NodeOverrides)
+			schema := f.InputSchema
+			if len(tc.InputSchema) > 0 {
+				schema = tc.InputSchema
 			}
-			graph, _ := json.Marshal(map[string]any{"schemaVersion": f.Graph.SchemaVersion, "entryNodeId": f.Graph.EntryNodeID, "nodes": nodes, "edges": f.Graph.Edges})
-			got, err := compiler.Compile(graph, f.InputSchema)
+			got, err := compiler.Compile(graph, schema)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -898,14 +891,40 @@ func TestReadTextBackendParity(t *testing.T) {
 				}
 				return
 			}
-			var actual, expected any
-			json.Unmarshal(got.RuntimeIR, &actual)
-			json.Unmarshal(f.RuntimeIR, &expected)
-			if got.Validation.Status != validation.StatusValid || !reflect.DeepEqual(actual, expected) {
-				t.Fatalf("got %s %+v; want %s", got.RuntimeIR, got.Validation, f.RuntimeIR)
+			expectedRaw := overrideQueryNodes(t, f.RuntimeIR, tc.ExpectedNodeOverrides)
+			var expected map[string]json.RawMessage
+			json.Unmarshal(expectedRaw, &expected)
+			expected["inputSchema"] = schema
+			expectedRaw, _ = json.Marshal(expected)
+			var actualJSON, expectedJSON any
+			json.Unmarshal(got.RuntimeIR, &actualJSON)
+			json.Unmarshal(expectedRaw, &expectedJSON)
+			if got.Validation.Status != validation.StatusValid || !reflect.DeepEqual(actualJSON, expectedJSON) {
+				t.Fatalf("got %s %+v; want %s", got.RuntimeIR, got.Validation, expectedRaw)
 			}
 		})
 	}
+}
+func overrideQueryNodes(t *testing.T, raw json.RawMessage, overrides map[string]map[string]json.RawMessage) json.RawMessage {
+	t.Helper()
+	var document map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &document); err != nil {
+		t.Fatal(err)
+	}
+	var nodes []map[string]json.RawMessage
+	if err := json.Unmarshal(document["nodes"], &nodes); err != nil {
+		t.Fatal(err)
+	}
+	for _, node := range nodes {
+		var id string
+		json.Unmarshal(node["id"], &id)
+		for key, value := range overrides[id] {
+			node[key] = value
+		}
+	}
+	document["nodes"], _ = json.Marshal(nodes)
+	result, _ := json.Marshal(document)
+	return result
 }
 
 func sameJSONPath(a, b validation.Path) bool {
@@ -932,6 +951,28 @@ func TestReadTextCompilationExample(t *testing.T) {
 		t.Fatal(err)
 	}
 	if doc.MinimumRuntimeVersion != "0.3.0" || len(doc.Nodes) != 5 || doc.Nodes[2].Type != "android.read_text" || doc.Nodes[2].TimeoutMS != 30000 {
+		t.Fatalf("%+v", doc)
+	}
+}
+
+func TestCheckElementCompilationExample(t *testing.T) {
+	data, err := os.ReadFile("../../../examples/t18/compile-check-element.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var request struct{ EditorGraph, InputSchema json.RawMessage }
+	if err := json.Unmarshal(data, &request); err != nil {
+		t.Fatal(err)
+	}
+	got, err := defaultService(t).Compile(request.EditorGraph, request.InputSchema)
+	if err != nil || got.Validation.Status != validation.StatusValid {
+		t.Fatalf("%+v %v", got.Validation, err)
+	}
+	var doc ir.Document
+	if err := json.Unmarshal(got.RuntimeIR, &doc); err != nil {
+		t.Fatal(err)
+	}
+	if doc.MinimumRuntimeVersion != "0.3.0" || len(doc.Nodes) != 7 || doc.Nodes[2].Type != "android.check_element" || doc.Nodes[2].TimeoutMS != 330000 {
 		t.Fatalf("%+v", doc)
 	}
 }
