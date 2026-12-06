@@ -2,6 +2,7 @@ package adb
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"os"
 	"path/filepath"
@@ -128,6 +129,57 @@ func TestDispatchBindsExactSerial(t *testing.T) {
 	if !reflect.DeepEqual(calls, want) {
 		t.Fatalf("calls = %v, want %v", calls, want)
 	}
+	for _, tc := range []struct {
+		name, text, selected, broadcast, code string
+		cancelAfterProbe                      bool
+	}{
+		{name: "Vietnamese", text: "Sơn Tùng MTP", selected: constants.AndroidUnicodeIME, broadcast: constants.AndroidBroadcastSuccess},
+		{name: "combining and emoji", text: "So\u031bn Tu\u0300ng 👋", selected: constants.AndroidUnicodeIMEFull, broadcast: constants.AndroidBroadcastSuccess},
+		{name: "missing helper", text: "Sơn Tùng MTP", selected: "null", code: constants.CommandInputUnsupported},
+		{name: "other keyboard", text: "Sơn Tùng MTP", selected: "com.example.keyboard/.IME", code: constants.CommandInputUnsupported},
+		{name: "unconfirmed broadcast", text: "Sơn Tùng MTP", selected: constants.AndroidUnicodeIME, code: constants.CommandFailed},
+		{name: "cancel after probe", text: "Sơn Tùng MTP", selected: constants.AndroidUnicodeIME, cancelAfterProbe: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+			defer cancel()
+			var calls [][]string
+			resolver.run = func(_ context.Context, _ string, args []string, _ time.Duration) processrunner.Result {
+				calls = append(calls, args)
+				stdout := tc.broadcast
+				if len(calls) == 1 {
+					stdout = tc.selected + "\n"
+					if tc.cancelAfterProbe {
+						cancel()
+					}
+				}
+				exitCode := 0
+				return processrunner.Result{Outcome: processrunner.Succeeded, ExitCode: &exitCode, Stdout: []byte(stdout)}
+			}
+			err := dispatcher.Dispatch(ctx, "emulator-5554", InputTextCommand{Text: tc.text})
+			if tc.cancelAfterProbe {
+				if !errors.Is(err, context.Canceled) {
+					t.Fatalf("error = %v, want cancellation", err)
+				}
+			} else if tc.code != "" {
+				assertCommandError(t, err, tc.code, false)
+				if strings.Contains(err.Error(), tc.text) || strings.Contains(err.Error(), base64.StdEncoding.EncodeToString([]byte(tc.text))) {
+					t.Fatal("error disclosed input text")
+				}
+			} else if err != nil {
+				t.Fatal(err)
+			}
+			want := [][]string{{"-s", "emulator-5554", "shell", "-T", "settings", "--user", "current", "get", "secure", "default_input_method"}}
+			if !tc.cancelAfterProbe && (tc.selected == constants.AndroidUnicodeIME || tc.selected == constants.AndroidUnicodeIMEFull) {
+				want = append(want, []string{"-s", "emulator-5554", "shell", "-T", "am", "broadcast", "--user", "current",
+					"-p", constants.AndroidUnicodeIMEPackage, "-a", constants.AndroidUnicodeIMEAction,
+					"--es", "msg", base64.StdEncoding.EncodeToString([]byte(tc.text))})
+			}
+			if !reflect.DeepEqual(calls, want) {
+				t.Fatalf("calls = %v, want %v", calls, want)
+			}
+		})
+	}
 }
 
 type unknownCommand struct{}
@@ -157,6 +209,7 @@ func TestDispatchRejectsBeforeRunningADB(t *testing.T) {
 		{"negative pixel", ctx, "emulator-5554", TapCommand{X: -1}, constants.CommandInputUnsupported},
 		{"pixel above limit", ctx, "emulator-5554", TapCommand{Y: constants.MaxAndroidPixelCoordinate + 1}, constants.CommandInputUnsupported},
 		{"unsupported input text", ctx, "emulator-5554", InputTextCommand{Text: "%s"}, constants.CommandInputUnsupported},
+		{"invalid UTF-8 text", ctx, "emulator-5554", InputTextCommand{Text: string([]byte{0xff})}, constants.CommandInputUnsupported},
 		{"empty input text without deadline", t.Context(), "emulator-5554", InputTextCommand{}, constants.InternalError},
 	} {
 		t.Run(test.name, func(t *testing.T) {

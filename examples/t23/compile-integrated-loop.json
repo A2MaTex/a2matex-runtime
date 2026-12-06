@@ -1,0 +1,290 @@
+{
+  "editorGraph": {
+    "schemaVersion": 1,
+    "entryNodeId": "10000000-0000-4000-8000-000000000001",
+    "nodes": [
+      {
+        "id": "10000000-0000-4000-8000-000000000001",
+        "type": "flow.start",
+        "config": {},
+        "bindings": {},
+        "errorPolicy": "STOP",
+        "messages": {
+          "success": "Workflow started"
+        },
+        "editor": {
+          "x": 0,
+          "y": 0,
+          "name": "Start"
+        }
+      },
+      {
+        "id": "10000000-0000-4000-8000-000000000002",
+        "type": "android.tap",
+        "config": {
+          "targetMode": "ABSOLUTE_PIXELS"
+        },
+        "bindings": {
+          "x": {
+            "kind": "LITERAL",
+            "value": 100
+          },
+          "y": {
+            "kind": "LITERAL",
+            "value": 100
+          }
+        },
+        "postDelayMs": 100,
+        "errorPolicy": "STOP",
+        "messages": {
+          "success": "Tap dispatched",
+          "failure": "Tap failed"
+        },
+        "editor": {
+          "x": 200,
+          "y": 0,
+          "name": "Tap"
+        }
+      },
+      {
+        "id": "10000000-0000-4000-8000-000000000003",
+        "type": "android.check_element",
+        "config": {},
+        "bindings": {
+          "selector_id": {
+            "kind": "WORKFLOW_INPUT",
+            "inputName": "resourceId"
+          },
+          "waitMs": {
+            "kind": "LITERAL",
+            "value": 0
+          }
+        },
+        "errorPolicy": "STOP",
+        "messages": {
+          "success": "Element check completed",
+          "failure": "Element check failed"
+        },
+        "editor": {
+          "x": 400,
+          "y": 0,
+          "name": "Check"
+        }
+      },
+      {
+        "id": "10000000-0000-4000-8000-000000000004",
+        "type": "flow.switch",
+        "config": {
+          "rules": [
+            {
+              "id": "20000000-0000-4000-8000-000000000001",
+              "operator": "IS_TRUE"
+            }
+          ]
+        },
+        "bindings": {
+          "value": {
+            "kind": "NODE_OUTPUT",
+            "nodeId": "10000000-0000-4000-8000-000000000003",
+            "field": "exists"
+          }
+        },
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 600,
+          "y": 0,
+          "name": "Presence"
+        }
+      },
+      {
+        "id": "10000000-0000-4000-8000-000000000005",
+        "type": "android.read_text",
+        "config": {},
+        "bindings": {
+          "selector_id": {
+            "kind": "WORKFLOW_INPUT",
+            "inputName": "resourceId"
+          }
+        },
+        "errorPolicy": "STOP",
+        "messages": {
+          "success": "Text read",
+          "failure": "Text read failed"
+        },
+        "editor": {
+          "x": 800,
+          "y": 0,
+          "name": "Read"
+        }
+      },
+      {
+        "id": "10000000-0000-4000-8000-000000000006",
+        "type": "flow.set_variable",
+        "config": {
+          "scope": "FLOW",
+          "name": "latestText"
+        },
+        "bindings": {
+          "value": {
+            "kind": "NODE_OUTPUT",
+            "nodeId": "10000000-0000-4000-8000-000000000005",
+            "field": "text"
+          }
+        },
+        "errorPolicy": "STOP",
+        "messages": {
+          "success": "Value stored"
+        },
+        "editor": {
+          "x": 1000,
+          "y": 0,
+          "name": "Save"
+        }
+      },
+      {
+        "id": "10000000-0000-4000-8000-000000000007",
+        "type": "flow.switch",
+        "config": {
+          "rules": [
+            {
+              "id": "20000000-0000-4000-8000-000000000002",
+              "operator": "EQ"
+            }
+          ]
+        },
+        "bindings": {
+          "value": {
+            "kind": "FLOW_VARIABLE",
+            "name": "latestText"
+          },
+          "20000000-0000-4000-8000-000000000002": {
+            "kind": "WORKFLOW_INPUT",
+            "inputName": "finishText"
+          }
+        },
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 1200,
+          "y": 0,
+          "name": "Exit"
+        }
+      },
+      {
+        "id": "10000000-0000-4000-8000-000000000008",
+        "type": "flow.set_variable",
+        "config": {
+          "scope": "FLOW",
+          "name": "missing"
+        },
+        "bindings": {
+          "value": {
+            "kind": "LITERAL",
+            "value": true
+          }
+        },
+        "errorPolicy": "STOP",
+        "messages": {
+          "success": "Target missing"
+        },
+        "editor": {
+          "x": 800,
+          "y": 200,
+          "name": "Missing"
+        }
+      },
+      {
+        "id": "10000000-0000-4000-8000-000000000009",
+        "type": "flow.end",
+        "config": {},
+        "bindings": {},
+        "errorPolicy": "STOP",
+        "messages": {
+          "success": "Workflow finished"
+        },
+        "editor": {
+          "x": 1400,
+          "y": 0,
+          "name": "End"
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "30000000-0000-4000-8000-000000000001",
+        "sourceNodeId": "10000000-0000-4000-8000-000000000001",
+        "sourcePort": "success",
+        "targetNodeId": "10000000-0000-4000-8000-000000000002"
+      },
+      {
+        "id": "30000000-0000-4000-8000-000000000002",
+        "sourceNodeId": "10000000-0000-4000-8000-000000000002",
+        "sourcePort": "success",
+        "targetNodeId": "10000000-0000-4000-8000-000000000003"
+      },
+      {
+        "id": "30000000-0000-4000-8000-000000000003",
+        "sourceNodeId": "10000000-0000-4000-8000-000000000003",
+        "sourcePort": "success",
+        "targetNodeId": "10000000-0000-4000-8000-000000000004"
+      },
+      {
+        "id": "30000000-0000-4000-8000-000000000004",
+        "sourceNodeId": "10000000-0000-4000-8000-000000000004",
+        "sourcePort": "20000000-0000-4000-8000-000000000001",
+        "targetNodeId": "10000000-0000-4000-8000-000000000005"
+      },
+      {
+        "id": "30000000-0000-4000-8000-000000000005",
+        "sourceNodeId": "10000000-0000-4000-8000-000000000004",
+        "sourcePort": "default",
+        "targetNodeId": "10000000-0000-4000-8000-000000000008"
+      },
+      {
+        "id": "30000000-0000-4000-8000-000000000006",
+        "sourceNodeId": "10000000-0000-4000-8000-000000000005",
+        "sourcePort": "success",
+        "targetNodeId": "10000000-0000-4000-8000-000000000006"
+      },
+      {
+        "id": "30000000-0000-4000-8000-000000000007",
+        "sourceNodeId": "10000000-0000-4000-8000-000000000006",
+        "sourcePort": "success",
+        "targetNodeId": "10000000-0000-4000-8000-000000000007"
+      },
+      {
+        "id": "30000000-0000-4000-8000-000000000008",
+        "sourceNodeId": "10000000-0000-4000-8000-000000000007",
+        "sourcePort": "20000000-0000-4000-8000-000000000002",
+        "targetNodeId": "10000000-0000-4000-8000-000000000009"
+      },
+      {
+        "id": "30000000-0000-4000-8000-000000000009",
+        "sourceNodeId": "10000000-0000-4000-8000-000000000007",
+        "sourcePort": "default",
+        "targetNodeId": "10000000-0000-4000-8000-000000000002"
+      },
+      {
+        "id": "30000000-0000-4000-8000-000000000010",
+        "sourceNodeId": "10000000-0000-4000-8000-000000000008",
+        "sourcePort": "success",
+        "targetNodeId": "10000000-0000-4000-8000-000000000009"
+      }
+    ]
+  },
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "resourceId": {
+        "type": "string"
+      },
+      "finishText": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "resourceId",
+      "finishText"
+    ],
+    "additionalProperties": false
+  }
+}

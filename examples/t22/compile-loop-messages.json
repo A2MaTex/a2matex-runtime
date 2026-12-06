@@ -1,0 +1,124 @@
+{
+  "editorGraph": {
+    "schemaVersion": 1,
+    "entryNodeId": "b848d6ab-0fd4-4ce7-ad93-484da374d16f",
+    "nodes": [
+      {
+        "id": "b848d6ab-0fd4-4ce7-ad93-484da374d16f",
+        "type": "flow.start",
+        "config": {},
+        "bindings": {},
+        "errorPolicy": "STOP",
+        "retryPolicy": {
+          "maxAttempts": 1,
+          "delayMs": 0
+        },
+        "editor": {
+          "x": 0,
+          "y": 0,
+          "name": "Start"
+        }
+      },
+      {
+        "id": "77e0c478-0c39-4a5f-afeb-ab5d56754e68",
+        "type": "flow.switch",
+        "config": {
+          "rules": [
+            {
+              "id": "f37eba70-80c3-4937-b722-8b32bbe944ce",
+              "operator": "IS_TRUE"
+            }
+          ]
+        },
+        "bindings": {
+          "value": {
+            "kind": "LITERAL",
+            "value": true
+          }
+        },
+        "errorPolicy": "STOP",
+        "retryPolicy": {
+          "maxAttempts": 1,
+          "delayMs": 0
+        },
+        "editor": {
+          "x": 180,
+          "y": 0,
+          "name": "Switch"
+        }
+      },
+      {
+        "id": "594387aa-59e5-4f24-921c-c54a0d2ab8c2",
+        "type": "flow.delay",
+        "config": {},
+        "bindings": {
+          "durationMs": {
+            "kind": "LITERAL",
+            "value": 250
+          }
+        },
+        "errorPolicy": "STOP",
+        "retryPolicy": {
+          "maxAttempts": 1,
+          "delayMs": 0
+        },
+        "editor": {
+          "x": 360,
+          "y": 0,
+          "name": "Delay"
+        },
+        "messages": {
+          "success": "Loop step completed"
+        }
+      },
+      {
+        "id": "f8ffa89d-3db2-41e6-ba97-b25012871636",
+        "type": "flow.end",
+        "config": {},
+        "bindings": {},
+        "errorPolicy": "STOP",
+        "retryPolicy": {
+          "maxAttempts": 1,
+          "delayMs": 0
+        },
+        "editor": {
+          "x": 540,
+          "y": 0,
+          "name": "End"
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "5d7f8417-2298-4962-9fee-d878820e0dc7",
+        "sourceNodeId": "b848d6ab-0fd4-4ce7-ad93-484da374d16f",
+        "sourcePort": "success",
+        "targetNodeId": "77e0c478-0c39-4a5f-afeb-ab5d56754e68"
+      },
+      {
+        "id": "94b9e16e-057f-4dc6-b9c2-b81299ffac5b",
+        "sourceNodeId": "77e0c478-0c39-4a5f-afeb-ab5d56754e68",
+        "sourcePort": "f37eba70-80c3-4937-b722-8b32bbe944ce",
+        "targetNodeId": "594387aa-59e5-4f24-921c-c54a0d2ab8c2"
+      },
+      {
+        "id": "199f0f2b-3993-4694-9c9a-4b089862f99b",
+        "sourceNodeId": "594387aa-59e5-4f24-921c-c54a0d2ab8c2",
+        "sourcePort": "success",
+        "targetNodeId": "77e0c478-0c39-4a5f-afeb-ab5d56754e68"
+      },
+      {
+        "id": "ea38f828-9285-4e0c-b0f7-5b30762561b6",
+        "sourceNodeId": "77e0c478-0c39-4a5f-afeb-ab5d56754e68",
+        "sourcePort": "default",
+        "targetNodeId": "f8ffa89d-3db2-41e6-ba97-b25012871636"
+      }
+    ]
+  },
+  "inputSchema": {
+    "type": "object",
+    "properties": {},
+    "required": [],
+    "additionalProperties": false
+  }
+}

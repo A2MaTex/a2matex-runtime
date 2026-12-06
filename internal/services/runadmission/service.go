@@ -99,7 +99,7 @@ func (s *Service) Admit(ctx context.Context, request Request) (Result, error) {
 			break
 		}
 		// No cancellable snapshot read or final context check may discard committed work.
-		return Result{Disposition: constants.AdmissionCreated, RunGroupID: admission.RunGroupID, Work: work}, nil
+		return Result{Disposition: constants.AdmissionCreated, RunGroupID: admission.RunGroupID, Work: work, Snapshot: admitted.Snapshot}, nil
 	case constants.AdmissionExisting:
 		release()
 		return s.replay(ctx, request.RequestID, admitted.RunGroupID)

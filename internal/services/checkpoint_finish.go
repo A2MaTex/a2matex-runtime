@@ -110,6 +110,13 @@ func validFinish(request execution.FinishAttemptRequest) bool {
 		(request.NextNodeID != "" && !execution.ValidNodeID(request.NextNodeID)) {
 		return false
 	}
+	if message := request.PublisherMessage; message != nil {
+		if !message.Valid() || request.Retry != nil || request.GroupCancellation ||
+			(message.Outcome == constants.PublisherOutcomeSuccess && request.Status != constants.ExecutionSucceeded) ||
+			(message.Outcome == constants.PublisherOutcomeFailure && !failedAttempt(request.Status)) {
+			return false
+		}
+	}
 	switch request.Status {
 	case constants.ExecutionSucceeded, constants.ExecutionFailed, constants.ExecutionTimedOut:
 	case constants.ExecutionCancelled:

@@ -20,8 +20,155 @@ import (
 	"github.com/A2MaTex/a2matex-runtime/internal/execution"
 	"github.com/A2MaTex/a2matex-runtime/internal/repositories"
 	"github.com/A2MaTex/a2matex-runtime/internal/services/eventdelivery"
+	"github.com/A2MaTex/a2matex-runtime/internal/validation"
+	validationservice "github.com/A2MaTex/a2matex-runtime/internal/validation/service"
 	"github.com/A2MaTex/a2matex-runtime/pkg/constants"
+	"os"
 )
+
+func TestPublisherMessagesFrozenStartupAndActualSSE(t *testing.T) {
+	f := startStore(t)
+	close(f.resume)
+	data, err := os.ReadFile("../../examples/t22/compile-messages.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	compile := httptest.NewRequest(http.MethodPost, "/api/v1/workflow-compilation", strings.NewReader(string(data)))
+	compile.Header.Set("Authorization", "Bearer "+f.token)
+	compile.Header.Set("Content-Type", "application/json")
+	out := httptest.NewRecorder()
+	f.router.ServeHTTP(out, compile)
+	var compiled validationservice.CompilationResult
+	if json.Unmarshal(out.Body.Bytes(), &compiled) != nil || compiled.Validation.Status != validation.StatusValid {
+		t.Fatal(out.Code, out.Body.String())
+	}
+	f.request.RuntimeIR = compiled.RuntimeIR
+	f.request.Devices[0].Inputs = json.RawMessage(`{}`)
+	created := f.post(t, t.Context(), f.request, http.StatusCreated)
+	if created.RunGroup.Summary.Queued != 1 || created.DeviceExecutions[0].StartedAt != nil {
+		t.Fatal("CREATED was not frozen at admission", created)
+	}
+	final := f.settled(t, created.RunGroup.ID, constants.ExecutionSucceeded)
+	if created.Cursor == final.Cursor {
+		t.Fatal("snapshot cursor did not precede execution")
+	}
+	server := httptest.NewServer(f.router)
+	defer server.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	open := func(cursor string) *http.Response {
+		t.Helper()
+		r, err := http.NewRequestWithContext(ctx, http.MethodGet, server.URL+"/api/v1/events", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.Header.Set("Authorization", "Bearer "+f.token)
+		r.Header.Set("Accept", "text/event-stream")
+		r.Header.Set("Last-Event-ID", cursor)
+		response, err := server.Client().Do(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if response.StatusCode != 200 {
+			t.Fatal(response.StatusCode)
+		}
+		return response
+	}
+	response := open(created.Cursor)
+	defer response.Body.Close()
+	reader := bufio.NewReader(response.Body)
+	var messages []execution.Event
+	technical := 0
+	for {
+		event := readEventFrame(t, reader)
+		if event.RunGroupID != created.RunGroup.ID {
+			t.Fatal("foreign group")
+		}
+		if event.Type == constants.EventPublisherMessage {
+			if event.NodeID != "" || event.NodeAttemptID != "" || event.DeviceExecutionID != created.DeviceExecutions[0].ID {
+				t.Fatal("private message envelope", event)
+			}
+			messages = append(messages, event)
+		} else {
+			technical++
+		}
+		if event.Type == constants.EventRunGroupStateChanged && strings.Contains(string(event.Payload), "SUCCEEDED") {
+			break
+		}
+	}
+	if len(messages) != 3 || technical == 0 {
+		t.Fatal("startup/terminal text or technical progress missing", messages, technical)
+	}
+	response.Body.Close()
+	response = open(messages[0].Cursor)
+	defer response.Body.Close()
+	reader = bufio.NewReader(response.Body)
+	remaining := 0
+	for {
+		event := readEventFrame(t, reader)
+		if event.Type == constants.EventPublisherMessage {
+			remaining++
+		}
+		if event.Type == constants.EventRunGroupStateChanged && strings.Contains(string(event.Payload), "SUCCEEDED") {
+			break
+		}
+	}
+	if remaining != 2 {
+		t.Fatal("replay changed message history", remaining)
+	}
+	replayed := f.post(t, t.Context(), f.request, http.StatusOK)
+	if replayed.Cursor != final.Cursor || f.delayCalls.Load() != 1 {
+		t.Fatal("idempotent replay dispatched again")
+	}
+}
+
+func TestPublisherMessagesRepeatPerLoopVisitUntilCancel(t *testing.T) {
+	f := startStore(t)
+	close(f.resume)
+	data, err := os.ReadFile("../../examples/t22/compile-loop-messages.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := httptest.NewRequest(http.MethodPost, "/api/v1/workflow-compilation", strings.NewReader(string(data)))
+	request.Header.Set("Authorization", "Bearer "+f.token)
+	request.Header.Set("Content-Type", "application/json")
+	out := httptest.NewRecorder()
+	f.router.ServeHTTP(out, request)
+	var compiled validationservice.CompilationResult
+	if json.Unmarshal(out.Body.Bytes(), &compiled) != nil || compiled.Validation.Status != validation.StatusValid {
+		t.Fatal(out.Code, out.Body.String())
+	}
+	f.request.RuntimeIR = compiled.RuntimeIR
+	f.request.Devices[0].Inputs = json.RawMessage(`{}`)
+	created := f.post(t, t.Context(), f.request, http.StatusCreated)
+	deadline := time.Now().Add(5 * time.Second)
+	for f.delayCalls.Load() < 4 {
+		if time.Now().After(deadline) {
+			t.Fatal("loop did not advance")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	runAction(t, f, created.RunGroup.ID, "CANCEL", http.StatusAccepted)
+	f.settled(t, created.RunGroup.ID, constants.ExecutionCancelled)
+	page, err := f.repo.ReplayEvents(t.Context(), 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	messages := 0
+	for _, event := range page.Events {
+		if event.Type != constants.EventPublisherMessage {
+			continue
+		}
+		var text execution.PublisherMessage
+		if json.Unmarshal(event.Payload, &text) != nil || text.Outcome != constants.PublisherOutcomeSuccess || text.Message != "Loop step completed" {
+			t.Fatal(event)
+		}
+		messages++
+	}
+	if messages < 3 {
+		t.Fatal("repeated visits were deduplicated", messages)
+	}
+}
 
 func readEventFrame(t *testing.T, reader *bufio.Reader) execution.Event {
 	t.Helper()

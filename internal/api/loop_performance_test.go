@@ -34,12 +34,23 @@ const (
 
 type t11Config struct {
 	mode, output, adbPath, serial string
+	profile                       string
 	duration                      time.Duration
 	x, y                          int
 }
 
 func t11Configuration(get func(string) string) (t11Config, error) {
 	c := t11Config{mode: get("A2MATEX_T11_MODE"), output: get("A2MATEX_T11_OUTPUT_DIR"), duration: t11MinSoak}
+	c.profile = get("A2MATEX_T11_PROFILE")
+	if c.profile == "" {
+		c.profile = "core"
+	}
+	if c.profile != "core" && c.profile != "integrated" {
+		return c, errors.New("unknown A2MATEX_T11_PROFILE")
+	}
+	if c.profile == "integrated" && c.mode != "short" && c.mode != "soak" {
+		return c, errors.New("integrated profile requires explicit short or soak mode")
+	}
 	switch c.mode {
 	case "", "short", "soak", "android":
 	default:
@@ -81,6 +92,7 @@ func t11Run(t *testing.T, mode string, fn func(*testing.T, t11Config, *t11Record
 	}
 	r, err := newT11Recorder(mode, c.output)
 	t11Require(t, err)
+	r.report.Profile = c.profile
 	if mode == "android" {
 		r.report.Classification = "real explicitly selected Android endpoint; HTTP clients/sampler share test process"
 	}
@@ -113,6 +125,31 @@ func t11Run(t *testing.T, mode string, fn func(*testing.T, t11Config, *t11Record
 
 func TestLoopPerformanceShort(t *testing.T) {
 	t11Run(t, "short", func(t *testing.T, c t11Config, r *t11Recorder) {
+		if c.profile == "integrated" {
+			for _, messages := range []bool{false, true} {
+				for _, consumers := range []int{0, 1, 2} {
+					name := fmt.Sprintf("integrated_messages_%t_sse_%d", messages, consumers)
+					t.Run(name, func(t *testing.T) {
+						f := newT11Fixture(t, 5, "android.tap", t11Period, nil, nil, t23Workload(t, true, messages))
+						defer f.close(t)
+						f.observers(f.ctx, consumers, false)
+						t11Observe(t, f, r, name+"_warmup", t11ShortWarmup, false)
+						w := t11Observe(t, f, r, name, t11WindowDuration, true)
+						r.check(name+" messages", (w.PublisherMessages > 0) == messages, fmt.Sprintf("%d committed publisher events", w.PublisherMessages))
+						r.check(name+" capture work", w.Queries > 0, fmt.Sprintf("%d queries", w.Queries))
+						if consumers > 0 {
+							r.check(name+" delivery", (w.DeliveredPublisherFrames > 0) == messages, fmt.Sprintf("%d frames across %d consumers", w.DeliveredPublisherFrames, consumers))
+						}
+						if consumers == 1 {
+							t11Controls(t, f, r, 1)
+						}
+						t11Require(t, f.action(t.Context(), "CANCEL", constants.ExecutionCancelled))
+						r.check(name+" Cancel", t11LatencyP95(f.metrics.summary(false), "settle_cancel") <= 2000, "Healthy-loop terminal settlement <=2s")
+					})
+				}
+			}
+			return
+		}
 		for _, consumers := range []int{0, 1, 2} {
 			t.Run(fmt.Sprintf("W2_sse_%d", consumers), func(t *testing.T) {
 				f := newT11Fixture(t, 5, "android.tap", t11Period, nil, nil)
@@ -175,7 +212,11 @@ func TestLoopPerformanceAndroid(t *testing.T) {
 func TestLoopPerformanceSoak(t *testing.T) {
 	t11Run(t, "soak", func(t *testing.T, c t11Config, r *t11Recorder) {
 		// Deliberately not testing.T.Parallel: one run owns one fresh store and fixed consumers.
-		f := newT11Fixture(t, 5, "android.tap", t11Period, nil, nil)
+		var workload []t11Workload
+		if c.profile == "integrated" {
+			workload = append(workload, t23Workload(t, true, true))
+		}
+		f := newT11Fixture(t, 5, "android.tap", t11Period, nil, nil, workload...)
 		defer f.close(t)
 		f.observers(f.ctx, 1, false)
 		r.report.Notes = append(r.report.Notes, "Soak graph SHA256 "+f.graphHash)
@@ -210,6 +251,10 @@ func t11Observe(t *testing.T, f *t11Fixture, r *t11Recorder, name string, durati
 	ctx, cancel := context.WithTimeout(f.ctx, duration+t11ShutdownTimeout)
 	defer cancel()
 	before, visits := f.metrics.counts()
+	dispatches, queries, frames := f.device.dispatches.Load(), f.device.queries.Load(), f.publisherFrames.Load()
+	f.metrics.mu.Lock()
+	messages := f.metrics.messages
+	f.metrics.mu.Unlock()
 	f.metrics.summary(true)
 	started := time.Now()
 	ticker := time.NewTicker(time.Second)
@@ -252,13 +297,18 @@ func t11Observe(t *testing.T, f *t11Fixture, r *t11Recorder, name string, durati
 	t11Require(t, err)
 	t11Require(t, r.sample(name, s))
 	w := t11Window{Case: name, DurationSeconds: elapsed, PeakDBWALBytes: max(peakDBWAL, s.DatabaseBytes+s.WALBytes), SQLite: f.sqlite, VisitsPerSecond: float64(total-visits) / elapsed, Latency: latency, Storage: s}
+	f.metrics.mu.Lock()
+	w.PublisherMessages = f.metrics.messages - messages
+	f.metrics.mu.Unlock()
+	w.Profile, w.GraphSHA256, w.MessagesEnabled, w.Consumers = f.profile, f.graphHash, f.messages, f.consumers.Load()
+	w.Dispatches, w.Queries, w.DeliveredPublisherFrames = f.device.dispatches.Load()-dispatches, f.device.queries.Load()-queries, f.publisherFrames.Load()-frames
 	for _, member := range f.snapshot.DeviceExecutions {
 		w.CyclesPerSecond = append(w.CyclesPerSecond, float64(after[member.ID]-before[member.ID])/elapsed)
 	}
 	r.report.Windows = append(r.report.Windows, w)
 	if targets {
 		for i, rate := range w.CyclesPerSecond {
-			if f.device.period > 0 {
+			if f.device.period > 0 && f.profile == "core" {
 				r.check(name+" worker rate", rate*elapsed >= math.Floor(elapsed/t11Period.Seconds())-1, fmt.Sprintf("worker %d %.4f cycles/s", i+1, rate))
 			}
 			if f.device.dispatcher != nil {
@@ -278,7 +328,9 @@ func t11Observe(t *testing.T, f *t11Fixture, r *t11Recorder, name string, durati
 		}
 		// A short run may not fill the replay window. Only an exercised retention floor establishes plateau evidence.
 		if s.ReplayFloor > 0 {
-			r.check(name+" DB+WAL", w.PeakDBWALBytes <= t11StorageBudget, fmt.Sprintf("sampled peak %dB", w.PeakDBWALBytes))
+			if f.profile == "core" {
+				r.check(name+" DB+WAL", w.PeakDBWALBytes <= t11StorageBudget, fmt.Sprintf("sampled peak %dB", w.PeakDBWALBytes))
+			}
 			r.check(name+" event backlog", s.Events <= constants.EventRetention+constants.AttemptRetentionBacklogGoal, fmt.Sprintf("%d retained events", s.Events))
 			r.check(name+" eligible backlog", s.EligibleAttempts <= constants.AttemptRetentionBacklogGoal, fmt.Sprintf("%d eligible attempts", s.EligibleAttempts))
 		}

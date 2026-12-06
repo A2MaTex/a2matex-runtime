@@ -2,6 +2,7 @@ package adb
 
 import (
 	"context"
+	"encoding/base64"
 	"os"
 	"path/filepath"
 	"testing"
@@ -13,12 +14,19 @@ import (
 func TestDispatchInvokesResolvedADBWithE1(t *testing.T) {
 	binary := filepath.Join(t.TempDir(), "controlled adb")
 	const sample = "-A2MaTeX  'demo' \"double\" & $5 \\ \x60tick\x60 99%  "
+	const vietnamese = "  Sơn Tùng MTP '👋'  "
 	script := `#!/bin/sh
 if [ "$#" -eq 1 ] && [ "$1" = version ]; then
     printf 'Android Debug Bridge version 1.0.41\n'
     exit 0
 fi
 [ "$1" = -s ] && [ "$2" = '192.0.2.5:5555' ] && [ "$3" = shell ] && [ "$4" = -T ] || exit 1
+if [ "$5" = settings ]; then
+    shift 4
+    [ "$*" = 'settings --user current get secure default_input_method' ] || exit 1
+    printf 'com.android.adbkeyboard/.AdbIME\n'
+    exit 0
+fi
 if [ "$5" = cmd ]; then
     shift 4
     [ "$*" = 'cmd package resolve-activity --brief --user current -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p com.example.app' ] || exit 1
@@ -27,6 +35,11 @@ if [ "$5" = cmd ]; then
 fi
 if [ "$5" = am ]; then
     shift 4
+    if [ "$2" = broadcast ]; then
+        [ "$*" = 'am broadcast --user current -p com.android.adbkeyboard -a ADB_INPUT_B64 --es msg ` + base64.StdEncoding.EncodeToString([]byte(vietnamese)) + `' ] || exit 1
+        printf 'Broadcast completed: result=0\n'
+        exit 0
+    fi
     [ "$#" -eq 11 ] &&
         [ "$*" = "am start -W --user current -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n 'com.example.app/.MainActivity'" ] || exit 1
     printf 'Status: ok\nActivity: com.example.app/.MainActivity\nComplete\n'
@@ -75,6 +88,9 @@ esac
 		t.Fatal(err)
 	}
 	if err := dispatcher.Dispatch(ctx, "192.0.2.5:5555", InputTextCommand{Text: sample}); err != nil {
+		t.Fatal(err)
+	}
+	if err := dispatcher.Dispatch(ctx, "192.0.2.5:5555", InputTextCommand{Text: vietnamese}); err != nil {
 		t.Fatal(err)
 	}
 }

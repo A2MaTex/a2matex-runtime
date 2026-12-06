@@ -142,12 +142,20 @@ func (*baselineDevice) SelectorPoint(context.Context, string, string) (adb.TapCo
 	return adb.TapCommand{}, errors.New("absolute-pixel baseline must not query selectors")
 }
 
-type baselineSink struct{ delivered atomic.Uint64 }
+type baselineSink struct {
+	delivered atomic.Uint64
+	delivery  baselineLatency
+}
 
-func (s *baselineSink) Deliver(ctx context.Context, _ execution.Event) error {
+func (s *baselineSink) Deliver(ctx context.Context, event execution.Event) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	stamp, err := time.Parse(constants.ExecutionTimestampLayout, event.OccurredAt)
+	if err != nil {
+		return err
+	}
+	s.delivery.add(stamp)
 	s.delivered.Add(1)
 	return nil
 }
@@ -156,14 +164,17 @@ func (*baselineSink) Idle(ctx context.Context) error { return ctx.Err() }
 // One operation is a new admitted acyclic run, not a loop iteration or HTTP call.
 func BenchmarkRunnerBaseline(b *testing.B) {
 	for _, tc := range []struct {
-		name               string
-		devices, consumers int
-		subprocess         bool
+		name                 string
+		devices, consumers   int
+		subprocess, messages bool
 	}{
-		{"one", 1, 0, false},
-		{"five", 5, 0, false},
-		{"five_two_observers", 5, 2, false},
-		{"one_subprocess", 1, 0, true},
+		{"one", 1, 0, false, false},
+		{"five", 5, 0, false, false},
+		{"five_two_observers", 5, 2, false, false},
+		{"one_subprocess", 1, 0, true, false},
+		{"one_messages", 1, 0, false, true},
+		{"one_observer", 1, 1, false, false},
+		{"one_observer_messages", 1, 1, false, true},
 	} {
 		b.Run(tc.name, func(b *testing.B) {
 			root := b.TempDir()
@@ -202,7 +213,7 @@ func BenchmarkRunnerBaseline(b *testing.B) {
 					b.Error(err)
 				}
 			})
-			runner := baselineRunner(b, device, checkpoints)
+			runner := baselineRunner(b, device, checkpoints, tc.messages)
 			ctx, cancel := context.WithCancel(b.Context())
 			var consumers sync.WaitGroup
 			consumerErrors := make(chan error, tc.consumers)
@@ -270,6 +281,26 @@ func BenchmarkRunnerBaseline(b *testing.B) {
 			if err := maintenance.Shutdown(context.Background()); err != nil {
 				b.Fatal(err)
 			}
+			for {
+				removed, err := repo.PruneEvents(b.Context(), constants.EventRetention, constants.EventPruneBatchSize)
+				if err != nil {
+					b.Fatal(err)
+				}
+				if removed == 0 {
+					break
+				}
+			}
+			var position execution.AttemptSweepPosition
+			for {
+				pruned, err := repo.PruneAttempts(b.Context(), position)
+				if err != nil {
+					b.Fatal(err)
+				}
+				if pruned.End {
+					break
+				}
+				position = pruned.Next
+			}
 			runtime.GC()
 			runtime.ReadMemStats(&after)
 			checkpoints.begin.report(b, "begin")
@@ -278,6 +309,7 @@ func BenchmarkRunnerBaseline(b *testing.B) {
 			repo.body.report(b, "sql-body")
 			device.dispatch.report(b, "controlled-dispatch")
 			snapshot.report(b, "snapshot-read")
+			sink.delivery.report(b, "observer-delivery")
 			visits := float64(b.N * tc.devices * (2*baselinePairs + 2))
 			b.ReportMetric(visits/b.Elapsed().Seconds(), "visits/s")
 			b.ReportMetric(float64(b.N*tc.devices*baselinePairs)/b.Elapsed().Seconds(), "controlled-taps/s")
@@ -309,7 +341,7 @@ func baselineWrittenBytes() (uint64, bool) {
 	return 0, false
 }
 
-func baselineRunner(b *testing.B, device *baselineDevice, checkpoints *baselineCheckpoints) *Runner {
+func baselineRunner(b *testing.B, device *baselineDevice, checkpoints *baselineCheckpoints, messages bool) *Runner {
 	b.Helper()
 	catalog, err := nodecontract.NewDefaultRegistry()
 	if err != nil {
@@ -325,11 +357,17 @@ func baselineRunner(b *testing.B, device *baselineDevice, checkpoints *baselineC
 		b.Fatal(err)
 	}
 	doc := baselineDocument()
+	if messages {
+		doc.MinimumRuntimeVersion = "0.3.0"
+		for i := range doc.Nodes {
+			doc.Nodes[i].Messages = &ir.NodeMessages{Success: "Step completed"}
+		}
+	}
 	raw, err := json.Marshal(doc)
 	if err != nil {
 		b.Fatal(err)
 	}
-	validator, err := runtimeir.New(catalog, handlers, "0.1.0")
+	validator, err := runtimeir.New(catalog, handlers, "0.3.0")
 	if err != nil {
 		b.Fatal(err)
 	}

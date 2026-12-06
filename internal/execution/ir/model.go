@@ -21,15 +21,16 @@ type Metadata struct {
 }
 
 type Node struct {
-	ID             string      `json:"id"`
-	Type           string      `json:"type"`
-	RuntimeHandler string      `json:"runtimeHandler"`
-	Config         Object      `json:"config"`
-	Inputs         Object      `json:"inputs"`
-	TimeoutMS      int64       `json:"timeoutMs"`
-	PostDelayMS    int64       `json:"postDelayMs,omitempty"`
-	RetryPolicy    RetryPolicy `json:"retryPolicy"`
-	ErrorPolicy    string      `json:"errorPolicy"`
+	Messages       *NodeMessages `json:"messages,omitempty"`
+	ID             string        `json:"id"`
+	Type           string        `json:"type"`
+	RuntimeHandler string        `json:"runtimeHandler"`
+	Config         Object        `json:"config"`
+	Inputs         Object        `json:"inputs"`
+	TimeoutMS      int64         `json:"timeoutMs"`
+	PostDelayMS    int64         `json:"postDelayMs,omitempty"`
+	RetryPolicy    RetryPolicy   `json:"retryPolicy"`
+	ErrorPolicy    string        `json:"errorPolicy"`
 }
 
 type RetryPolicy struct {

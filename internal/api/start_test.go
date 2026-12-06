@@ -15,6 +15,7 @@ import (
 	"time"
 
 	attemptapi "github.com/A2MaTex/a2matex-runtime/internal/api/attempts"
+	eventapi "github.com/A2MaTex/a2matex-runtime/internal/api/events"
 	"github.com/A2MaTex/a2matex-runtime/internal/api/runs"
 	"github.com/A2MaTex/a2matex-runtime/internal/api/workflowvalidation"
 	"github.com/A2MaTex/a2matex-runtime/internal/auth"
@@ -32,6 +33,7 @@ import (
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/switcher"
 	"github.com/A2MaTex/a2matex-runtime/internal/platform/adb"
 	"github.com/A2MaTex/a2matex-runtime/internal/services"
+	"github.com/A2MaTex/a2matex-runtime/internal/services/eventdelivery"
 	"github.com/A2MaTex/a2matex-runtime/internal/services/executionlifecycle"
 	"github.com/A2MaTex/a2matex-runtime/internal/services/runadmission"
 	"github.com/A2MaTex/a2matex-runtime/internal/validation"
@@ -294,7 +296,7 @@ func startStore(t *testing.T, tapHandlers ...registry.Handler) *startFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	starter, err := runadmission.NewStarter(admission, f.repo, f.lifetime)
+	starter, err := runadmission.NewStarter(admission, f.lifetime)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -304,7 +306,7 @@ func startStore(t *testing.T, tapHandlers ...registry.Handler) *startFixture {
 	}
 	f.token = session.ConnectionToken()
 	f.router = newRouter(buildinfo.Current(), session, workflowvalidation.NewHandler(validationservice.New(catalog)), nil,
-		runs.NewHandler(f.repo, starter, f.lifetime), attemptapi.NewHandler(f.repo), nil, nil, handlers.SupportedNodes(), slog.New(slog.NewJSONHandler(&f.logs, nil)), nil, nil, nil)
+		runs.NewHandler(f.repo, starter, f.lifetime), attemptapi.NewHandler(f.repo), nil, eventapi.NewHandler(eventdelivery.New(f.repo), slog.New(slog.NewJSONHandler(&f.logs, nil))), handlers.SupportedNodes(), slog.New(slog.NewJSONHandler(&f.logs, nil)), nil, nil, nil)
 	raw, err := os.ReadFile("../execution/runner/testdata/workflow.json")
 	if err != nil {
 		t.Fatal(err)

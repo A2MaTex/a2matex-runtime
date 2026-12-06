@@ -50,7 +50,8 @@ func TestInputTextRegisteredHandler(t *testing.T) {
 
 	const text = "  A2MaTeX 'demo' & $5  "
 	longText := strings.Repeat("x", constants.MaxAndroidInputTextLength)
-	for _, value := range []string{"", text, longText} {
+	values := []string{text, longText, "Sơn Tùng MTP", "So\u031bn Tu\u0300ng 👋", strings.Repeat("ộ", constants.MaxAndroidInputTextLength/len("ộ"))}
+	for _, value := range append([]string{""}, values...) {
 		binding, err := json.Marshal(value)
 		if err != nil {
 			t.Fatal(err)
@@ -60,8 +61,13 @@ func TestInputTextRegisteredHandler(t *testing.T) {
 			t.Fatalf("output = %#v, error = %v, want empty output", output, err)
 		}
 	}
-	if len(dispatched) != 2 || dispatched[0] != (adb.InputTextCommand{Text: text}) || dispatched[1] != (adb.InputTextCommand{Text: longText}) {
+	if len(dispatched) != len(values) {
 		t.Fatal("expected exactly one typed dispatch for each nonempty binding")
+	}
+	for index, value := range values {
+		if dispatched[index] != (adb.InputTextCommand{Text: value}) {
+			t.Fatal("Input Text changed the resolved text")
+		}
 	}
 }
 
@@ -82,10 +88,11 @@ func TestInputTextRejectsUnsupportedInputBeforeDispatch(t *testing.T) {
 		{name: "extra field", inputs: `{"text":"hello","clear":true}`, operation: "validate_inputs", reason: "unexpected_input_fields"},
 		{name: "extra config", inputs: `{"text":"hello"}`, operation: "validate_inputs", reason: "unexpected_config_fields", config: map[string]json.RawMessage{"clear": json.RawMessage(`true`)}},
 		{name: "literal percent sequence", inputs: `{"text":"prefix-%s"}`, operation: "validate_input_text", reason: "unsupported_percent_sequence"},
-		{name: "Unicode", inputs: `{"text":"café"}`, operation: "validate_input_text", reason: "unsupported_character"},
+		{name: "DEL", inputs: `{"text":"\u007f"}`, operation: "validate_input_text", reason: "unsupported_character"},
 		{name: "line break", inputs: `{"text":"one\ntwo"}`, operation: "validate_input_text", reason: "unsupported_character"},
 		{name: "NUL", inputs: `{"text":"\u0000"}`, operation: "validate_input_text", reason: "unsupported_character"},
 		{name: "oversized", inputs: `{"text":"` + strings.Repeat("x", constants.MaxAndroidInputTextLength+1) + `"}`, operation: "validate_input_text", reason: "text_too_long"},
+		{name: "oversized Unicode bytes", inputs: `{"text":"` + strings.Repeat("ộ", constants.MaxAndroidInputTextLength/len("ộ")+1) + `"}`, operation: "validate_input_text", reason: "text_too_long"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			call := registry.Invocation{ADBSerial: "emulator-5554", Config: tc.config}

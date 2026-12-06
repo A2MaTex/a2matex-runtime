@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -37,6 +38,60 @@ func beginFixture(admission execution.Admission, device, id int) execution.Begin
 func finishFixture(begin execution.BeginAttemptRequest) execution.FinishAttemptRequest {
 	return execution.FinishAttemptRequest{AttemptRef: begin.AttemptRef, Status: constants.ExecutionSucceeded,
 		Output: json.RawMessage(`{}`), Now: begin.Now.Add(time.Second)}
+}
+
+func TestPublisherMessagesOrderingDuplicateAndPruning(t *testing.T) {
+	repo, service, admission := checkpointFixture(t, 2)
+	for i := range admission.Devices {
+		begin := beginFixture(admission, i, 50+i)
+		if _, err := service.BeginAttempt(t.Context(), begin); err != nil {
+			t.Fatal(err)
+		}
+		finish := finishFixture(begin)
+		finish.PublisherMessage = &execution.PublisherMessage{Outcome: constants.PublisherOutcomeSuccess, Message: "same text 👋"}
+		if _, err := service.FinishAttempt(t.Context(), finish); err != nil {
+			t.Fatal(err)
+		}
+		finish.PublisherMessage.Message = "duplicate must not replace"
+		if result, err := service.FinishAttempt(t.Context(), finish); err != nil || result.Disposition != constants.CheckpointAlreadyFinalized {
+			t.Fatal(result, err)
+		}
+	}
+	page, err := repo.ReplayEvents(t.Context(), 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	messages := 0
+	for i, event := range page.Events {
+		if event.Type != constants.EventPublisherMessage {
+			continue
+		}
+		messages++
+		if event.NodeAttemptID != "" || event.NodeID != "" || i == 0 || page.Events[i-1].Type != constants.EventAttemptStateChanged ||
+			strings.Contains(string(event.Payload), "duplicate") || page.Events[i+1].Type != constants.EventDeviceStateChanged {
+			t.Fatal("invalid publisher order/privacy", event)
+		}
+	}
+	if messages != 2 || page.Events[len(page.Events)-1].Type != constants.EventRunGroupStateChanged {
+		t.Fatal("missing final message/order", page)
+	}
+	before := page.State.Watermark
+	for {
+		removed, err := repo.PruneEvents(t.Context(), 2, constants.EventPruneBatchSize)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if removed == 0 {
+			break
+		}
+	}
+	state, err := repo.EventWatermark(t.Context())
+	if err != nil || state.Watermark != before || state.Floor == 0 {
+		t.Fatal(state, err)
+	}
+	if _, err := repo.ReplayEvents(t.Context(), 1, 0); !errors.Is(err, xerror.ErrEventCursorExpired) {
+		t.Fatal("expired history accepted", err)
+	}
 }
 
 func requireBegin(t *testing.T, s *services.CheckpointService, request execution.BeginAttemptRequest, sequence int64, cursor string) {
@@ -296,7 +351,9 @@ func TestCheckpointFinishRollsBackAndStopsDispatch(t *testing.T) {
 			}
 			injectCheckpointFault(t, repo, failure.trigger)
 			wakeup := repo.EventWakeup()
-			result, err := service.FinishAttempt(t.Context(), finishFixture(begin))
+			finish := finishFixture(begin)
+			finish.PublisherMessage = &execution.PublisherMessage{Outcome: constants.PublisherOutcomeSuccess, Message: "never expose rollback"}
+			result, err := service.FinishAttempt(t.Context(), finish)
 			if !errors.Is(err, xerror.ErrCheckpointFatal) || !errors.Is(err, xerror.ErrExecutionPersistence) || result.Disposition != "" {
 				t.Fatalf("finish should stop the run: %+v, %v", result, err)
 			}
@@ -458,7 +515,8 @@ func TestCheckpointReconcilesCommittedResultOnce(t *testing.T) {
 	}
 	wakeup := repo.EventWakeup()
 	finish := finishFixture(begin)
-	requireFinish(t, service, finish, 1, "7")
+	finish.PublisherMessage = &execution.PublisherMessage{Outcome: constants.PublisherOutcomeSuccess, Message: "confirmed once"}
+	requireFinish(t, service, finish, 1, "8")
 	if uncertain.readbacks != 2 {
 		t.Fatalf("finish readbacks: %d", uncertain.readbacks-1)
 	}
@@ -471,7 +529,7 @@ func TestCheckpointReconcilesCommittedResultOnce(t *testing.T) {
 		t.Fatalf("duplicate reconciled completion: %+v, %v, %d readbacks", result, err, uncertain.readbacks)
 	}
 	page, err := repo.ReplayEvents(t.Context(), 4, 0)
-	if err != nil || len(page.Events) != 3 || page.State.Watermark != 7 {
+	if err != nil || len(page.Events) != 4 || page.State.Watermark != 8 || page.Events[1].Type != constants.EventPublisherMessage {
 		t.Fatalf("reconciliation rewrote events: %+v, %v", page, err)
 	}
 }

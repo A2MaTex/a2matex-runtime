@@ -1,0 +1,73 @@
+{
+  "editorGraph": {
+    "schemaVersion": 1,
+    "entryNodeId": "start",
+    "nodes": [
+      {
+        "id": "start",
+        "type": "flow.start",
+        "config": {},
+        "bindings": {},
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 0,
+          "y": 0,
+          "name": "start"
+        }
+      },
+      {
+        "id": "body",
+        "type": "flow.delay",
+        "config": {},
+        "bindings": {
+          "durationMs": {
+            "kind": "FLOW_VARIABLE",
+            "name": "missingDuration"
+          }
+        },
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 0,
+          "y": 0,
+          "name": "body"
+        },
+        "messages": {
+          "success": "Delay completed",
+          "failure": "The delay input was unavailable"
+        }
+      },
+      {
+        "id": "end",
+        "type": "flow.end",
+        "config": {},
+        "bindings": {},
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 0,
+          "y": 0,
+          "name": "end"
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "entry",
+        "sourceNodeId": "start",
+        "sourcePort": "success",
+        "targetNodeId": "body"
+      },
+      {
+        "id": "exit",
+        "sourceNodeId": "body",
+        "sourcePort": "success",
+        "targetNodeId": "end"
+      }
+    ]
+  },
+  "inputSchema": {
+    "type": "object",
+    "properties": {},
+    "required": [],
+    "additionalProperties": false
+  }
+}

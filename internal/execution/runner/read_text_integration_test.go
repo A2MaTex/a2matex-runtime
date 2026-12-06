@@ -33,7 +33,7 @@ func TestReadTextCommittedOutputBindings(t *testing.T) {
 		name, text string
 		oversized  bool
 	}{
-		{"text", " 1250 & gold ", false}, {"empty", "", false}, {"oversized", strings.Repeat("x", constants.MaxEventBytes), true},
+		{"text", " 1250 & gold ", false}, {"Vietnamese", "Sơn Tùng MTP", false}, {"empty", "", false}, {"oversized", strings.Repeat("x", constants.MaxEventBytes), true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			doc := document(t)

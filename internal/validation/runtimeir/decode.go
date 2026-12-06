@@ -107,7 +107,7 @@ func (c *checks) node(raw json.RawMessage, index int) ir.Node {
 	if object == nil {
 		return ir.Node{}
 	}
-	c.keys(object, path, "id", "type", "runtimeHandler", "config", "inputs", "timeoutMs", "retryPolicy", "errorPolicy", "postDelayMs")
+	c.keys(object, path, "id", "type", "runtimeHandler", "config", "inputs", "timeoutMs", "retryPolicy", "errorPolicy", "postDelayMs", "messages")
 	node := ir.Node{
 		ID:             c.identifier(object["id"], appendPath(path, "id")),
 		Type:           c.string(object["type"], appendPath(path, "type"), ir.ValidCode),
@@ -119,6 +119,15 @@ func (c *checks) node(raw json.RawMessage, index int) ir.Node {
 			return value == constants.ErrorPolicyStop || value == constants.ErrorPolicyErrorBranch
 		}),
 	}
+	messages, issues := ir.DecodeNodeMessages(object["messages"])
+	for _, field := range issues {
+		p := appendPath(path, "messages")
+		if field != "" {
+			p = appendPath(p, field)
+		}
+		c.contract(p)
+	}
+	node.Messages = messages
 	if raw, present := object["postDelayMs"]; present {
 		node.PostDelayMS = c.integer(raw, appendPath(path, "postDelayMs"), 0, constants.MaxNodePostDelayMS)
 	}

@@ -77,7 +77,37 @@ func (c *Coordinator) completion(ctx context.Context, request Request, observati
 			return execution.FinishAttemptRequest{}, outcomes.Result{}, attemptError("attempt_finish_unconfirmed", xerror.ErrAttemptInvalid)
 		}
 	}
+	finish.PublisherMessage = selectPublisherMessage(ctx, request, observation, control, outcome, decision)
 	return finish, outcome, nil
+}
+
+func selectPublisherMessage(ctx context.Context, request Request, observation invocation.Observation,
+	control Control, outcome outcomes.Result, retry *execution.RetryDecision,
+) *execution.PublisherMessage {
+	policy := request.Node.Messages
+	if policy == nil || retry != nil || control.GroupCancellation || ctx.Err() != nil || observation.ParentError != nil {
+		return nil
+	}
+	if outcome.Error != nil && (outcome.Error.Code == constants.InternalError || outcome.Error.Code == constants.PersistenceFailed) {
+		return nil
+	}
+	var message execution.PublisherMessage
+	switch outcome.Status {
+	case constants.ExecutionSucceeded:
+		message.Outcome, message.Message = constants.PublisherOutcomeSuccess, policy.Success
+	case constants.ExecutionFailed, constants.ExecutionTimedOut:
+		// A parent deadline is a lifecycle stop; device failures can also set Stop.
+		if outcome.Status == constants.ExecutionTimedOut && outcome.Stop {
+			return nil
+		}
+		message.Outcome, message.Message = constants.PublisherOutcomeFailure, policy.Failure
+	default:
+		return nil
+	}
+	if message.Message == "" {
+		return nil
+	}
+	return &message
 }
 
 func normalize(ctx context.Context, observation invocation.Observation, checked json.RawMessage, stageError error, control Control) outcomes.Result {

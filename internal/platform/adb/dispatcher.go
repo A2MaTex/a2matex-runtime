@@ -25,9 +25,14 @@ func (d *Dispatcher) Dispatch(ctx context.Context, serial string, command Device
 	if err := ctx.Err(); err != nil {
 		return xerror.WithOperation("check_attempt", err)
 	}
-	if input, ok := command.(InputTextCommand); ok && input.Text == "" {
-		_, err := checkDispatchContext(ctx, serial)
-		return err
+	if input, ok := command.(InputTextCommand); ok {
+		if input.Text == "" {
+			_, err := checkDispatchContext(ctx, serial)
+			return err
+		}
+		if input.requiresIME() {
+			return d.inputUnicode(ctx, serial, input)
+		}
 	}
 	if launch, ok := command.(LaunchAppCommand); ok {
 		return d.launchApp(ctx, serial, launch)

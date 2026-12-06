@@ -207,3 +207,56 @@ harness does not replace the Backend authorization flow or add Product SSE.
 
 See the [implementation and acceptance specification](../../../a2matex-plan/workflow_automation_improvements/t11_loop_performance_and_soak.md)
 for the unchanged thresholds and evidence checklist. Runtime remains 0.2.0.
+
+## Integrated automation profile
+
+The default `A2MATEX_T11_PROFILE=core` preserves the existing Tap/Switch baseline.
+`integrated` adds the actual Check Element, Read Text and Set Variable handlers,
+100 ms Tap post-delay and the combined Switch loop from [the editable example](../t23/README.md).
+Its query adapter is controlled test data; it sends no Android commands.
+
+Run the integrated short matrix from the Runtime directory:
+
+```bash
+A2MATEX_T11_MODE=short A2MATEX_T11_PROFILE=integrated go test -buildvcs=false ./internal/api \
+  -run '^TestLoopPerformanceShort$' -count=1 -timeout=30m -v
+```
+
+PowerShell:
+
+```powershell
+$env:A2MATEX_T11_MODE = "short"
+$env:A2MATEX_T11_PROFILE = "integrated"
+try {
+  go test -buildvcs=false ./internal/api -run "^TestLoopPerformanceShort$" -count=1 -timeout=30m -v
+} finally {
+  Remove-Item Env:A2MATEX_T11_MODE
+  Remove-Item Env:A2MATEX_T11_PROFILE
+}
+```
+
+The matrix uses five controlled workers, messages disabled/enabled and zero/one/
+two SSE consumers. Each combination has 30 seconds warm-up and 60 seconds measured:
+about nine minutes plus controls/cleanup. A core short run is separate; do not run
+both concurrently or overlap them with builds/race tests.
+
+The report adds Profile, GraphSHA256, MessagesEnabled, Consumers, dispatch/query/
+committed-message counts and delivered publisher frames per window. Delivered
+frames are summed across consumers; two readers can legitimately receive two
+frames for the same committed message. Query timing and SSE delivery timing use
+bounded distributions. SSE age includes stored timestamp quantization and local
+client work; it is not Android business-action latency.
+
+The integrated profile reports its achieved cycle rate without applying the
+unpaced real-Android five-Tap/s target to a graph that intentionally waits and
+captures. Shared latency/backlog/control checks remain visible. The 64 MiB fresh
+core DB/WAL target is not silently redefined as a universal integrated storage
+quota; inspect physical writes, reusable pages and retained-reference mix.
+
+For a separately scheduled sustained run, the same integrated profile can be
+selected with the existing explicit `soak` mode and 8h–12h duration configuration.
+It keeps messages enabled and one reader throughout. Its 15-minute warm-up,
+first/last steady-hour heap comparison and end controls remain required. No
+ordinary acceptance or short command starts that run. Integrated with no mode,
+unknown profiles and integrated Android mode reject; real-device combined testing
+uses the explicit API workflow rather than inferred selectors.

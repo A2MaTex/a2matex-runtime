@@ -105,7 +105,8 @@ func (s *Service) buildIR(graph *editorgraph.Graph, inputSchema json.RawMessage,
 		}
 
 		compiled := ir.Node{
-			ID: node.ID, Type: node.Type, RuntimeHandler: definition.RuntimeHandler,
+			Messages: node.Messages.Canonical(),
+			ID:       node.ID, Type: node.Type, RuntimeHandler: definition.RuntimeHandler,
 			Config: node.Config, Inputs: make(ir.Object, len(node.Bindings)),
 			ErrorPolicy: node.ErrorPolicy, TimeoutMS: definition.DefaultTimeoutMS,
 			RetryPolicy: ir.RetryPolicy{MaxAttempts: 1},

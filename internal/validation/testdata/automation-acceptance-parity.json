@@ -1,0 +1,28 @@
+{
+  "backendCommit": "5ac21b61b43646001e6497f18560dc366c71e310",
+  "method": "Actual WorkflowCompilerService.compileWorkflow using BASIC_NODE_DEFINITIONS, repository mocked, no database; recursive key-sorted Runtime IR JSON SHA-256",
+  "cases": [
+    {
+      "source": "compile-integrated-loop.json",
+      "sourceSHA256": "9663eead757ca6f5c6c21bc36b55e9d779d1ac9931dd632605eddba6b4b7396b",
+      "runtimeIrCanonicalSHA256": "d2233d7f3ee6c242840228984275b1f7a3ef914b26b9636f05bcac5c6bddb923",
+      "validation": {
+        "status": "VALID",
+        "errors": [],
+        "warnings": [],
+        "truncated": false
+      }
+    },
+    {
+      "source": "compile-forever-loop.json",
+      "sourceSHA256": "b542258f2c43972fac2d378589e58fcc5306f86ac164a01eda37276c6867bcb4",
+      "runtimeIrCanonicalSHA256": "0a70a0c836ab09b6fe5d120cb20fbb6647589bf8ab4cacb02ef20c0096a62e71",
+      "validation": {
+        "status": "VALID",
+        "errors": [],
+        "warnings": [],
+        "truncated": false
+      }
+    }
+  ]
+}

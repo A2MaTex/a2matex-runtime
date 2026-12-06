@@ -80,7 +80,6 @@ func initializeAppWithOwner(cfg config.Config, info buildinfo.Info, owner *disco
 		runs.NewHandler,
 		newRunAdmission,
 		wire.Bind(new(runadmission.Admitter), new(*runadmission.Service)),
-		wire.Bind(new(runadmission.SnapshotReader), new(*repositories.ExecutionRepository)),
 		wire.Bind(new(runadmission.ExecutionOwner), new(*executionlifecycle.Service)),
 		runadmission.NewStarter,
 		wire.Bind(new(runs.Starter), new(*runadmission.StartService)),

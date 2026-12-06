@@ -75,7 +75,11 @@ func (s *ExecutionRepository) Admit(ctx context.Context, admission execution.Adm
 		if err := insertAdmission(ctx, tx, admission); err != nil {
 			return err
 		}
-		result = execution.AdmissionResult{Disposition: constants.AdmissionCreated, RunGroupID: admission.RunGroupID}
+		var snapshot execution.Snapshot
+		if err := readSnapshot(ctx, tx, &snapshot, runColumns+"WHERE id = ?", admission.RunGroupID); err != nil {
+			return err
+		}
+		result = execution.AdmissionResult{Disposition: constants.AdmissionCreated, RunGroupID: admission.RunGroupID, Snapshot: &snapshot}
 		return nil
 	})
 	if err != nil {

@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"unicode/utf8"
 
+	"github.com/A2MaTex/a2matex-runtime/internal/execution/ir"
 	"github.com/A2MaTex/a2matex-runtime/pkg/constants"
 )
 
@@ -33,6 +34,9 @@ func ValidEvent(event PendingEvent) bool {
 	status := stringField(fields["status"])
 	valid := false
 	switch event.Type {
+	case constants.EventPublisherMessage:
+		message, ok := ir.DecodeNodeMessage(fields["message"])
+		valid = len(fields) == 2 && ok && (PublisherMessage{Outcome: stringField(fields["outcome"]), Message: message}).Valid()
 	case constants.EventRunGroupStateChanged:
 		valid = len(fields) == 1 && oneOf(status, "RUNNING", "PAUSED", "SUCCEEDED", "FAILED", "CANCELLED", "INTERRUPTED")
 	case constants.EventDeviceStateChanged:

@@ -56,8 +56,8 @@ type Rejection struct {
 	Unavailable []services.DeviceSelectionIssue
 }
 
-// Result has Work only for CREATED, Snapshot only for EXISTING, and Rejection
-// only for expected validation/readiness rejection. Errors return a zero Result.
+// Result has Work and a frozen Snapshot for CREATED, a current Snapshot for
+// EXISTING, and Rejection only for validation/readiness rejection. Errors return a zero Result.
 type Result struct {
 	Disposition constants.AdmissionDisposition
 	RunGroupID  string

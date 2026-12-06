@@ -22,6 +22,109 @@ import (
 
 const backendReferenceCommit = "f7e6ef8b89c8d1b5a70e1d921fdae022b8aa75e8"
 
+func TestPublisherMessageBackendParity(t *testing.T) {
+	for _, name := range []string{"compile-messages", "compile-failure", "compile-loop-messages"} {
+		t.Run("editable-example/"+name, func(t *testing.T) {
+			data, err := os.ReadFile("../../../examples/t22/" + name + ".json")
+			if err != nil {
+				t.Fatal(err)
+			}
+			var input struct{ EditorGraph, InputSchema json.RawMessage }
+			if err := json.Unmarshal(data, &input); err != nil {
+				t.Fatal(err)
+			}
+			result, err := defaultService(t).Compile(input.EditorGraph, input.InputSchema)
+			if err != nil || result.Validation.Status != validation.StatusValid {
+				t.Fatal(result, err)
+			}
+		})
+	}
+	data, err := os.ReadFile("../testdata/publisher-message-parity.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fixture struct {
+		Graphs      map[string]map[string]json.RawMessage
+		InputSchema json.RawMessage
+		Cases       []struct {
+			Name, Graph, NodeID, DefinitionMinimumVersion, ExpectedMinimumRuntimeVersion string
+			Messages, ExpectedMessages, PostDelayMS                                      json.RawMessage
+			ExpectedDiagnostics                                                          []struct {
+				Code validation.Code
+				Path validation.Path
+			}
+		}
+	}
+	if err := json.Unmarshal(data, &fixture); err != nil {
+		t.Fatal(err)
+	}
+	compiler := defaultService(t)
+	for _, tc := range fixture.Cases {
+		t.Run(tc.Name, func(t *testing.T) {
+			if tc.DefinitionMinimumVersion != "" {
+				policy, issues := ir.DecodeNodeMessages(tc.Messages)
+				if len(issues) != 0 || (ir.Node{Messages: policy}).MinimumRuntimeVersion(tc.DefinitionMinimumVersion) != tc.ExpectedMinimumRuntimeVersion {
+					t.Fatal("message lowered definition floor")
+				}
+				return
+			}
+			graph := make(map[string]json.RawMessage)
+			for key, value := range fixture.Graphs[tc.Graph] {
+				graph[key] = value
+			}
+			var nodes []map[string]json.RawMessage
+			if err := json.Unmarshal(graph["nodes"], &nodes); err != nil {
+				t.Fatal(err)
+			}
+			for _, node := range nodes {
+				if string(node["id"]) == strconv.Quote(tc.NodeID) {
+					if tc.Messages != nil {
+						node["messages"] = tc.Messages
+					}
+					if tc.PostDelayMS != nil {
+						node["postDelayMs"] = tc.PostDelayMS
+					}
+				}
+			}
+			graph["nodes"], _ = json.Marshal(nodes)
+			raw, _ := json.Marshal(graph)
+			got, err := compiler.Compile(raw, fixture.InputSchema)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(tc.ExpectedDiagnostics) != 0 {
+				if got.Validation.Status != validation.StatusInvalid || len(got.RuntimeIR) != 0 || len(got.Validation.Errors) != len(tc.ExpectedDiagnostics) {
+					t.Fatal(got)
+				}
+				for i, want := range tc.ExpectedDiagnostics {
+					a, _ := json.Marshal(got.Validation.Errors[i].Path)
+					b, _ := json.Marshal(want.Path)
+					if got.Validation.Errors[i].Code != want.Code || !bytes.Equal(a, b) {
+						t.Fatal(got.Validation)
+					}
+				}
+				return
+			}
+			var document ir.Document
+			if got.Validation.Status != validation.StatusValid || json.Unmarshal(got.RuntimeIR, &document) != nil || document.MinimumRuntimeVersion != tc.ExpectedMinimumRuntimeVersion {
+				t.Fatal(got)
+			}
+			for _, node := range document.Nodes {
+				if node.ID != tc.NodeID {
+					continue
+				}
+				var expected *ir.NodeMessages
+				if tc.ExpectedMessages != nil {
+					json.Unmarshal(tc.ExpectedMessages, &expected)
+				}
+				if !reflect.DeepEqual(node.Messages, expected) {
+					t.Fatal(node.Messages, expected)
+				}
+			}
+		})
+	}
+}
+
 func TestPostDelayBackendParity(t *testing.T) {
 	// Exact T12 fixture from Backend 7ef3e84; its digest also seals any local source changes.
 	data, err := os.ReadFile("../testdata/post-delay-parity.json")

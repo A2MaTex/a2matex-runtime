@@ -68,6 +68,15 @@ const (
 	AndroidKeyHome   = "KEYCODE_HOME"
 )
 
+// Unicode text is delivered through the explicitly selected Android helper IME.
+const (
+	AndroidUnicodeIMEPackage = "com.android.adbkeyboard"
+	AndroidUnicodeIME        = AndroidUnicodeIMEPackage + "/.AdbIME"
+	AndroidUnicodeIMEFull    = AndroidUnicodeIMEPackage + "/" + AndroidUnicodeIMEPackage + ".AdbIME"
+	AndroidUnicodeIMEAction  = "ADB_INPUT_B64"
+	AndroidBroadcastSuccess  = "Broadcast completed: result=0"
+)
+
 // AndroidKeyCodes returns the supported catalog values without sharing mutable state.
 func AndroidKeyCodes() []string {
 	return []string{AndroidKeyEnter, AndroidKeySearch, AndroidKeyTab, AndroidKeyBack, AndroidKeyHome}
