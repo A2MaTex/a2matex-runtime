@@ -80,7 +80,7 @@ func decodeNode(raw json.RawMessage, index int, diagnostics *[]validation.Diagno
 		*diagnostics = append(*diagnostics, contractDiagnostic(base))
 		return Node{}, false
 	}
-	unknownFields(object, []string{"id", "type", "config", "bindings", "errorPolicy", "editor", "timeoutMs", "retryPolicy", "postDelayMs"}, base, diagnostics)
+	unknownFields(object, []string{"id", "type", "config", "bindings", "errorPolicy", "editor", "timeoutMs", "retryPolicy", "postDelayMs", "messages"}, base, diagnostics)
 	valid := true
 
 	id, ok := decodeIdentifier(object["id"])
@@ -114,6 +114,15 @@ func decodeNode(raw json.RawMessage, index int, diagnostics *[]validation.Diagno
 		valid = false
 	}
 
+	messages, messageIssues := ir.DecodeNodeMessages(object["messages"])
+	for _, field := range messageIssues {
+		path := appendPath(base, "messages")
+		if field != "" {
+			path = appendPath(path, field)
+		}
+		*diagnostics = append(*diagnostics, contractDiagnostic(path))
+		valid = false
+	}
 	timeout := decodeOptionalBoundedInteger(object["timeoutMs"], 1, validation.NodeTimeoutMaxMS, appendPath(base, "timeoutMs"), diagnostics)
 	postDelay := decodeOptionalBoundedInteger(object["postDelayMs"], 0, constants.MaxNodePostDelayMS, appendPath(base, "postDelayMs"), diagnostics)
 	var retry *RetryPolicy
@@ -129,7 +138,7 @@ func decodeNode(raw json.RawMessage, index int, diagnostics *[]validation.Diagno
 			*diagnostics = append(*diagnostics, contractDiagnostic(path))
 		}
 	}
-	return Node{ID: id, Type: nodeType, Config: config, Bindings: bindings, ErrorPolicy: policy, Editor: editor, TimeoutMS: timeout, PostDelayMS: postDelay, RetryPolicy: retry}, valid
+	return Node{Messages: messages, ID: id, Type: nodeType, Config: config, Bindings: bindings, ErrorPolicy: policy, Editor: editor, TimeoutMS: timeout, PostDelayMS: postDelay, RetryPolicy: retry}, valid
 }
 
 func decodeOptionalBoundedInteger(raw json.RawMessage, min, max int64, path validation.Path, diagnostics *[]validation.Diagnostic) *int64 {

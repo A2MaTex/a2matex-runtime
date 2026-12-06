@@ -48,7 +48,8 @@ func TestAdmissionSnapshotAndIdempotency(t *testing.T) {
 	if _, err := s.ActiveSnapshot(ctx); !errors.Is(err, xerror.ErrExecutionNotFound) {
 		t.Fatalf("empty active snapshot: %v", err)
 	}
-	if got, err := s.Admit(ctx, admission); err != nil || got != (execution.AdmissionResult{Disposition: constants.AdmissionCreated, RunGroupID: admission.RunGroupID}) {
+	if got, err := s.Admit(ctx, admission); err != nil || got.Disposition != constants.AdmissionCreated || got.RunGroupID != admission.RunGroupID ||
+		got.Snapshot == nil || got.Snapshot.Cursor != "3" || got.Snapshot.RunGroup.Summary.Queued != 2 {
 		t.Fatalf("new admission: %+v, %v", got, err)
 	}
 	if got, err := s.Admit(ctx, execution.Admission{RequestID: admission.RequestID}); err != nil || got != (execution.AdmissionResult{Disposition: constants.AdmissionExisting, RunGroupID: admission.RunGroupID}) {

@@ -61,3 +61,29 @@ registry inventory expectations were adapted. The five source-derived keys and
 unchanged Back/Home handlers were additionally dispatched through the existing
 smoke runner against a controlled executable. This does not establish full new
 Editor Graph/IR diagnostic parity or native/live-device acceptance.
+
+## T22 publisher-message parity — 2026-12-06
+
+`publisher-message-parity.json` is an exact byte copy of Backend
+`src/routes/workflow-validation/test/fixtures/publisher-message-parity.json` from
+its inspected T20 working checkout. It contains 20 compiler cases and six UTF-8
+boundary recipes. Tests preserve raw JSON surrogate escapes; they do not decode
+invalid Unicode through an intermediate Go string or require a Backend checkout.
+
+The shared Runtime policy has a 1024-byte decoded UTF-8 limit per outcome. Empty
+outcomes are omitted canonically; nonempty policy independently requires Runtime
+0.3.0. Source/editor metadata flexibility and installed catalog definitions are
+unchanged. Raw IR admission independently checks messages and the version floor.
+
+## Combined automation acceptance
+
+`automation-acceptance-parity.json` records actual Backend compilation of the
+conditional and forever requests in `examples/t23/`. It names the inspected
+Backend commit and stores the source SHA-256 plus the complete Runtime IR's
+recursive-key-sorted JSON SHA-256. The API acceptance test compiles the same
+requests through Runtime HTTP and compares those independent expectations.
+Source checks normalize CRLF to LF so Windows checkout line endings do not change
+the expected semantic comparison; measurement reports retain actual source hashes.
+Backend compilation uses BASIC_NODE_DEFINITIONS and a mocked repository; no
+catalog publication, database or Backend source edit is needed. Regenerate
+expectations from the actual Backend compiler, never from Runtime output alone.

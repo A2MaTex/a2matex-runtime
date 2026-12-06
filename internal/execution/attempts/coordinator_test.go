@@ -109,6 +109,59 @@ func coordinator(t *testing.T, d Dependencies) *Coordinator {
 	}
 	return c
 }
+
+func TestPublisherMessageFinalOutcomeSelection(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		err      error
+		attempts int64
+		stop     bool
+		outcome  string
+	}{
+		{"success", nil, 1, false, constants.PublisherOutcomeSuccess},
+		{"final failure", xerror.CommandError{Code: constants.CommandFailed, Message: "command failed"}, 1, false, constants.PublisherOutcomeFailure},
+		{"retry suppressed", xerror.CommandError{Code: constants.CommandStartFailed, Message: "not dispatched", Retryable: true}, 2, false, ""},
+		{"unsafe retry suppressed", xerror.CommandError{Code: constants.CommandFailed, Message: "uncertain result"}, 2, false, constants.PublisherOutcomeFailure},
+		{"device stop is final failure", xerror.CommandError{Code: constants.DeviceDisconnected, Message: "device disconnected"}, 1, false, constants.PublisherOutcomeFailure},
+		{"attempt timeout", context.DeadlineExceeded, 1, false, constants.PublisherOutcomeFailure},
+		{"infrastructure stop", errors.New("private infrastructure detail"), 1, false, ""},
+		{"accepted cancel", nil, 1, true, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := requestFor("flow.start")
+			r.Node.Messages = &ir.NodeMessages{Success: "success literal", Failure: "failure literal"}
+			r.Node.RetryPolicy.MaxAttempts = tc.attempts
+			cancelled := false
+			r.Control = func() Control { return Control{GroupCancellation: cancelled} }
+			s := &checkpointStub{}
+			c := coordinator(t, dependencies(t, r, func(context.Context, registry.Invocation) (map[string]any, error) {
+				cancelled = tc.stop
+				if tc.err != nil {
+					return nil, tc.err
+				}
+				return map[string]any{}, nil
+			}, s))
+			_, err := c.Run(t.Context(), r)
+			if err != nil {
+				t.Fatal(err)
+			}
+			message := s.last.PublisherMessage
+			if tc.outcome == "" {
+				if message != nil {
+					t.Fatal("unexpected message", message)
+				}
+				return
+			}
+			if message == nil || message.Outcome != tc.outcome || !message.Valid() {
+				t.Fatal(message)
+			}
+			if (tc.outcome == constants.PublisherOutcomeSuccess && message.Message != r.Node.Messages.Success) ||
+				(tc.outcome == constants.PublisherOutcomeFailure && message.Message != r.Node.Messages.Failure) {
+				t.Fatal("text did not come from static policy")
+			}
+		})
+	}
+}
 func emptyHandler(context.Context, registry.Invocation) (map[string]any, error) {
 	return map[string]any{}, nil
 }

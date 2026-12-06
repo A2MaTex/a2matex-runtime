@@ -42,6 +42,7 @@ import (
 	"github.com/A2MaTex/a2matex-runtime/internal/platform/sqlitestore"
 	"github.com/A2MaTex/a2matex-runtime/internal/repositories"
 	"github.com/A2MaTex/a2matex-runtime/internal/services"
+	"github.com/A2MaTex/a2matex-runtime/internal/services/eventdelivery"
 	"github.com/A2MaTex/a2matex-runtime/internal/services/executionlifecycle"
 	"github.com/A2MaTex/a2matex-runtime/internal/services/productrun"
 	"github.com/A2MaTex/a2matex-runtime/internal/services/productsession"
@@ -300,7 +301,14 @@ func (f *fixture) wait(t *testing.T, id, status string) productrun.Snapshot {
 }
 func TestProtectedStartActualEngineReplayAndProvenance(t *testing.T) {
 	f := setup(t, false, false)
-	r := f.request(t, time.Minute, 2)
+	f.workflowChange = func(document map[string]any) {
+		document["minimumRuntimeVersion"] = "0.3.0"
+		for _, node := range document["nodes"].([]any) {
+			node.(map[string]any)["messages"] = map[string]any{"success": "Public product step completed"}
+		}
+	}
+	f.install(t, true)
+	r := f.request(t, 5*time.Minute, 2)
 	result, err := f.service.Start(t.Context(), r)
 	must(t, err)
 	if result.Replayed {
@@ -343,12 +351,38 @@ func TestProtectedStartActualEngineReplayAndProvenance(t *testing.T) {
 	}
 	page, err := f.repo.ReplayEvents(t.Context(), 0, 0)
 	must(t, err)
+	messages := 0
 	for _, event := range page.Events {
 		if !event.Product {
 			t.Fatal("unclassified event")
 		}
+		if event.Type == constants.EventPublisherMessage {
+			messages++
+			if event.NodeID != "" || event.NodeAttemptID != "" {
+				t.Fatal("private message correlation")
+			}
+		}
+	}
+	if messages != 6 {
+		t.Fatal("protected messages were not durably committed", messages)
+	}
+	after := int64(1)
+	stream, err := eventdelivery.New(f.repo).Prepare(t.Context(), &after)
+	must(t, err)
+	sink := &hiddenProductSink{}
+	cursor, err := stream.Run(t.Context(), sink)
+	if !errors.Is(err, context.Canceled) || sink.delivered != 0 || cursor != page.State.Watermark {
+		t.Fatal("Product text leaked/stalled Development stream", cursor, err, sink.delivered)
 	}
 }
+
+type hiddenProductSink struct{ delivered int }
+
+func (s *hiddenProductSink) Deliver(context.Context, execution.Event) error {
+	s.delivered++
+	return nil
+}
+func (*hiddenProductSink) Idle(context.Context) error { return context.Canceled }
 func TestProtectedStartFailuresConsumeOnlyOwnedIntent(t *testing.T) {
 	for _, kind := range []string{"signature", "envelope", "input", "offline", "root", "expired", "budget"} {
 		t.Run(kind, func(t *testing.T) {

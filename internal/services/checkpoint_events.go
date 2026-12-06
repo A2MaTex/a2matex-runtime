@@ -71,6 +71,14 @@ func finishEvents(request execution.FinishAttemptRequest, number int, device exe
 		return nil, err
 	}
 	events := []execution.PendingEvent{attempt}
+	if request.PublisherMessage != nil {
+		event, err := checkpointEvent(execution.PendingEvent{Type: constants.EventPublisherMessage,
+			RunGroupID: request.RunGroupID, DeviceExecutionID: request.DeviceExecutionID, OccurredAt: request.Now}, *request.PublisherMessage)
+		if err != nil {
+			return nil, err
+		}
+		events = append(events, event)
+	}
 	if request.Retry != nil {
 		event, err := retryCheckpointEvent(request, number+1)
 		if err != nil {

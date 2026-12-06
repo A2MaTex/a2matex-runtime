@@ -1,0 +1,10 @@
+{
+  "requestId": "REPLACE_WITH_A_NEW_UUID",
+  "devices": [
+    {
+      "adbSerial": "REPLACE_WITH_EXACT_READY_SERIAL",
+      "inputs": {}
+    }
+  ],
+  "runtimeIr": {}
+}

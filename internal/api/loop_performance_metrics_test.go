@@ -46,13 +46,14 @@ type t11Latency struct {
 }
 
 type t11Metrics struct {
-	mu      sync.Mutex
-	latency map[string]*t11Distribution
-	cycles  map[string]uint64
-	visits  uint64
-	failure error
-	exclude bool
-	gcUntil time.Time
+	mu       sync.Mutex
+	latency  map[string]*t11Distribution
+	cycles   map[string]uint64
+	visits   uint64
+	messages uint64
+	failure  error
+	exclude  bool
+	gcUntil  time.Time
 }
 
 func newT11Metrics() *t11Metrics {
@@ -297,20 +298,26 @@ func (f *t11Fixture) sample(ctx context.Context, postGC bool) (t11Storage, error
 
 type t11Check struct{ Name, Status, Detail string }
 type t11Window struct {
-	SQLite          t11SQLiteSettings
-	Case            string
-	DurationSeconds float64
-	PeakDBWALBytes  int64
-	CyclesPerSecond []float64
-	VisitsPerSecond float64
-	Latency         []t11Latency
-	Storage         t11Storage
+	Profile                                                          string
+	GraphSHA256                                                      string
+	MessagesEnabled                                                  bool
+	Consumers                                                        int64
+	Dispatches, Queries, PublisherMessages, DeliveredPublisherFrames uint64
+	SQLite                                                           t11SQLiteSettings
+	Case                                                             string
+	DurationSeconds                                                  float64
+	PeakDBWALBytes                                                   int64
+	CyclesPerSecond                                                  []float64
+	VisitsPerSecond                                                  float64
+	Latency                                                          []t11Latency
+	Storage                                                          t11Storage
 }
 type t11SQLiteSettings struct {
 	JournalMode           string
 	Synchronous, PageSize int
 }
 type t11Report struct {
+	Profile              string
 	Runtime              buildinfo.Info
 	Go, OS, Architecture string
 	GOMAXPROCS           int

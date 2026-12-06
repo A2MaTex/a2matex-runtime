@@ -1,0 +1,78 @@
+{
+  "editorGraph": {
+    "schemaVersion": 1,
+    "entryNodeId": "start",
+    "nodes": [
+      {
+        "id": "start",
+        "type": "flow.start",
+        "config": {},
+        "bindings": {},
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 0,
+          "y": 0,
+          "name": "start"
+        },
+        "messages": {
+          "success": "Run started"
+        }
+      },
+      {
+        "id": "body",
+        "type": "flow.delay",
+        "config": {},
+        "bindings": {
+          "durationMs": {
+            "kind": "LITERAL",
+            "value": 250
+          }
+        },
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 0,
+          "y": 0,
+          "name": "body"
+        },
+        "messages": {
+          "success": "Delay step completed 👋"
+        }
+      },
+      {
+        "id": "end",
+        "type": "flow.end",
+        "config": {},
+        "bindings": {},
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 0,
+          "y": 0,
+          "name": "end"
+        },
+        "messages": {
+          "success": "Workflow finished"
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "entry",
+        "sourceNodeId": "start",
+        "sourcePort": "success",
+        "targetNodeId": "body"
+      },
+      {
+        "id": "exit",
+        "sourceNodeId": "body",
+        "sourcePort": "success",
+        "targetNodeId": "end"
+      }
+    ]
+  },
+  "inputSchema": {
+    "type": "object",
+    "properties": {},
+    "required": [],
+    "additionalProperties": false
+  }
+}

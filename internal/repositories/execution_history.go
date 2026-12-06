@@ -27,46 +27,51 @@ func (s *ExecutionRepository) SnapshotByID(ctx context.Context, id string) (exec
 func (s *ExecutionRepository) snapshot(ctx context.Context, query string, args ...any) (execution.Snapshot, error) {
 	var snapshot execution.Snapshot
 	err := s.withReadTx(ctx, func(tx Tx) error {
-		group := &snapshot.RunGroup
-		var created int64
-		var finished sql.NullInt64
-		err := tx.QueryRowContext(ctx, query, args...).Scan(&group.ID, &group.RequestID, &group.Status, &created, &finished)
-		if errors.Is(err, sql.ErrNoRows) {
-			return xerror.ErrExecutionNotFound
-		}
-		if err != nil {
-			return storageError(ctx, "read_run_group", err)
-		}
-		group.CreatedAt, group.FinishedAt = stamp(created), nullableStamp(finished)
-		kind, kindErr := executionKind(ctx, tx, group.ID)
-		if kindErr != nil {
-			return kindErr
-		}
-		if kind == constants.ExecutionKindProduct {
-			snapshot.Product, err = readProduct(ctx, tx, group.ID)
-			if err != nil {
-				return err
-			}
-		}
-
-		snapshot.DeviceExecutions, err = readDevices(ctx, tx, group.ID)
-		if err != nil {
-			return err
-		}
-		for _, device := range snapshot.DeviceExecutions {
-			countStatus(&group.Summary, device.Status)
-		}
-		var cursor int64
-		if err := tx.QueryRowContext(ctx, "SELECT last_committed_cursor FROM event_stream_state WHERE id = 1").Scan(&cursor); err != nil {
-			return storageError(ctx, "read_snapshot_watermark", err)
-		}
-		snapshot.Cursor = strconv.FormatInt(cursor, 10)
-		return nil
+		return readSnapshot(ctx, tx, &snapshot, query, args...)
 	})
 	if err != nil {
 		return execution.Snapshot{}, err
 	}
 	return snapshot, nil
+}
+
+// readSnapshot shares mapping between normal reads and the admission write transaction.
+func readSnapshot(ctx context.Context, tx Tx, snapshot *execution.Snapshot, query string, args ...any) error {
+	group := &snapshot.RunGroup
+	var created int64
+	var finished sql.NullInt64
+	err := tx.QueryRowContext(ctx, query, args...).Scan(&group.ID, &group.RequestID, &group.Status, &created, &finished)
+	if errors.Is(err, sql.ErrNoRows) {
+		return xerror.ErrExecutionNotFound
+	}
+	if err != nil {
+		return storageError(ctx, "read_run_group", err)
+	}
+	group.CreatedAt, group.FinishedAt = stamp(created), nullableStamp(finished)
+	kind, kindErr := executionKind(ctx, tx, group.ID)
+	if kindErr != nil {
+		return kindErr
+	}
+	if kind == constants.ExecutionKindProduct {
+		snapshot.Product, err = readProduct(ctx, tx, group.ID)
+		if err != nil {
+			return err
+		}
+	}
+
+	snapshot.DeviceExecutions, err = readDevices(ctx, tx, group.ID)
+	if err != nil {
+		return err
+	}
+	for _, device := range snapshot.DeviceExecutions {
+		countStatus(&group.Summary, device.Status)
+	}
+	var cursor int64
+	if err := tx.QueryRowContext(ctx, "SELECT last_committed_cursor FROM event_stream_state WHERE id = 1").Scan(&cursor); err != nil {
+		return storageError(ctx, "read_snapshot_watermark", err)
+	}
+	snapshot.Cursor = strconv.FormatInt(cursor, 10)
+	return nil
 }
 
 func readDevices(ctx context.Context, tx Tx, groupID string) ([]execution.DeviceExecution, error) {

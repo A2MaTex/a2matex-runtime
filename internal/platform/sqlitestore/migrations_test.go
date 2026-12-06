@@ -33,6 +33,63 @@ func migrationFiles(t *testing.T) fstest.MapFS {
 	return files
 }
 
+func TestPublisherMessageMigrationPreservationAndDowngrade(t *testing.T) {
+	const filename = "migrations/20261206013159_publisher_messages.sql"
+	for _, hasMessage := range []bool{false, true} {
+		t.Run(map[bool]string{false: "round trip", true: "retained message blocks down"}[hasMessage], func(t *testing.T) {
+			db, err := openDatabase(t.Context(), filepath.Join(t.TempDir(), databaseName))
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = db.Close() })
+			old := migrationFiles(t)
+			delete(old, filename)
+			if _, err := migrate(t.Context(), db, old); err != nil {
+				t.Fatal(err)
+			}
+			seedMigrationHistory(t, db)
+			before := migrationHistory(t, db)
+			if _, err := migrate(t.Context(), db, migrations); err != nil {
+				t.Fatal(err)
+			}
+			assertForeignKeys(t, db)
+			if !reflect.DeepEqual(before, migrationHistory(t, db)) {
+				t.Fatal("Up rewrote existing data")
+			}
+			if hasMessage {
+				migrationExec(t, db, `INSERT INTO execution_events VALUES(2,'PUBLISHER_MESSAGE','g','d',NULL,NULL,3,'{"outcome":"SUCCESS","message":"public text"}')`)
+				migrationExec(t, db, `UPDATE event_stream_state SET last_committed_cursor=2 WHERE id=1`)
+			}
+			before = migrationHistory(t, db)
+			source, err := fs.Sub(migrations, "migrations")
+			if err != nil {
+				t.Fatal(err)
+			}
+			provider, err := goose.NewProvider(goose.DialectSQLite3, db, source, goose.WithDisableGlobalRegistry(true))
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = provider.Down(t.Context())
+			if hasMessage != (err != nil) {
+				t.Fatal("downgrade guard", err)
+			}
+			assertForeignKeys(t, db)
+			if !reflect.DeepEqual(before, migrationHistory(t, db)) {
+				t.Fatal("Down changed retained data")
+			}
+			var index int
+			if err := db.QueryRowContext(t.Context(), `SELECT count(*) FROM sqlite_schema WHERE name='execution_events_node_attempt_id'`).Scan(&index); err != nil || index != 1 {
+				t.Fatal("attempt index lost", err)
+			}
+			if !hasMessage {
+				if _, err := migrate(t.Context(), db, migrations); err != nil {
+					t.Fatal("reapply", err)
+				}
+			}
+		})
+	}
+}
+
 func oldMigrationStore(t *testing.T) (*sql.DB, fstest.MapFS) {
 	t.Helper()
 	db, err := openDatabase(t.Context(), filepath.Join(t.TempDir(), databaseName))
@@ -371,14 +428,24 @@ func TestArtifactRetentionIndexMigrationPreservesRowsAndDown(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
+	target := migrationFiles(t)
+	for name := range target {
+		if name > "migrations/20261129194743_artifact_retention.sql" {
+			delete(target, name)
+		}
+	}
 	files := migrationFiles(t)
-	delete(files, "migrations/20261129194743_artifact_retention.sql")
+	for name := range files {
+		if name >= "migrations/20261129194743_artifact_retention.sql" {
+			delete(files, name)
+		}
+	}
 	if _, err := migrate(t.Context(), db, files); err != nil {
 		t.Fatal(err)
 	}
 	seedMigrationHistory(t, db)
 	before := migrationHistory(t, db)
-	report, err := migrate(t.Context(), db, migrations)
+	report, err := migrate(t.Context(), db, target)
 	if err != nil || len(report.Applied) != 1 || report.Applied[0].Version != 20261129194743 {
 		t.Fatal(report, err)
 	}
@@ -402,7 +469,7 @@ func TestArtifactRetentionIndexMigrationPreservesRowsAndDown(t *testing.T) {
 	if err := errors.Join(rows.Err(), rows.Close()); err != nil || !indexed {
 		t.Fatal("artifact eviction lost index", err)
 	}
-	source, err := fs.Sub(migrations, "migrations")
+	source, err := fs.Sub(target, "migrations")
 	if err != nil {
 		t.Fatal(err)
 	}

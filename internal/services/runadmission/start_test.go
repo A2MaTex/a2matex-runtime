@@ -39,7 +39,7 @@ func (o startOwner) DispatchGroup(id string, worker *runner.Runner, devices []ru
 }
 
 func TestStartTransfersPreparedGroupWithoutAllocatingRAM(t *testing.T) {
-	for _, name := range []string{"accepted", "dispatch failure", "snapshot failure"} {
+	for _, name := range []string{"accepted", "dispatch failure", "invalid admission snapshot"} {
 		t.Run(name, func(t *testing.T) {
 			f := fixture(t, 3)
 			created, err := service(t, f.deps).Admit(t.Context(), f.req)
@@ -58,19 +58,22 @@ func TestStartTransfersPreparedGroupWithoutAllocatingRAM(t *testing.T) {
 				}
 				return nil
 			}}
-			reader := repositoryStub{snapshot: func(ctx context.Context, id string) (execution.Snapshot, error) {
-				if name == "snapshot failure" {
-					return execution.Snapshot{}, xerror.ErrExecutionPersistence
-				}
-				return f.repo.SnapshotByID(ctx, id)
-			}}
-			starter, err := runadmission.NewStarter(startAdmitFunc(func(context.Context, runadmission.Request) (runadmission.Result, error) { return created, nil }), reader, owner)
+			if name == "invalid admission snapshot" {
+				created.Snapshot = nil
+			}
+			starter, err := runadmission.NewStarter(startAdmitFunc(func(context.Context, runadmission.Request) (runadmission.Result, error) { return created, nil }), owner)
 			if err != nil {
 				t.Fatal(err)
 			}
 			_, err = starter.Start(t.Context(), f.req)
 			if (name == "accepted") != (err == nil) {
 				t.Fatal(err)
+			}
+			if name == "invalid admission snapshot" {
+				if transferred != nil {
+					t.Fatal("invalid snapshot dispatched work")
+				}
+				return
 			}
 			if !reflect.DeepEqual(transferred, created.Work.Devices) || len(transferred) != 3 ||
 				transferred[0].VariableStore != nil || transferred[0].Variables.Lookup != nil {
@@ -117,6 +120,8 @@ func TestStartHandoffOrderingAndFailureFencing(t *testing.T) {
 				switch name {
 				case "disconnect after commit":
 					cancel()
+				case "snapshot error":
+					created.Snapshot = nil
 				case "uncertain commit":
 					return runadmission.Result{}, xerror.ErrExecutionCommitUnknown
 				case "broken work":
@@ -148,23 +153,17 @@ func TestStartHandoffOrderingAndFailureFencing(t *testing.T) {
 				}
 				return created, nil
 			})
-			reader := repositoryStub{snapshot: func(ctx context.Context, id string) (execution.Snapshot, error) {
-				trace = append(trace, "snapshot")
-				if name == "snapshot error" {
-					return execution.Snapshot{}, xerror.ErrExecutionPersistence
-				}
-				return f.repo.SnapshotByID(ctx, id)
-			}}
-			s, err := runadmission.NewStarter(admitter, reader, owner)
+
+			s, err := runadmission.NewStarter(admitter, owner)
 			if err != nil {
 				t.Fatal(err)
 			}
 			result, err := s.Start(ctx, f.req)
-			want := []string{"reserve", "admit", "dispatch", "release", "snapshot"}
+			want := []string{"reserve", "admit", "dispatch", "release"}
 			switch name {
 			case "handoff error":
 				want = []string{"reserve", "admit", "dispatch", "fail", "release"}
-			case "uncertain commit", "broken work", "injected view", "injected store", "injected boundary", "later group", "later duplicate":
+			case "snapshot error", "uncertain commit", "broken work", "injected view", "injected store", "injected boundary", "later group", "later duplicate":
 				want = []string{"reserve", "admit", "fail", "release"}
 			case "existing", "busy":
 				want = []string{"reserve", "admit", "release"}
@@ -172,7 +171,7 @@ func TestStartHandoffOrderingAndFailureFencing(t *testing.T) {
 			if !reflect.DeepEqual(trace, want) {
 				t.Fatalf("ordering: %v want %v", trace, want)
 			}
-			if name == "created" || name == "existing" || name == "busy" {
+			if name == "created" || name == "disconnect after commit" || name == "existing" || name == "busy" {
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -194,7 +193,7 @@ func TestStartStopBetweenCommitAndHandoffSettlesQueuedWork(t *testing.T) {
 		return r, err
 	}
 	f.deps.Repository = wrapped
-	s, err := runadmission.NewStarter(service(t, f.deps), f.repo, f.lifetime)
+	s, err := runadmission.NewStarter(service(t, f.deps), f.lifetime)
 	if err != nil {
 		t.Fatal(err)
 	}

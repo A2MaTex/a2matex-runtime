@@ -15,10 +15,6 @@ type Admitter interface {
 	Admit(context.Context, Request) (Result, error)
 }
 
-type SnapshotReader interface {
-	SnapshotByID(context.Context, string) (execution.Snapshot, error)
-}
-
 type ExecutionOwner interface {
 	BeginStart(context.Context) (context.Context, func(), error)
 	DispatchGroup(string, *runner.Runner, []runner.Request) error
@@ -33,15 +29,14 @@ type StartResult struct {
 
 type StartService struct {
 	admission Admitter
-	reader    SnapshotReader
 	owner     ExecutionOwner
 }
 
-func NewStarter(admission Admitter, reader SnapshotReader, owner ExecutionOwner) (*StartService, error) {
-	if admission == nil || reader == nil || owner == nil {
+func NewStarter(admission Admitter, owner ExecutionOwner) (*StartService, error) {
+	if admission == nil || owner == nil {
 		return nil, xerror.WithOperation("configure_run_start", xerror.ErrRunAdmissionContract)
 	}
-	return &StartService{admission: admission, reader: reader, owner: owner}, nil
+	return &StartService{admission: admission, owner: owner}, nil
 }
 
 func (s *StartService) Start(ctx context.Context, request Request) (StartResult, error) {
@@ -81,7 +76,7 @@ func (s *StartService) Start(ctx context.Context, request Request) (StartResult,
 		}
 	case constants.AdmissionCreated:
 		work := admitted.Work
-		if validPreparedWork(admitted.RunGroupID, work) {
+		if validPreparedWork(admitted.RunGroupID, work) && validStartSnapshot(admitted.Snapshot, admitted.RunGroupID, request.RequestID, work.Devices) {
 			if err := s.owner.DispatchGroup(admitted.RunGroupID, work.Runner, work.Devices); err != nil {
 				err = xerror.WithOperation("handoff_admitted_run", err)
 				s.owner.Fail(err)
@@ -89,14 +84,7 @@ func (s *StartService) Start(ctx context.Context, request Request) (StartResult,
 			}
 			release()
 			release = nil
-			snapshot, err := s.reader.SnapshotByID(ctx, admitted.RunGroupID)
-			if err != nil {
-				return StartResult{}, xerror.WithOperation("read_started_run_snapshot", err)
-			}
-			if snapshot.RunGroup.ID != admitted.RunGroupID || snapshot.RunGroup.RequestID != request.RequestID {
-				return StartResult{}, xerror.WithOperation("read_started_run_snapshot", xerror.ErrRunAdmissionContract)
-			}
-			return StartResult{Disposition: admitted.Disposition, Snapshot: &snapshot}, nil
+			return StartResult{Disposition: admitted.Disposition, Snapshot: admitted.Snapshot}, nil
 		}
 	}
 	err = xerror.WithOperation("handoff_admitted_run", xerror.ErrRunAdmissionContract)
@@ -118,6 +106,25 @@ func validPreparedWork(id string, work *PreparedRun) bool {
 			return false
 		}
 		ids[device.DeviceExecutionID], serials[device.ADBSerial] = true, true
+	}
+	return true
+}
+
+// A CREATED response and cursor describe admission, never a later worker state.
+func validStartSnapshot(snapshot *execution.Snapshot, groupID, requestID string, devices []runner.Request) bool {
+	if snapshot == nil || snapshot.Product != nil || snapshot.RunGroup.ID != groupID || snapshot.RunGroup.RequestID != requestID ||
+		snapshot.RunGroup.Status != constants.ExecutionRunning || snapshot.RunGroup.FinishedAt != nil || len(snapshot.DeviceExecutions) != len(devices) ||
+		snapshot.RunGroup.Summary != (execution.RunSummary{Total: len(devices), Queued: len(devices)}) {
+		return false
+	}
+	if _, err := execution.ParseEventCursor(snapshot.Cursor); err != nil {
+		return false
+	}
+	for index, device := range snapshot.DeviceExecutions {
+		if device.ID != devices[index].DeviceExecutionID || device.ADBSerial != devices[index].ADBSerial ||
+			device.Status != constants.ExecutionQueued || device.NextNodeID == nil || device.StartedAt != nil || device.FinishedAt != nil || len(device.TerminalError) != 0 {
+			return false
+		}
 	}
 	return true
 }

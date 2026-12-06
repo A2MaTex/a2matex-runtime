@@ -72,7 +72,7 @@ func initializeAppWithOwner(cfg config.Config, info buildinfo.Info, owner *disco
 	if err != nil {
 		return nil, err
 	}
-	startService, err := runadmission.NewStarter(runadmissionService, executionRepository, executionlifecycleService)
+	startService, err := runadmission.NewStarter(runadmissionService, executionlifecycleService)
 	if err != nil {
 		return nil, err
 	}

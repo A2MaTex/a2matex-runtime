@@ -6,9 +6,21 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/A2MaTex/a2matex-runtime/internal/execution/ir"
 	"github.com/A2MaTex/a2matex-runtime/pkg/constants"
 	xerror "github.com/A2MaTex/a2matex-runtime/pkg/x-error"
 )
+
+// PublisherMessage contains only explicitly disclosed static outcome text.
+type PublisherMessage struct {
+	Outcome string `json:"outcome"`
+	Message string `json:"message"`
+}
+
+func (m PublisherMessage) Valid() bool {
+	return (m.Outcome == constants.PublisherOutcomeSuccess || m.Outcome == constants.PublisherOutcomeFailure) &&
+		m.Message != "" && ir.ValidNodeMessage(m.Message)
+}
 
 // PendingEvent is produced from validated state by admission, checkpoints, or recovery.
 // Output must already satisfy the node contract and errors must be sanitized by the producer.

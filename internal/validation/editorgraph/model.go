@@ -17,15 +17,16 @@ type RetryPolicy struct {
 }
 
 type Node struct {
-	TimeoutMS   *int64       `json:"timeoutMs,omitempty"`
-	PostDelayMS *int64       `json:"postDelayMs,omitempty"`
-	RetryPolicy *RetryPolicy `json:"retryPolicy,omitempty"`
-	ID          string       `json:"id"`
-	Type        string       `json:"type"`
-	Config      JSONObject   `json:"config"`
-	Bindings    JSONObject   `json:"bindings"`
-	ErrorPolicy ErrorPolicy  `json:"errorPolicy"`
-	Editor      JSONObject   `json:"editor"`
+	Messages    *ir.NodeMessages `json:"messages,omitempty"`
+	TimeoutMS   *int64           `json:"timeoutMs,omitempty"`
+	PostDelayMS *int64           `json:"postDelayMs,omitempty"`
+	RetryPolicy *RetryPolicy     `json:"retryPolicy,omitempty"`
+	ID          string           `json:"id"`
+	Type        string           `json:"type"`
+	Config      JSONObject       `json:"config"`
+	Bindings    JSONObject       `json:"bindings"`
+	ErrorPolicy ErrorPolicy      `json:"errorPolicy"`
+	Editor      JSONObject       `json:"editor"`
 }
 
 type Edge = ir.Edge

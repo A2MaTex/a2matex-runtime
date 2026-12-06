@@ -34,9 +34,12 @@ import (
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/invocation"
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/outputs"
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/runner"
+	"github.com/A2MaTex/a2matex-runtime/internal/handlers/checkelement"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/end"
+	"github.com/A2MaTex/a2matex-runtime/internal/handlers/readtext"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/registry"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/screenshot"
+	"github.com/A2MaTex/a2matex-runtime/internal/handlers/setvariable"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/start"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/switcher"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/tap"
@@ -60,14 +63,20 @@ const (
 // Fixed-size maps are prepared before workers start. Pacing never catches up in
 // bursts and never changes the production scheduler or handler.
 type t11Device struct {
-	mu         sync.Mutex
-	next       map[string]time.Time
-	period     time.Duration
-	metrics    *t11Metrics
-	dispatcher *adb.Dispatcher
-	pngs       [][]byte
-	captures   atomic.Uint64
-	missed     atomic.Uint64
+	mu          sync.Mutex
+	next        map[string]time.Time
+	period      time.Duration
+	metrics     *t11Metrics
+	dispatcher  *adb.Dispatcher
+	pngs        [][]byte
+	captures    atomic.Uint64
+	missed      atomic.Uint64
+	dispatches  atomic.Uint64
+	queries     atomic.Uint64
+	taps        map[string]uint64
+	finishAfter uint64
+	tapFault    func(context.Context, string) error
+	query       func(context.Context, string, string, uint64) (adb.ElementQueryResult, error)
 }
 
 func (d *t11Device) Dispatch(ctx context.Context, serial string, command adb.DeviceCommand) error {
@@ -93,13 +102,44 @@ func (d *t11Device) Dispatch(ctx context.Context, serial string, command adb.Dev
 		case <-timer.C:
 		}
 	}
+	d.dispatches.Add(1)
 	if d.dispatcher != nil {
 		return d.dispatcher.Dispatch(ctx, serial, command)
 	}
 	if _, ok := command.(adb.TapCommand); !ok {
 		return errors.New("controlled adapter received non-Tap command")
 	}
-	return ctx.Err()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if d.tapFault != nil {
+		if err := d.tapFault(ctx, serial); err != nil {
+			return err
+		}
+	}
+	d.mu.Lock()
+	d.taps[serial]++
+	d.mu.Unlock()
+	return nil
+}
+
+func (d *t11Device) QueryElement(ctx context.Context, serial, selector string) (adb.ElementQueryResult, error) {
+	defer d.metrics.record("adapter_query", time.Now())
+	if err := ctx.Err(); err != nil {
+		return adb.ElementQueryResult{}, err
+	}
+	d.queries.Add(1)
+	d.mu.Lock()
+	n := d.taps[serial]
+	d.mu.Unlock()
+	if d.query != nil {
+		return d.query(ctx, serial, selector, n)
+	}
+	text := fmt.Sprintf("value-%d", n)
+	if d.finishAfter > 0 && n >= d.finishAfter {
+		text = "done"
+	}
+	return adb.ElementQueryResult{VisibleMatches: 1, Text: text}, nil
 }
 func (*t11Device) DefaultDisplaySize(context.Context, string) (adb.DisplaySize, error) {
 	return adb.DisplaySize{}, errors.New("measurement expects absolute pixels")
@@ -127,7 +167,8 @@ func (d *t11Device) rebase() {
 
 type t11Checkpoints struct {
 	*services.CheckpointService
-	metrics *t11Metrics
+	metrics   *t11Metrics
+	cycleNode string
 }
 
 func (c *t11Checkpoints) BeginAttempt(ctx context.Context, req execution.BeginAttemptRequest) (execution.CheckpointResult, error) {
@@ -137,11 +178,16 @@ func (c *t11Checkpoints) BeginAttempt(ctx context.Context, req execution.BeginAt
 func (c *t11Checkpoints) FinishAttempt(ctx context.Context, req execution.FinishAttemptRequest) (execution.CheckpointResult, error) {
 	defer c.metrics.record("finish", time.Now())
 	result, err := c.CheckpointService.FinishAttempt(ctx, req)
-	if err == nil && result.Disposition == constants.CheckpointCommitted && req.Status == constants.ExecutionSucceeded {
+	if err == nil && result.Disposition == constants.CheckpointCommitted {
 		c.metrics.mu.Lock()
-		c.metrics.visits++
-		if req.NodeID == t11Switch {
-			c.metrics.cycles[req.DeviceExecutionID]++
+		if req.Status == constants.ExecutionSucceeded {
+			c.metrics.visits++
+			if req.NodeID == c.cycleNode {
+				c.metrics.cycles[req.DeviceExecutionID]++
+			}
+		}
+		if req.PublisherMessage != nil {
+			c.metrics.messages++
 		}
 		c.metrics.mu.Unlock()
 	}
@@ -163,24 +209,36 @@ func (e *t11HTTPStatus) Error() string {
 
 type t11Fixture struct {
 	*snapshotFixture
-	lifetime   *executionlifecycle.Service
-	retention  *services.EventRetention
-	artifacts  *services.ArtifactService
-	metrics    *t11Metrics
-	device     *t11Device
-	server     *httptest.Server
-	client     *http.Client
-	cancel     context.CancelFunc
-	ctx        context.Context
-	wg         sync.WaitGroup
-	closed     sync.Once
-	started    time.Time
-	clockTicks float64
-	snapshot   execution.Snapshot
-	graphHash  string
-	logs       t11LogWriter
-	reconnects atomic.Uint64
-	sqlite     t11SQLiteSettings
+	lifetime        *executionlifecycle.Service
+	retention       *services.EventRetention
+	artifacts       *services.ArtifactService
+	metrics         *t11Metrics
+	device          *t11Device
+	server          *httptest.Server
+	client          *http.Client
+	cancel          context.CancelFunc
+	ctx             context.Context
+	wg              sync.WaitGroup
+	closed          sync.Once
+	started         time.Time
+	clockTicks      float64
+	snapshot        execution.Snapshot
+	graphHash       string
+	logs            t11LogWriter
+	reconnects      atomic.Uint64
+	sqlite          t11SQLiteSettings
+	request         runs.StartRequest
+	profile         string
+	messages        bool
+	consumers       atomic.Int64
+	publisherFrames atomic.Uint64
+}
+
+type t11Workload struct {
+	source    []byte
+	inputs    json.RawMessage
+	messages  bool
+	configure func(*t11Device)
 }
 
 func t11Require(t *testing.T, err error) {
@@ -190,9 +248,9 @@ func t11Require(t *testing.T, err error) {
 	}
 }
 
-func newT11Fixture(t *testing.T, count int, body string, period time.Duration, android *t11Config, pngs [][]byte) *t11Fixture {
+func newT11Fixture(t *testing.T, count int, body string, period time.Duration, android *t11Config, pngs [][]byte, workload ...t11Workload) *t11Fixture {
 	t.Helper()
-	f := &t11Fixture{snapshotFixture: snapshotStore(t, 1), metrics: newT11Metrics(), started: time.Now()}
+	f := &t11Fixture{snapshotFixture: snapshotStore(t, 1), metrics: newT11Metrics(), started: time.Now(), profile: "core"}
 	t11Require(t, f.store.DB().QueryRowContext(t.Context(), "PRAGMA journal_mode").Scan(&f.sqlite.JournalMode))
 	t11Require(t, f.store.DB().QueryRowContext(t.Context(), "PRAGMA synchronous").Scan(&f.sqlite.Synchronous))
 	t11Require(t, f.store.DB().QueryRowContext(t.Context(), "PRAGMA page_size").Scan(&f.sqlite.PageSize))
@@ -205,7 +263,18 @@ func newT11Fixture(t *testing.T, count int, body string, period time.Duration, a
 	}
 	ctx, cancel := context.WithDeadline(t.Context(), deadline.Add(-t11ShutdownTimeout))
 	f.cancel, f.ctx = cancel, ctx
-	f.device = &t11Device{next: make(map[string]time.Time, count), period: period, metrics: f.metrics, pngs: pngs}
+	f.device = &t11Device{next: make(map[string]time.Time, count), taps: make(map[string]uint64, count), period: period, metrics: f.metrics, pngs: pngs}
+	cycleNode := t11Switch
+	if len(workload) > 1 {
+		t.Fatal("one measurement workload expected")
+	}
+	if len(workload) == 1 {
+		f.profile, f.messages = "integrated", workload[0].messages
+		cycleNode = t23Exit
+		if workload[0].configure != nil {
+			workload[0].configure(f.device)
+		}
+	}
 	logger := slog.New(slog.NewJSONHandler(&f.logs, nil))
 	repo := &t11Repository{f.repo, f.metrics}
 	f.artifacts = services.NewArtifactService(f.store, f.repo, logger)
@@ -241,6 +310,12 @@ func newT11Fixture(t *testing.T, count int, body string, period time.Duration, a
 		{Type: "android.tap", RuntimeHandler: "android.tap", Run: tap.NewTap(f.device).Invoke},
 		{Type: "android.screenshot", RuntimeHandler: "android.screenshot", Run: screenshot.NewScreenshot(f.device).Invoke},
 	}
+	if f.profile == "integrated" {
+		registrations = append(registrations,
+			registry.Registration{Type: "android.read_text", RuntimeHandler: "android.read_text", Run: readtext.NewReadText(f.device).Invoke},
+			registry.Registration{Type: "android.check_element", RuntimeHandler: "android.check_element", Run: checkelement.NewCheckElement(f.device).Invoke},
+			registry.Registration{Type: "flow.set_variable", RuntimeHandler: "flow.set_variable", Run: setvariable.Invoke})
+	}
 	handlers, err := registry.New(catalog, registrations)
 	t11Require(t, err)
 	validator, err := runtimeir.New(catalog, handlers, buildinfo.Current().Version)
@@ -253,9 +328,9 @@ func newT11Fixture(t *testing.T, count int, body string, period time.Duration, a
 	t11Require(t, err)
 	admission, err := runadmission.New(runadmission.Dependencies{Validator: validator, Preflight: services.NewDevicePreflight(source),
 		Repository: f.repo, Lifecycle: f.lifetime, Runner: runner.Dependencies{Bindings: resolver, Invoker: invoker, Outputs: out,
-			Checkpoints: &t11Checkpoints{f.checkpoints, f.metrics}, Artifacts: f.artifacts}})
+			Checkpoints: &t11Checkpoints{CheckpointService: f.checkpoints, metrics: f.metrics, cycleNode: cycleNode}, Artifacts: f.artifacts}})
 	t11Require(t, err)
-	starter, err := runadmission.NewStarter(admission, f.repo, f.lifetime)
+	starter, err := runadmission.NewStarter(admission, f.lifetime)
 	t11Require(t, err)
 	session, err := auth.NewSession()
 	t11Require(t, err)
@@ -274,17 +349,23 @@ func newT11Fixture(t *testing.T, count int, body string, period time.Duration, a
 	if android != nil {
 		raw = t11GraphAt(body, 4, android.x, android.y)
 	}
-	hash := sha256.Sum256(raw)
-	f.graphHash = hex.EncodeToString(hash[:])
 	compiled, err := compiler.Compile(raw, []byte("{\"type\":\"object\",\"properties\":{},\"required\":[],\"additionalProperties\":false}"))
 	t11Require(t, err)
+	inputs := json.RawMessage("{}")
+	if len(workload) == 1 {
+		raw, inputs = workload[0].source, workload[0].inputs
+		t11Require(t, f.http(ctx, http.MethodPost, "/workflow-compilation", json.RawMessage(raw), &compiled, http.StatusOK, "compilation"))
+	}
+	hash := sha256.Sum256(raw)
+	f.graphHash = hex.EncodeToString(hash[:])
 	if compiled.Validation.Status != "VALID" {
 		t.Fatalf("measurement graph: %+v", compiled.Validation)
 	}
 	request := runs.StartRequest{RequestID: uuid.NewString(), RuntimeIR: compiled.RuntimeIR}
 	for _, serial := range serials {
-		request.Devices = append(request.Devices, runs.StartDeviceInput{ADBSerial: serial, Inputs: json.RawMessage("{}")})
+		request.Devices = append(request.Devices, runs.StartDeviceInput{ADBSerial: serial, Inputs: inputs})
 	}
+	f.request = request
 	t11Require(t, f.http(ctx, http.MethodPost, "/runs", request, &f.snapshot, http.StatusCreated, "admission"))
 	return f
 }
@@ -442,7 +523,9 @@ func (f *t11Fixture) action(ctx context.Context, action, status string) error {
 }
 func (f *t11Fixture) observers(ctx context.Context, count int, slow bool) {
 	for range count {
+		f.consumers.Add(1)
 		f.wg.Go(func() {
+			defer f.consumers.Add(-1)
 			cursor := ""
 			for ctx.Err() == nil {
 				req, err := http.NewRequestWithContext(ctx, http.MethodGet, f.server.URL+"/api/v1/events", nil)
@@ -471,7 +554,14 @@ func (f *t11Fixture) observers(ctx context.Context, count int, slow bool) {
 				if expired {
 					_ = resp.Body.Close()
 				} else {
-					cursor, err = t11ReadEvents(ctx, resp.Body, slow, cursor)
+					cursor, err = t11ReadEvents(ctx, resp.Body, slow, cursor, func(event execution.Event) {
+						if event.Type == constants.EventPublisherMessage {
+							f.publisherFrames.Add(1)
+						}
+						if at, parseErr := time.Parse(time.RFC3339Nano, event.OccurredAt); parseErr == nil {
+							f.metrics.record("sse_delivery", at)
+						}
+					})
 				}
 				if ctx.Err() != nil {
 					return
@@ -499,12 +589,16 @@ func (f *t11Fixture) observers(ctx context.Context, count int, slow bool) {
 	}
 }
 
-func t11ReadEvents(ctx context.Context, body io.ReadCloser, slow bool, cursor string) (string, error) {
+func t11ReadEvents(ctx context.Context, body io.ReadCloser, slow bool, cursor string, observe ...func(execution.Event)) (string, error) {
 	defer body.Close()
 	scanner := bufio.NewScanner(body)
 	scanner.Buffer(make([]byte, 4096), constants.MaxEventBytes*2)
 	previous, _ := strconv.ParseInt(cursor, 10, 64)
+	frameCursor := ""
 	for scanner.Scan() {
+		if err := ctx.Err(); err != nil {
+			return cursor, err
+		}
 		line := scanner.Text()
 		if strings.HasPrefix(line, "id: ") {
 			id, err := strconv.ParseInt(strings.TrimPrefix(line, "id: "), 10, 64)
@@ -512,13 +606,17 @@ func t11ReadEvents(ctx context.Context, body io.ReadCloser, slow bool, cursor st
 				return cursor, errors.New("SSE cursor not strictly increasing")
 			}
 			previous = id
-			cursor = strconv.FormatInt(id, 10)
+			frameCursor = strconv.FormatInt(id, 10)
 		}
 		if strings.HasPrefix(line, "data: ") {
 			var event execution.Event
-			if err := json.Unmarshal([]byte(strings.TrimPrefix(line, "data: ")), &event); err != nil || event.Cursor != cursor {
+			if err := json.Unmarshal([]byte(strings.TrimPrefix(line, "data: ")), &event); err != nil || event.Cursor != frameCursor {
 				return cursor, errors.New("SSE data/cursor mismatch")
 			}
+			for _, callback := range observe {
+				callback(event)
+			}
+			cursor = frameCursor
 			if slow {
 				timer := time.NewTimer(t11Period)
 				select {

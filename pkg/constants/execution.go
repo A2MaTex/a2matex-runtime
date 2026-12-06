@@ -83,4 +83,7 @@ const (
 	EventDeviceStateChanged   = "DEVICE_EXECUTION_STATE_CHANGED"
 	EventAttemptStateChanged  = "NODE_ATTEMPT_STATE_CHANGED"
 	EventRetryScheduled       = "NODE_RETRY_SCHEDULED"
+	EventPublisherMessage     = "PUBLISHER_MESSAGE"
+	PublisherOutcomeSuccess   = "SUCCESS"
+	PublisherOutcomeFailure   = "FAILURE"
 )

@@ -18,6 +18,15 @@ func TestValidEvent(t *testing.T) {
 		valid                                      bool
 	}{
 		{"group", constants.EventRunGroupStateChanged, "", "", "", `{"status":"RUNNING"}`, true},
+		{"publisher", constants.EventPublisherMessage, device, "", "", `{"outcome":"SUCCESS","message":"Done 👋\n"}`, true},
+		{"publisher failure", constants.EventPublisherMessage, device, "", "", `{"outcome":"FAILURE","message":"Failed"}`, true},
+		{"publisher missing device", constants.EventPublisherMessage, "", "", "", `{"outcome":"SUCCESS","message":"Done"}`, false},
+		{"publisher private attempt", constants.EventPublisherMessage, device, attempt, "start", `{"outcome":"SUCCESS","message":"Done"}`, false},
+		{"publisher extra payload", constants.EventPublisherMessage, device, "", "", `{"outcome":"SUCCESS","message":"Done","nodeId":"private"}`, false},
+		{"publisher empty", constants.EventPublisherMessage, device, "", "", `{"outcome":"SUCCESS","message":""}`, false},
+		{"publisher surrogate", constants.EventPublisherMessage, device, "", "", `{"outcome":"SUCCESS","message":"\ud800"}`, false},
+		{"publisher null", constants.EventPublisherMessage, device, "", "", `{"outcome":"SUCCESS","message":null}`, false},
+		{"publisher overflow", constants.EventPublisherMessage, device, "", "", `{"outcome":"SUCCESS","message":"` + strings.Repeat("a", 1025) + `"}`, false},
 		{"device", constants.EventDeviceStateChanged, device, "", "", `{"status":"RUNNING","nextNodeId":"start_01"}`, true},
 		{"terminal device", constants.EventDeviceStateChanged, device, "", "", `{"status":"SUCCEEDED","nextNodeId":null}`, true},
 		{"attempt", constants.EventAttemptStateChanged, device, attempt, "start_01", `{"status":"SUCCEEDED","attemptNumber":1,"output":{}}`, true},

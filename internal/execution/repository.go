@@ -22,6 +22,7 @@ type AdmissionDevice struct {
 }
 
 type AdmissionResult struct {
+	Snapshot    *Snapshot // Frozen transaction boundary for confirmed CREATED admissions.
 	Disposition constants.AdmissionDisposition
 	RunGroupID  string
 }

@@ -32,6 +32,7 @@ type RetryDecision struct {
 
 type FinishAttemptRequest struct {
 	AttemptRef
+	PublisherMessage  *PublisherMessage // Selected from immutable policy after final outcome decisions.
 	NodeType          string
 	Artifact          *Artifact // Staged metadata for a successful Screenshot.
 	DiscardArtifactID string    // An unpublished stage to settle after an unsuccessful Screenshot.

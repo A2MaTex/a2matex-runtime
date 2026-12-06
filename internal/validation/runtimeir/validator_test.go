@@ -24,6 +24,53 @@ import (
 
 const ruleID = "019aaa00-1111-4111-8111-111111111111"
 
+func TestPublisherMessageIndependentAdmission(t *testing.T) {
+	data, err := os.ReadFile("../testdata/publisher-message-parity.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fixture struct {
+		RuntimeIR map[string]map[string]json.RawMessage
+	}
+	if err := json.Unmarshal(data, &fixture); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, build, minimum, messages string
+		code                           validation.Code
+	}{
+		{"valid", "0.3.0", "0.3.0", `{"success":"done"}`, ""},
+		{"empty", "0.1.0", "0.1.0", `{}`, ""},
+		{"forged floor", "0.3.0", "0.1.0", `{"failure":"failed"}`, validation.CodeRuntimeIRMinimumVersionInvalid},
+		{"old build", "0.2.0", "0.3.0", `{"success":"done"}`, validation.CodeRuntimeVersionUnsupported},
+		{"invalid Unicode", "0.3.0", "0.3.0", `{"success":"\ud800"}`, validation.CodeRuntimeIRContractInvalid},
+		{"null", "0.3.0", "0.3.0", `null`, validation.CodeRuntimeIRContractInvalid},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			doc := make(map[string]json.RawMessage)
+			for key, value := range fixture.RuntimeIR["acyclic"] {
+				doc[key] = value
+			}
+			var nodes []map[string]json.RawMessage
+			json.Unmarshal(doc["nodes"], &nodes)
+			nodes[1]["messages"] = json.RawMessage(tc.messages)
+			doc["nodes"] = raw(nodes)
+			doc["minimumRuntimeVersion"] = raw(tc.minimum)
+			v, calls := admission(t, tc.build)
+			got := check(t, v, raw(doc), json.RawMessage(`{}`))
+			if calls.Load() != 0 {
+				t.Fatal("admission invoked handler")
+			}
+			if tc.code == "" {
+				if got.Validation.Status != validation.StatusValid {
+					t.Fatal(got.Validation)
+				}
+			} else {
+				wantCode(t, got, tc.code)
+			}
+		})
+	}
+}
 func admission(t *testing.T, version string, disabled ...string) (*runtimeir.Validator, *atomic.Int32) {
 	t.Helper()
 	catalog, err := nodecontract.NewDefaultRegistry()
@@ -464,10 +511,10 @@ func TestTargetingAndAdapterInputs(t *testing.T) {
 			}
 		})
 	}
-	for _, text := range []string{"plain ASCII", "bad%sescape", "Tiếng Việt"} {
+	for _, text := range []string{"plain ASCII", "bad%sescape", "Tiếng Việt", "Sơn Tùng MTP", "So\u031bn Tu\u0300ng 👋"} {
 		d := target(t, "android.input_text", ir.Object{}, ir.Object{"text": literal(text)})
 		r := check(t, v, raw(d))
-		if text == "plain ASCII" {
+		if text != "bad%sescape" {
 			wantValid(t, r)
 		} else {
 			wantCode(t, r, validation.CodeNodeExecutionInputUnsupported)
@@ -513,6 +560,7 @@ func TestDeviceInputs(t *testing.T) {
 	d = target(t, "android.input_text", ir.Object{}, ir.Object{"text": source("WORKFLOW_INPUT", map[string]any{"inputName": "text"})})
 	d.InputSchema = raw(map[string]any{"type": "object", "properties": map[string]any{"text": map[string]any{"type": "string", "minLength": 1.0}}, "required": []string{"text"}, "additionalProperties": false})
 	wantCode(t, check(t, v, raw(d), []byte(`{"text":"bad%s"}`)), validation.CodeNodeExecutionInputUnsupported)
+	wantValid(t, check(t, v, raw(d), []byte(`{"text":"Sơn Tùng MTP"}`)))
 }
 
 func TestOwnershipConcurrencyAndCancellation(t *testing.T) {
