@@ -54,6 +54,7 @@ func router(s *stub) *gin.Engine {
 	r.POST("/product-runs", h.Start)
 	r.GET("/product-runs/active", h.Active)
 	r.GET("/product-runs/:runGroupId", h.ByID)
+	r.GET("/product-runs/:runGroupId/authorization", h.Authorization)
 	r.POST("/product-runs/:runGroupId/actions", h.Action)
 	r.POST("/product-runs/:runGroupId/authorization/renew", h.Renew)
 	return r
@@ -230,6 +231,46 @@ func TestStrictRenewalTransport(t *testing.T) {
 			router(service).ServeHTTP(out, request)
 			if out.Code != want || service.calls != 0 {
 				t.Fatal(out.Code, out.Body.String())
+			}
+		})
+	}
+}
+
+func (s *stub) Authorization(context.Context, string) (productrun.AuthorizationView, error) {
+	s.calls++
+	return productrun.AuthorizationView{ExecutionID: testID, State: "ACTIVE"}, s.err
+}
+
+func TestJ13AuthorizationRead(t *testing.T) {
+	for _, tc := range []struct {
+		name, path, body string
+		header           bool
+		cause            error
+		status           int
+	}{
+		{"valid", "/product-runs/" + testID + "/authorization", "", false, nil, 200},
+		{"bare query", "/product-runs/" + testID + "/authorization?", "", false, nil, 400},
+		{"body", "/product-runs/" + testID + "/authorization", "{}", false, nil, 400},
+		{"replay header", "/product-runs/" + testID + "/authorization", "", true, nil, 400},
+		{"missing", "/product-runs/" + testID + "/authorization", "", false, xerror.ErrExecutionNotFound, 404},
+		{"settling", "/product-runs/" + testID + "/authorization", "", false, xerror.ErrProductRunUnavailable, 503},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := &stub{err: tc.cause}
+			req := httptest.NewRequest("GET", tc.path, strings.NewReader(tc.body))
+			if tc.header {
+				req.Header.Set("Last-Event-ID", "1")
+			}
+			out := httptest.NewRecorder()
+			router(s).ServeHTTP(out, req)
+			if out.Code != tc.status {
+				t.Fatal(out.Code, out.Body.String())
+			}
+			if tc.status == 200 && out.Header().Get("Cache-Control") != "no-store" {
+				t.Fatal("cacheable authorization")
+			}
+			if tc.status == 400 && s.calls != 0 {
+				t.Fatal("invalid request called service")
 			}
 		})
 	}

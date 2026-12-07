@@ -36,6 +36,7 @@ type CancellationWrite struct {
 }
 
 type CancellationTx interface {
+	ProductAuthorizationTx
 	ReadCancellationState(context.Context) (RecoveryState, error)
 	CancelUnfinished(context.Context, CancellationWrite) error
 	AppendEvents(context.Context, []PendingEvent) ([]string, error)

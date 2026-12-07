@@ -8,6 +8,15 @@ type ProductAuthorizationPhase string
 type ProductAttemptDecision string
 type ProductRenewalReason string
 type ProductQuiesceMode string
+type ProductPublicationDisposition string
+
+const (
+	ProductPublicationCommitted       ProductPublicationDisposition = "COMMITTED"
+	ProductPublicationAlreadyTarget   ProductPublicationDisposition = "ALREADY_TARGET"
+	ProductPublicationSuperseded      ProductPublicationDisposition = "SUPERSEDED"
+	EventAuthorizationStateChanged                                  = "AUTHORIZATION_STATE_CHANGED"
+	EventAuthorizationRenewalRequired                               = "AUTHORIZATION_RENEWAL_REQUIRED"
+)
 
 const (
 	ProductAuthorizationActive          ProductAuthorizationPhase = "ACTIVE"

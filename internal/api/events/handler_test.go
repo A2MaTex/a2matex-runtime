@@ -66,6 +66,7 @@ func eventRouter(source execution.EventReader, output io.Writer) *gin.Engine {
 	router := gin.New()
 	router.Use(middleware.Recovery(logger), middleware.RequestLogging(logger), middleware.CacheControl(), middleware.Authentication(verifier{}))
 	router.GET("/api/v1/events", NewHandler(eventdelivery.New(source), logger).Stream)
+	router.GET("/api/v1/product-events", NewHandler(eventdelivery.New(source), logger).ProductStream)
 	return router
 }
 
@@ -221,5 +222,41 @@ func TestStartedEventExpiryClosesWithoutJSON(t *testing.T) {
 	}
 	if reads != 2 || !strings.Contains(logs.String(), `"error_code":"EVENT_CURSOR_EXPIRED"`) || strings.Count(logs.String(), "execution_event_stream_closed") != 1 {
 		t.Fatal("expiry was not safely classified", logs.String())
+	}
+}
+
+func TestJ13ProductStreamRequestPrivacy(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		modify func(*http.Request)
+		cause  error
+		status int
+	}{
+		{"authentication first", func(r *http.Request) { r.Header.Del("Authorization"); r.URL.ForceQuery = true }, nil, 401},
+		{"bare query", func(r *http.Request) { r.URL.ForceQuery = true }, nil, 400},
+		{"invalid package header", func(r *http.Request) {
+			r.Header.Add("X-A2MaTeX-Package-Directory", "one")
+			r.Header.Add("X-A2MaTeX-Package-Directory", "two")
+		}, nil, 400},
+		{"expired", nil, xerror.ErrEventCursorExpired, 410},
+		{"persistence", nil, xerror.ErrExecutionPersistence, 500},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			request := streamRequest()
+			request.URL.Path = "/api/v1/product-events"
+			request.Header.Set("Last-Event-ID", "1")
+			if tc.modify != nil {
+				tc.modify(request)
+			}
+			source := &eventReader{cause: tc.cause}
+			out := httptest.NewRecorder()
+			eventRouter(source, io.Discard).ServeHTTP(out, request)
+			if out.Code != tc.status {
+				t.Fatal(out.Code, out.Body.String())
+			}
+			if (tc.status == 400 || tc.status == 401) && source.calls != 0 {
+				t.Fatal("invalid request reached reader")
+			}
+		})
 	}
 }

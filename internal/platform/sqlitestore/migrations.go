@@ -20,6 +20,7 @@ import (
 var migrations embed.FS
 
 const repeatedNodeVisitsMigration = "20261129114432_repeated_node_visits.sql"
+const productAuthorizationSignalsVersion int64 = 20261206121218
 
 type AppliedMigration struct {
 	Version  int64
@@ -89,7 +90,7 @@ func migrate(ctx context.Context, db *sql.DB, files fs.FS) (MigrationReport, err
 	if err != nil || version != versions[len(versions)-1] {
 		return MigrationReport{}, storeFailure("verify_migration_version", "verify execution database migration version", err)
 	}
-	if err := verifySchema(ctx, db); err != nil {
+	if err := verifySchema(ctx, db, version); err != nil {
 		return MigrationReport{}, err
 	}
 	report := MigrationReport{Version: version, Applied: make([]AppliedMigration, 0, len(results))}
@@ -168,7 +169,7 @@ func checkHistory(ctx context.Context, db *sql.DB, versions []int64) error {
 	return nil
 }
 
-func verifySchema(ctx context.Context, db *sql.DB) error {
+func verifySchema(ctx context.Context, db *sql.DB, version int64) error {
 	const objects = `SELECT count(*) FROM sqlite_schema WHERE
 		(type='table' AND name IN ('run_groups','device_executions','node_attempts','execution_events','event_stream_state','artifacts','product_authorization_mutations'))
 		OR (type='index' AND name IN ('run_groups_one_active','node_attempts_one_running'))`
@@ -180,6 +181,16 @@ func verifySchema(ctx context.Context, db *sql.DB) error {
 	if err := db.QueryRowContext(ctx, "SELECT last_committed_cursor, replay_floor FROM event_stream_state WHERE id=1").
 		Scan(&cursor, &floor); err != nil || floor < 0 || cursor < floor {
 		return storeFailure("verify_event_stream_state", "verify execution database event stream state", err)
+	}
+	if version >= productAuthorizationSignalsVersion {
+		var columns int
+		if err := db.QueryRowContext(ctx, `SELECT count(*) FROM pragma_table_info('product_run_provenance') WHERE name IN ('authorization_state','renewal_reason')`).Scan(&columns); err != nil || columns != 2 {
+			return storeFailure("verify_product_authorization_schema", "verify safe authorization projection columns", err)
+		}
+		var eventShape bool
+		if err := db.QueryRowContext(ctx, `SELECT instr(sql,'AUTHORIZATION_STATE_CHANGED')>0 AND instr(sql,'AUTHORIZATION_RENEWAL_REQUIRED')>0 AND instr(sql,'PUBLISHER_MESSAGE')>0 FROM sqlite_schema WHERE name='execution_events'`).Scan(&eventShape); err != nil || !eventShape {
+			return storeFailure("verify_product_event_schema", "verify Product event union", err)
+		}
 	}
 	return nil
 }

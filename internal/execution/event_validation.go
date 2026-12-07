@@ -3,6 +3,7 @@ package execution
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"strconv"
 	"unicode/utf8"
 
@@ -21,12 +22,13 @@ func ValidEvent(event PendingEvent) bool {
 		(event.NodeAttemptID != "" && !ValidID(event.NodeAttemptID)) {
 		return false
 	}
-	var fields map[string]json.RawMessage
-	if json.Unmarshal(event.Payload, &fields) != nil || fields == nil {
+	fields, ok := eventFields(event.Payload)
+	if !ok {
 		return false
 	}
 	attempt := event.Type == constants.EventAttemptStateChanged || event.Type == constants.EventRetryScheduled
-	if (event.Type == constants.EventRunGroupStateChanged) != (event.DeviceExecutionID == "") ||
+	group := event.Type == constants.EventRunGroupStateChanged || event.Type == constants.EventAuthorizationStateChanged || event.Type == constants.EventAuthorizationRenewalRequired
+	if group != (event.DeviceExecutionID == "") ||
 		attempt != (event.NodeAttemptID != "") || attempt != (event.NodeID != "") ||
 		(attempt && !ValidNodeID(event.NodeID)) {
 		return false
@@ -34,6 +36,8 @@ func ValidEvent(event PendingEvent) bool {
 	status := stringField(fields["status"])
 	valid := false
 	switch event.Type {
+	case constants.EventAuthorizationStateChanged, constants.EventAuthorizationRenewalRequired:
+		valid = validAuthorizationPayload(fields, event.RunGroupID, event.Type == constants.EventAuthorizationRenewalRequired)
 	case constants.EventPublisherMessage:
 		message, ok := ir.DecodeNodeMessage(fields["message"])
 		valid = len(fields) == 2 && ok && (PublisherMessage{Outcome: stringField(fields["outcome"]), Message: message}).Valid()
@@ -74,6 +78,33 @@ func ValidEvent(event PendingEvent) bool {
 	return err == nil && len(wire) <= constants.MaxEventBytes
 }
 
+// eventFields rejects duplicate public keys rather than forwarding hidden earlier values.
+func eventFields(raw []byte) (map[string]json.RawMessage, bool) {
+	d := json.NewDecoder(bytes.NewReader(raw))
+	token, err := d.Token()
+	if err != nil || token != json.Delim('{') {
+		return nil, false
+	}
+	fields := make(map[string]json.RawMessage)
+	for d.More() {
+		token, err := d.Token()
+		key, ok := token.(string)
+		if err != nil || !ok || fields[key] != nil {
+			return nil, false
+		}
+		var value json.RawMessage
+		if d.Decode(&value) != nil {
+			return nil, false
+		}
+		fields[key] = value
+	}
+	if token, err = d.Token(); err != nil || token != json.Delim('}') {
+		return nil, false
+	}
+	var trailing any
+	return fields, d.Decode(&trailing) == io.EOF
+}
+
 func stringField(raw json.RawMessage) string {
 	var value string
 	_ = json.Unmarshal(raw, &value)
@@ -103,8 +134,8 @@ func oneOf(value string, values ...string) bool {
 }
 
 func validEventError(raw json.RawMessage) bool {
-	var fields map[string]json.RawMessage
-	if json.Unmarshal(raw, &fields) != nil || len(fields) != 3 {
+	fields, ok := eventFields(raw)
+	if !ok || len(fields) != 3 {
 		return false
 	}
 	message := stringField(fields["message"])

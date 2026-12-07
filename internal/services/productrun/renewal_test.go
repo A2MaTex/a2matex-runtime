@@ -141,7 +141,7 @@ func TestProtectedLoopRenewalPauseAndExpiry(t *testing.T) {
 				t.Fatal("renewal reset run or cleared user Pause", snap)
 			}
 			_, _, err = f.service.Action(t.Context(), id, constants.RunActionCancel)
-			must(t, err)
+			mustTransition(t, err)
 			f.wait(t, id, constants.ExecutionCancelled)
 		})
 	}
@@ -202,7 +202,7 @@ func TestProtectedPostDelayPauseRenewalAndExpiry(t *testing.T) {
 				t.Fatal("post-delay duplicated or failed a completed visit", total, succeeded, f.calls.Load())
 			}
 			_, _, err = f.service.Action(t.Context(), id, constants.RunActionCancel)
-			must(t, err)
+			mustTransition(t, err)
 			f.wait(t, id, constants.ExecutionCancelled)
 		})
 	}
@@ -549,7 +549,7 @@ func TestRenewalInsufficientExtensionStaysHeld(t *testing.T) {
 	unsigned := parts[0] + "." + base64.RawURLEncoding.EncodeToString(raw)
 	renew.Authorization.Lease = unsigned + "." + base64.RawURLEncoding.EncodeToString(ed25519.Sign(f.signer, []byte(unsigned)))
 	_, err = f.service.Renew(t.Context(), id, renew)
-	must(t, err)
+	mustTransition(t, err)
 	deadline := time.Now().Add(time.Second)
 	for {
 		auth, err := f.owner.ProductAuthorization(t.Context(), id)

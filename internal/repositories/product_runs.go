@@ -33,12 +33,14 @@ func executionKind(ctx context.Context, tx Tx, id string) (string, error) {
 func readProduct(ctx context.Context, tx Tx, id string) (*execution.ProductProvenance, error) {
 	var p execution.ProductProvenance
 	var refresh, expires int64
-	err := tx.QueryRowContext(ctx, `SELECT product_id,release_id,release_version,package_hash,runtime_ir_hash,package_root_hash,runtime_session_id,lease_family_id,lease_sequence,refresh_after,expires_at FROM product_run_provenance WHERE run_group_id=?`, id).Scan(&p.Package.ProductID, &p.Package.ReleaseID, &p.Package.Version, &p.Package.PackageHash, &p.RuntimeIRHash, &p.RootHash, &p.RuntimeSessionID, &p.LeaseFamilyID, &p.Sequence, &refresh, &expires)
+	var reason sql.NullString
+	err := tx.QueryRowContext(ctx, `SELECT product_id,release_id,release_version,package_hash,runtime_ir_hash,package_root_hash,runtime_session_id,lease_family_id,lease_sequence,refresh_after,expires_at,authorization_state,renewal_reason FROM product_run_provenance WHERE run_group_id=?`, id).Scan(&p.Package.ProductID, &p.Package.ReleaseID, &p.Package.Version, &p.Package.PackageHash, &p.RuntimeIRHash, &p.RootHash, &p.RuntimeSessionID, &p.LeaseFamilyID, &p.Sequence, &refresh, &expires, &p.AuthorizationState, &reason)
 	if err != nil {
 		return nil, storageError(ctx, "read_product_provenance", err)
 	}
+	p.RenewalReason = reason.String
 	p.RefreshAfter, p.ExpiresAt = time.UnixMilli(refresh).UTC(), time.UnixMilli(expires).UTC()
-	if !execution.ValidProductProvenance(&p) {
+	if !execution.ValidAuthorizationProjection(p) {
 		return nil, xerror.ErrRecoveryIntegrity
 	}
 	return &p, nil

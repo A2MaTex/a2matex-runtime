@@ -24,17 +24,32 @@ func NewHandler(delivery *eventdelivery.Service, logger *slog.Logger) *Handler {
 	return &Handler{delivery: delivery, logger: logger}
 }
 
-func (h *Handler) Stream(ctx *gin.Context) {
+func (h *Handler) Stream(ctx *gin.Context)        { h.stream(ctx, false) }
+func (h *Handler) ProductStream(ctx *gin.Context) { h.stream(ctx, true) }
+func (h *Handler) stream(ctx *gin.Context, product bool) {
 	request, ok := decodeRequest(ctx.Request)
+	if product && (!validProductRequest(ctx.Request) || ctx.Request.URL.ForceQuery) {
+		ok = false
+	}
 	if !ok {
 		fail(ctx, xerror.WithOperation("validate_event_stream_request", xerror.ErrExecutionInvalidInput))
 		return
 	}
 	if h == nil || h.delivery == nil || h.logger == nil {
+		if product {
+			apiresponse.AbortWithCause(ctx, http.StatusServiceUnavailable, apiresponse.Error{Code: constants.APIErrorCodeInternal, Message: constants.APIErrorMessageInternal}, http.ErrNotSupported)
+			return
+		}
 		fail(ctx, xerror.WithOperation("configure_event_stream", http.ErrNotSupported))
 		return
 	}
-	session, err := h.delivery.Prepare(ctx.Request.Context(), request.After)
+	var session *eventdelivery.Session
+	var err error
+	if product {
+		session, err = h.delivery.PrepareProduct(ctx.Request.Context(), request.After)
+	} else {
+		session, err = h.delivery.Prepare(ctx.Request.Context(), request.After)
+	}
 	if err != nil {
 		if ctx.Request.Context().Err() != nil {
 			panic(http.ErrAbortHandler)
@@ -46,6 +61,10 @@ func (h *Handler) Stream(ctx *gin.Context) {
 	if err != nil {
 		if ctx.Request.Context().Err() != nil {
 			panic(http.ErrAbortHandler)
+		}
+		if product && errors.Is(err, http.ErrNotSupported) {
+			apiresponse.AbortWithCause(ctx, http.StatusServiceUnavailable, apiresponse.Error{Code: constants.APIErrorCodeInternal, Message: constants.APIErrorMessageInternal}, err)
+			return
 		}
 		fail(ctx, err)
 		return

@@ -2,11 +2,45 @@ package eventdelivery
 
 import (
 	"context"
+	"encoding/json"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/A2MaTex/a2matex-runtime/internal/execution"
 	"github.com/A2MaTex/a2matex-runtime/pkg/constants"
 )
+
+func TestJ13ProductProjectionAndRepeatedMessages(t *testing.T) {
+	const group = "10000000-0000-4000-8000-000000000001"
+	const device = "10000000-0000-4000-8000-000000000002"
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	stamp := time.Now().UTC().Format(constants.ExecutionTimestampLayout)
+	page := execution.EventPage{State: execution.EventStreamState{Watermark: 5}}
+	for _, entry := range []struct {
+		cursor        string
+		product       bool
+		kind, payload string
+	}{
+		{"2", false, constants.EventPublisherMessage, `{"outcome":"SUCCESS","message":"Development secret"}`},
+		{"3", true, constants.EventPublisherMessage, `{"outcome":"SUCCESS","message":"Done"}`},
+		{"4", true, constants.EventPublisherMessage, `{"outcome":"SUCCESS","message":"Done"}`},
+		{"5", true, constants.EventDeviceStateChanged, `{"status":"RUNNING","nextNodeId":"private-node"}`},
+	} {
+		page.Events = append(page.Events, execution.Event{Cursor: entry.cursor, Product: entry.product, Type: entry.kind, OccurredAt: stamp, RunGroupID: group, DeviceExecutionID: device, Payload: json.RawMessage(entry.payload)})
+	}
+	session := &Session{service: &Service{}, after: 1, page: page, product: true}
+	var received []execution.Event
+	cursor, err := session.Run(ctx, &productSink{deliver: func(e execution.Event) { received = append(received, e) }, idle: cancel})
+	if err == nil || cursor != 5 || len(received) != 3 || received[0].Cursor != "3" || received[1].Cursor != "4" {
+		t.Fatal(cursor, received, err)
+	}
+	raw, _ := json.Marshal(received)
+	if strings.Contains(string(raw), "private-node") || strings.Contains(string(raw), "Development secret") || strings.Contains(string(raw), "nextNodeId") {
+		t.Fatal(string(raw))
+	}
+}
 
 // A hidden-only full page must advance its scan cursor without delivering a frame.
 func TestProductRowsSuppressedAndScanCursorAdvances(t *testing.T) {

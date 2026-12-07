@@ -39,7 +39,7 @@ func TestProductProvenanceAtomicityKindAndCorruption(t *testing.T) {
 		t.Fatal(err)
 	}
 	snap, err := s.SnapshotByID(t.Context(), a.RunGroupID)
-	if err != nil || snap.Product == nil || *snap.Product != *a.Product {
+	if err != nil || snap.Product == nil || !snap.Product.Equal(*a.Product) || snap.Product.AuthorizationState != "ACTIVE" {
 		t.Fatal(snap, err)
 	}
 	if _, err := s.Admit(t.Context(), execution.Admission{RequestID: a.RequestID}); !errors.Is(err, xerror.ErrProductRunConflict) {

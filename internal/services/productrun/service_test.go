@@ -33,9 +33,12 @@ import (
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/invocation"
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/outputs"
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/runner"
+	"github.com/A2MaTex/a2matex-runtime/internal/handlers/checkelement"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/delay"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/end"
+	"github.com/A2MaTex/a2matex-runtime/internal/handlers/readtext"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/registry"
+	"github.com/A2MaTex/a2matex-runtime/internal/handlers/setvariable"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/start"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/switcher"
 	"github.com/A2MaTex/a2matex-runtime/internal/platform/adb"
@@ -72,6 +75,7 @@ func (s *selection) ProbeReadiness(_ context.Context, e adb.Endpoint) (adb.Readi
 }
 
 type fixture struct {
+	query                  func(context.Context, string, string) (adb.ElementQueryResult, error)
 	workflowChange         func(map[string]any)
 	startHook              func(context.Context, registry.Invocation) error
 	admission              *runadmission.Service
@@ -140,7 +144,14 @@ func setup(t *testing.T, hold bool, blocked bool) *fixture {
 			}
 		}
 		return delay.Invoke(ctx, call)
-	}}, {Type: constants.SwitchNodeType, RuntimeHandler: constants.SwitchNodeType, Run: switcher.Invoke}})
+	}}, {Type: constants.SwitchNodeType, RuntimeHandler: constants.SwitchNodeType, Run: switcher.Invoke},
+		{Type: "android.tap", RuntimeHandler: "android.tap", Run: func(ctx context.Context, _ registry.Invocation) (map[string]any, error) {
+			f.calls.Add(1)
+			return map[string]any{}, ctx.Err()
+		}},
+		{Type: "android.read_text", RuntimeHandler: "android.read_text", Run: readtext.NewReadText(f).Invoke},
+		{Type: "android.check_element", RuntimeHandler: "android.check_element", Run: checkelement.NewCheckElement(f).Invoke},
+		{Type: "flow.set_variable", RuntimeHandler: "flow.set_variable", Run: setvariable.Invoke}})
 	must(t, err)
 	validator, err := runtimeir.New(catalog, handlers, "0.3.0")
 	must(t, err)
@@ -234,6 +245,7 @@ func (f *fixture) install(t *testing.T, hold bool) {
 			caps, _ := json.Marshal(document["requiredCapabilities"])
 			must(t, json.Unmarshal(caps, &manifest.RequiredCapabilities))
 			manifest.MinimumRuntimeVersion = document["minimumRuntimeVersion"].(string)
+			manifest.EntryNodeID = document["entryNodeId"].(string)
 		}
 		manifest.Workflow.SHA256 = hash(entries["workflow.enc"])
 		manifest.Workflow.Encryption.Nonce = base64.StdEncoding.EncodeToString(nonce)
@@ -314,6 +326,14 @@ func TestProtectedStartActualEngineReplayAndProvenance(t *testing.T) {
 	if result.Replayed {
 		t.Fatal("new start replayed")
 	}
+	if result.Snapshot.Authorization.State != "ACTIVE" || result.Snapshot.RunGroup.Summary.Queued != 2 || result.Snapshot.RunGroup.Summary.Succeeded != 0 {
+		t.Fatal("201 is not frozen admission", result.Snapshot)
+	}
+	for _, device := range result.Snapshot.Devices {
+		if device.TerminalError != nil {
+			t.Fatal("null queued error became failure", device)
+		}
+	}
 	id := result.Snapshot.RunGroup.ID
 	final := f.wait(t, id, constants.ExecutionSucceeded)
 	if final.RunGroup.Summary.Succeeded != 2 || final.Authorization.State != "ENDED" || f.calls.Load() != 2 {
@@ -348,6 +368,18 @@ func TestProtectedStartActualEngineReplayAndProvenance(t *testing.T) {
 		if strings.Contains(string(public), secret) {
 			t.Fatal("public leak", secret)
 		}
+	}
+	admissionCursor, err := execution.ParseEventCursor(result.Snapshot.Cursor)
+	must(t, err)
+	publicStream, err := eventdelivery.New(f.repo).PrepareProduct(t.Context(), &admissionCursor)
+	must(t, err)
+	publicSink := &capturedProductSink{}
+	_, streamErr := publicStream.Run(t.Context(), publicSink)
+	if !errors.Is(streamErr, context.Canceled) {
+		t.Fatal(streamErr)
+	}
+	if publicSink.messages != 6 || publicSink.ended != 1 {
+		t.Fatal("startup/terminal replay lost", publicSink.messages, publicSink.ended)
 	}
 	page, err := f.repo.ReplayEvents(t.Context(), 0, 0)
 	must(t, err)
@@ -504,7 +536,7 @@ func TestProtectedPauseResumeCancelAndSafeExpiry(t *testing.T) {
 				}
 			}
 			_, _, err = f.service.Action(t.Context(), id, constants.RunActionCancel)
-			must(t, err)
+			mustTransition(t, err)
 			f.wait(t, id, constants.ExecutionCancelled)
 		})
 	}
@@ -633,8 +665,12 @@ func TestProtectedAdmissionFailureAndCommittedWorkOwnership(t *testing.T) {
 			}
 			f.service = productrun.New(f.sessions, f.verifier, f.loader, f.admission, wrapper, f.owner)
 			_, err := f.service.Start(ctx, request)
-			if err == nil {
-				t.Fatal("expected failed/uncertain response")
+			if mode == "rollback" || mode == "unknown" {
+				if err == nil {
+					t.Fatal("expected failed/uncertain response")
+				}
+			} else {
+				must(t, err)
 			}
 			var groups int
 			must(t, f.store.DB().QueryRow(`SELECT count(*) FROM run_groups`).Scan(&groups))
@@ -663,4 +699,35 @@ func TestProtectedAdmissionFailureAndCommittedWorkOwnership(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A mutation may commit while its follow-up public view is still settling.
+func mustTransition(t *testing.T, err error) {
+	t.Helper()
+	if err != nil && !errors.Is(err, xerror.ErrProductRunUnavailable) {
+		t.Fatal(err)
+	}
+}
+
+type capturedProductSink struct{ messages, ended int }
+
+func (s *capturedProductSink) Deliver(_ context.Context, event execution.Event) error {
+	if event.NodeID != "" || event.NodeAttemptID != "" || strings.Contains(string(event.Payload), "nextNodeId") {
+		return errors.New("private Product correlation")
+	}
+	if event.Type == constants.EventPublisherMessage {
+		s.messages++
+	}
+	if event.Type == constants.EventAuthorizationStateChanged && strings.Contains(string(event.Payload), `"state":"ENDED"`) {
+		s.ended++
+	}
+	return nil
+}
+func (*capturedProductSink) Idle(context.Context) error { return context.Canceled }
+
+func (f *fixture) QueryElement(ctx context.Context, serial, selector string) (adb.ElementQueryResult, error) {
+	if f.query == nil {
+		return adb.ElementQueryResult{}, errors.New("unexpected query")
+	}
+	return f.query(ctx, serial, selector)
 }

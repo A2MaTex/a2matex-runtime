@@ -2,8 +2,9 @@ package execution
 
 import (
 	"context"
-	packagevalidation "github.com/A2MaTex/a2matex-runtime/internal/validation/productpackage"
 	"time"
+
+	packagevalidation "github.com/A2MaTex/a2matex-runtime/internal/validation/productpackage"
 )
 
 // ProductMutation is safe retry identity, never a copy of its authorization body.
@@ -42,19 +43,22 @@ func (p ProductProvenance) Equal(other ProductProvenance) bool {
 		return false
 	}
 	p.RefreshAfter, p.ExpiresAt = other.RefreshAfter, other.ExpiresAt
+	p.AuthorizationState, p.RenewalReason = other.AuthorizationState, other.RenewalReason
 	return p == other
 }
 
 // ProductProvenance contains safe durable identity, never execution material.
 type ProductProvenance struct {
-	Package          packagevalidation.PublicPackage `json:"-"`
-	RuntimeIRHash    string                          `json:"-"`
-	RootHash         string                          `json:"-"`
-	RuntimeSessionID string                          `json:"-"`
-	LeaseFamilyID    string                          `json:"-"`
-	Sequence         int64                           `json:"-"`
-	RefreshAfter     time.Time                       `json:"-"`
-	ExpiresAt        time.Time                       `json:"-"`
+	AuthorizationState string                          `json:"-"`
+	RenewalReason      string                          `json:"-"`
+	Package            packagevalidation.PublicPackage `json:"-"`
+	RuntimeIRHash      string                          `json:"-"`
+	RootHash           string                          `json:"-"`
+	RuntimeSessionID   string                          `json:"-"`
+	LeaseFamilyID      string                          `json:"-"`
+	Sequence           int64                           `json:"-"`
+	RefreshAfter       time.Time                       `json:"-"`
+	ExpiresAt          time.Time                       `json:"-"`
 }
 
 // ValidProductProvenance validates service-owned metadata before SQL writes.

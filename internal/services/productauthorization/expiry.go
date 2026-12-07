@@ -61,6 +61,13 @@ func (c *Controller) monitor(ctx, ownerContext context.Context) error {
 		if state.Phase == constants.ProductAuthorizationEnded || ctx.Err() != nil {
 			return nil
 		}
+		if state.Phase == constants.ProductAuthorizationRenewalRequired || state.Phase == constants.ProductAuthorizationExpired {
+			if err := c.publish(ctx, state); errors.Is(err, xerror.ErrProductAuthorizationSuperseded) {
+				continue
+			} else if err != nil {
+				return err
+			}
+		}
 		if state.Phase == constants.ProductAuthorizationExpiring {
 			// Settlement may outlive cancellation only to confirm safe persistence/
 			// cleanup. Stop/End is checked again after every synchronous callback.
