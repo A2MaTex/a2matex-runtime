@@ -55,6 +55,13 @@ func (s *CheckpointService) CancelUnfinished(ctx context.Context, request execut
 		if err := tx.CancelUnfinished(ctx, write); err != nil {
 			return err
 		}
+		event, endErr := endProductAuthorization(ctx, tx, write.RunGroupID, write.Now, false)
+		if endErr != nil {
+			return endErr
+		}
+		if event != nil {
+			events = append(events, *event)
+		}
 		cursor, err := execution.AppendEventBatches(ctx, tx, events)
 		if err != nil {
 			return err

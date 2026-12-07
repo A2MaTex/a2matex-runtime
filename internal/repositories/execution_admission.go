@@ -100,7 +100,7 @@ func insertAdmission(ctx context.Context, tx Tx, admission execution.Admission) 
 	}
 	if admission.Product != nil {
 		p := admission.Product
-		const query = `INSERT INTO product_run_provenance VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`
+		const query = `INSERT INTO product_run_provenance(run_group_id,product_id,release_id,release_version,package_hash,runtime_ir_hash,package_root_hash,runtime_session_id,lease_family_id,lease_sequence,refresh_after,expires_at,authorization_state,renewal_reason) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'ACTIVE',NULL)`
 		if _, err := tx.ExecContext(ctx, query, admission.RunGroupID, p.Package.ProductID, p.Package.ReleaseID, p.Package.Version, p.Package.PackageHash, p.RuntimeIRHash, p.RootHash, p.RuntimeSessionID, p.LeaseFamilyID, p.Sequence, p.RefreshAfter.UnixMilli(), p.ExpiresAt.UnixMilli()); err != nil {
 			return storageError(ctx, "insert_product_provenance", err)
 		}
@@ -137,6 +137,15 @@ func appendAdmissionEvents(ctx context.Context, tx Tx, admission execution.Admis
 		events = append(events, execution.PendingEvent{Type: constants.EventDeviceStateChanged,
 			RunGroupID: admission.RunGroupID, DeviceExecutionID: device.DeviceExecutionID,
 			OccurredAt: admission.Now, Payload: payload})
+	}
+	if admission.Product != nil {
+		p := *admission.Product
+		p.AuthorizationState, p.RenewalReason = string(constants.ProductAuthorizationActive), ""
+		event, err := execution.ProductAuthorizationEvent(admission.RunGroupID, p, admission.Now)
+		if err != nil {
+			return err
+		}
+		events = append(events, event)
 	}
 	_, err := execution.AppendEventBatches(ctx, tx, events)
 	return err

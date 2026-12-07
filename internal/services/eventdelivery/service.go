@@ -30,6 +30,14 @@ func New(reader execution.EventReader) *Service {
 // Prepare validates the initial read before a transport starts streaming.
 // A nil cursor follows events after the captured watermark, including zero.
 func (s *Service) Prepare(ctx context.Context, after *int64) (*Session, error) {
+	return s.prepare(ctx, after, false)
+}
+
+func (s *Service) PrepareProduct(ctx context.Context, after *int64) (*Session, error) {
+	return s.prepare(ctx, after, true)
+}
+
+func (s *Service) prepare(ctx context.Context, after *int64, product bool) (*Session, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -58,7 +66,16 @@ func (s *Service) Prepare(ctx context.Context, after *int64) (*Session, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Session{service: s, after: cursor, page: page, wakeup: wakeup}, nil
+	if product {
+		for _, event := range page.Events {
+			if event.Product {
+				if _, _, err := execution.ProjectProductEvent(event); err != nil {
+					return nil, err
+				}
+			}
+		}
+	}
+	return &Session{service: s, after: cursor, page: page, wakeup: wakeup, product: product}, nil
 }
 
 func (s *Service) readPage(ctx context.Context, after int64) (execution.EventPage, error) {

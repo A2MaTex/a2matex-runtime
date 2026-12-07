@@ -21,6 +21,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/A2MaTex/a2matex-runtime/internal/execution"
 	"github.com/A2MaTex/a2matex-runtime/internal/services/productrun"
 	"github.com/A2MaTex/a2matex-runtime/internal/services/productsession"
 	"github.com/A2MaTex/a2matex-runtime/pkg/constants"
@@ -33,7 +34,7 @@ func TestRenewalBuiltAgent(t *testing.T) {
 	f := setup(t, false, false)
 	root := t.TempDir()
 	binary := filepath.Join(root, "agent")
-	build := exec.CommandContext(t.Context(), filepath.Join(runtime.GOROOT(), "bin", "go"), "build", "-buildvcs=false", "-ldflags", "-X github.com/A2MaTex/a2matex-runtime/internal/buildinfo.Version=0.2.0", "-o", binary, "../../../cmd/agent")
+	build := exec.CommandContext(t.Context(), filepath.Join(runtime.GOROOT(), "bin", "go"), "build", "-buildvcs=false", "-ldflags", "-X github.com/A2MaTex/a2matex-runtime/internal/buildinfo.Version=0.3.0", "-o", binary, "../../../cmd/agent")
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build: %v %s", err, out)
 	}
@@ -134,6 +135,17 @@ esac
 		request.Header.Set(constants.ProductPackageDirectoryHeader, url.PathEscape(f.packageRoot))
 		response, err := client.Do(request)
 		must(t, err)
+		retryDeadline := time.Now().Add(2 * time.Second)
+		for response.StatusCode == http.StatusServiceUnavailable && (method == "GET" || strings.HasSuffix(path, "/authorization/renew")) && time.Now().Before(retryDeadline) {
+			_ = response.Body.Close()
+			time.Sleep(time.Millisecond)
+			retry := request.Clone(t.Context())
+			if body != nil {
+				retry.Body = io.NopCloser(bytes.NewReader(raw))
+			}
+			response, err = client.Do(retry)
+			must(t, err)
+		}
 		defer response.Body.Close()
 		raw, err = io.ReadAll(response.Body)
 		must(t, err)
@@ -148,6 +160,8 @@ esac
 	// and a user Pause remains authoritative even after that old expiry has passed.
 	f.workflowChange = func(doc map[string]any) {
 		nodes := doc["nodes"].([]any)
+		doc["minimumRuntimeVersion"] = "0.3.0"
+		nodes[0].(map[string]any)["messages"] = map[string]any{"success": "Product started"}
 		doc["requiredCapabilities"] = []string{"android.device.control"}
 		tap := map[string]any{"id": "tap", "type": "android.tap", "runtimeHandler": "android.tap", "timeoutMs": 1000, "errorPolicy": "STOP", "retryPolicy": map[string]any{"maxAttempts": 1, "delayMs": 0}, "config": map[string]any{"targetMode": "ABSOLUTE_PIXELS"}, "inputs": map[string]any{"x": map[string]any{"source": "LITERAL", "value": 10}, "y": map[string]any{"source": "LITERAL", "value": 20}}}
 		doc["nodes"] = append(nodes[:2], tap, nodes[2])
@@ -157,7 +171,7 @@ esac
 	}
 	f.install(t, true)
 	var prepared productsession.Prepared
-	call("POST", "/product-sessions", map[string]any{"requestId": uuid.NewString(), "purpose": "START", "package": map[string]string{"packageRef": f.ref, "packageHash": f.hash, "launcherVersion": "0.2.0"}}, 201, &prepared)
+	call("POST", "/product-sessions", map[string]any{"requestId": uuid.NewString(), "purpose": "START", "package": map[string]string{"packageRef": f.ref, "packageHash": f.hash, "launcherVersion": "0.3.0"}}, 201, &prepared)
 	request := f.authorize(t, prepared, 8*time.Second, 2)
 	devices := make([]map[string]any, len(request.Devices))
 	for i, d := range request.Devices {
@@ -167,6 +181,45 @@ esac
 	var started productrun.Snapshot
 	call("POST", "/product-runs", body, 201, &started)
 	id := started.RunGroup.ID
+	if started.Authorization.State != "ACTIVE" || started.RunGroup.Summary.Queued != 2 {
+		t.Fatal("Product 201 not admission snapshot", started)
+	}
+	streamCtx, stopStream := context.WithCancel(t.Context())
+	defer stopStream()
+	streamRequest, err := http.NewRequestWithContext(streamCtx, "GET", base+"/product-events", nil)
+	must(t, err)
+	streamRequest.Header.Set("Authorization", "Bearer "+token)
+	streamRequest.Header.Set("Accept", "text/event-stream")
+	streamRequest.Header.Set("Last-Event-ID", started.Cursor)
+	streamResponse, err := (&http.Client{}).Do(streamRequest)
+	must(t, err)
+	if streamResponse.StatusCode != 200 {
+		t.Fatal("Product stream unavailable", streamResponse.StatusCode)
+	}
+	streamDone := make(chan []execution.Event, 1)
+	go func() {
+		defer streamResponse.Body.Close()
+		scanner := bufio.NewScanner(streamResponse.Body)
+		frames := make([]execution.Event, 0, 32)
+		for scanner.Scan() {
+			line := scanner.Text()
+			if !strings.HasPrefix(line, "data: ") {
+				continue
+			}
+			var event execution.Event
+			if json.Unmarshal([]byte(strings.TrimPrefix(line, "data: ")), &event) != nil {
+				break
+			}
+			if len(frames) >= 128 {
+				break
+			}
+			frames = append(frames, event)
+			if event.Type == constants.EventAuthorizationStateChanged && strings.Contains(string(event.Payload), `"state":"ENDED"`) {
+				break
+			}
+		}
+		streamDone <- frames
+	}()
 	poll := func(status string) productrun.Snapshot {
 		deadline := time.Now().Add(5 * time.Second)
 		for {
@@ -205,6 +258,49 @@ esac
 	call("POST", "/product-runs/"+id+"/authorization/renew", renew, 200, nil)
 	call("POST", "/product-runs/"+id+"/actions", map[string]string{"action": "RESUME"}, 202, nil)
 	poll(constants.ExecutionSucceeded)
+	var frames []execution.Event
+	select {
+	case frames = <-streamDone:
+	case <-time.After(5 * time.Second):
+		stopStream()
+		t.Fatal("Product SSE did not deliver ENDED")
+	}
+	messages, required, ended := 0, 0, 0
+	for _, event := range frames {
+		if event.NodeID != "" || event.NodeAttemptID != "" || strings.Contains(string(event.Payload), "nextNodeId") {
+			t.Fatal("private stream data", event)
+		}
+		if event.Type == constants.EventPublisherMessage {
+			messages++
+		}
+		if event.Type == constants.EventAuthorizationRenewalRequired {
+			required++
+		}
+		if event.Type == constants.EventAuthorizationStateChanged && strings.Contains(string(event.Payload), `"state":"ENDED"`) {
+			ended++
+		}
+	}
+	if messages != 2 || required != 1 || ended != 1 {
+		t.Fatal("missing startup/renewal/terminal frames", messages, required, ended, frames)
+	}
+	call("GET", "/product-runs/"+id+"/authorization", nil, 200, &view)
+	if view.State != "ENDED" || view.Sequence != 2 {
+		t.Fatal(view)
+	}
+	devCtx, stopDev := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	devRequest, err := http.NewRequestWithContext(devCtx, "GET", base+"/events", nil)
+	must(t, err)
+	devRequest.Header.Set("Authorization", "Bearer "+token)
+	devRequest.Header.Set("Accept", "text/event-stream")
+	devRequest.Header.Set("Last-Event-ID", started.Cursor)
+	devResponse, err := (&http.Client{}).Do(devRequest)
+	must(t, err)
+	devBytes, _ := io.ReadAll(devResponse.Body)
+	_ = devResponse.Body.Close()
+	stopDev()
+	if strings.Contains(string(devBytes), "data:") {
+		t.Fatal("Product data leaked to Development stream", string(devBytes))
+	}
 	journal, err := os.ReadFile(filepath.Join(root, "dispatch.log"))
 	must(t, err)
 	if strings.Count(string(journal), "input tap") != 2 || !strings.Contains(string(journal), "device-a") || !strings.Contains(string(journal), "device-b") {
@@ -212,7 +308,7 @@ esac
 	}
 	// Create a second paused, renewed group and crash the managed process.
 	// Startup must retain its safe receipt and interrupt unfinished work.
-	call("POST", "/product-sessions", map[string]any{"requestId": uuid.NewString(), "purpose": "START", "package": map[string]string{"packageRef": f.ref, "packageHash": f.hash, "launcherVersion": "0.2.0"}}, 201, &prepared)
+	call("POST", "/product-sessions", map[string]any{"requestId": uuid.NewString(), "purpose": "START", "package": map[string]string{"packageRef": f.ref, "packageHash": f.hash, "launcherVersion": "0.3.0"}}, 201, &prepared)
 	request = f.authorize(t, prepared, 8*time.Second, 2)
 	call("POST", "/product-runs", map[string]any{"requestId": request.RequestID, "runtimeSessionId": request.RuntimeSessionID, "authorization": request.Authorization, "devices": devices}, 201, &started)
 	id = started.RunGroup.ID

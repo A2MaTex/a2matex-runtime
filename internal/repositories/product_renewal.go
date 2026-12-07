@@ -70,7 +70,7 @@ func (s *ExecutionRepository) CommitProductRenewal(ctx context.Context, c execut
 			return xerror.ErrExecutionStaleState
 		}
 		if !c.Expected.Equal(c.Candidate) {
-			if err := tx.updateExpected(ctx, "advance_product_authorization", `UPDATE product_run_provenance SET lease_sequence=?,refresh_after=?,expires_at=? WHERE run_group_id=? AND runtime_session_id=? AND lease_family_id=? AND lease_sequence=?`,
+			if err := tx.updateExpected(ctx, "advance_product_authorization", `UPDATE product_run_provenance SET lease_sequence=?,refresh_after=?,expires_at=?,authorization_state='ACTIVE',renewal_reason=NULL WHERE run_group_id=? AND runtime_session_id=? AND lease_family_id=? AND lease_sequence=?`,
 				c.Candidate.Sequence, c.Candidate.RefreshAfter.UnixMilli(), c.Candidate.ExpiresAt.UnixMilli(), c.Receipt.RunGroupID, c.Expected.RuntimeSessionID, c.Expected.LeaseFamilyID, c.Expected.Sequence); err != nil {
 				return err
 			}
@@ -79,6 +79,17 @@ func (s *ExecutionRepository) CommitProductRenewal(ctx context.Context, c execut
 			c.Receipt.RequestID, c.Receipt.Operation, c.Receipt.RunGroupID, c.Receipt.RuntimeSessionID, c.Receipt.LeaseFamilyID, c.Receipt.LeaseID, c.Receipt.Sequence, c.Receipt.Fingerprint, c.Receipt.CreatedAt.UnixMilli())
 		if err != nil {
 			return storageError(ctx, "insert_product_mutation", err)
+		}
+		if !c.Expected.Equal(c.Candidate) {
+			p := c.Candidate
+			p.AuthorizationState, p.RenewalReason = string(constants.ProductAuthorizationActive), ""
+			event, err := execution.ProductAuthorizationEvent(c.Receipt.RunGroupID, p, c.Receipt.CreatedAt)
+			if err != nil {
+				return err
+			}
+			if _, err = tx.AppendEvents(ctx, []execution.PendingEvent{event}); err != nil {
+				return err
+			}
 		}
 		ack = execution.ProductRenewalAck{Receipt: c.Receipt}
 		return nil

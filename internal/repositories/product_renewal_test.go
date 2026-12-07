@@ -1,7 +1,9 @@
 package repositories
 
 import (
+	"context"
 	"errors"
+	"github.com/A2MaTex/a2matex-runtime/internal/services"
 	"strings"
 	"testing"
 	"time"
@@ -10,6 +12,90 @@ import (
 	"github.com/A2MaTex/a2matex-runtime/pkg/constants"
 	xerror "github.com/A2MaTex/a2matex-runtime/pkg/x-error"
 )
+
+func TestJ13AtomicPublicationAndTerminalOrder(t *testing.T) {
+	repo := executionStore(t)
+	admission := productAdmission()
+	if _, err := repo.Admit(t.Context(), admission); err != nil {
+		t.Fatal(err)
+	}
+	cp := services.NewCheckpointService(repo, nil)
+	defer cp.Shutdown(context.Background())
+	saved, err := repo.ProductAuthorizationState(t.Context(), admission.RunGroupID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := execution.ProductPublication{RunGroupID: admission.RunGroupID, Expected: saved.Provenance, State: "RENEWAL_REQUIRED", Reason: "SCHEDULED", Now: admission.Now.Add(time.Second)}
+	ack, err := cp.PublishProductAuthorization(t.Context(), r)
+	if err != nil || ack.Disposition != constants.ProductPublicationCommitted {
+		t.Fatal(ack, err)
+	}
+	r.Reason = "ATTEMPT_BUDGET"
+	ack, err = cp.PublishProductAuthorization(t.Context(), r)
+	if err != nil || ack.Disposition != constants.ProductPublicationAlreadyTarget || ack.Provenance.RenewalReason != "SCHEDULED" {
+		t.Fatal(ack, err)
+	}
+	before, err := repo.EventWatermark(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Existing cancellation owns the terminal state and ENDED in the same transaction.
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	if _, err = cp.CancelUnfinished(ctx, execution.CancellationRequest{RunGroupID: admission.RunGroupID, Now: admission.Now.Add(2 * time.Second)}); err != nil {
+		t.Fatal(err)
+	}
+	page, err := repo.ReplayEvents(t.Context(), before.Watermark, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	last := page.Events[len(page.Events)-1]
+	if last.Type != constants.EventAuthorizationStateChanged || !strings.Contains(string(last.Payload), `"state":"ENDED"`) || page.Events[len(page.Events)-2].Type != constants.EventRunGroupStateChanged {
+		t.Fatal(page)
+	}
+	watermark := page.State.Watermark
+	if _, err = cp.CancelUnfinished(ctx, execution.CancellationRequest{RunGroupID: admission.RunGroupID, Now: admission.Now.Add(3 * time.Second)}); err != nil {
+		t.Fatal(err)
+	}
+	after, _ := repo.EventWatermark(t.Context())
+	if after.Watermark != watermark {
+		t.Fatal("duplicate terminal event")
+	}
+	ack, err = cp.PublishProductAuthorization(ctx, r)
+	if err != nil || ack.Disposition != constants.ProductPublicationSuperseded {
+		t.Fatal(ack, err)
+	}
+}
+
+func TestJ13PublicationRollback(t *testing.T) {
+	repo := executionStore(t)
+	admission := productAdmission()
+	if _, err := repo.Admit(t.Context(), admission); err != nil {
+		t.Fatal(err)
+	}
+	cp := services.NewCheckpointService(repo, nil)
+	defer cp.Shutdown(context.Background())
+	saved, err := repo.ProductAuthorizationState(t.Context(), admission.RunGroupID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, _ := repo.EventWatermark(t.Context())
+	if _, err = repo.store.DB().Exec(`CREATE TRIGGER reject_authorization_event BEFORE INSERT ON execution_events WHEN NEW.event_type='AUTHORIZATION_RENEWAL_REQUIRED' BEGIN SELECT RAISE(ABORT,'controlled'); END`); err != nil {
+		t.Fatal(err)
+	}
+	_, err = cp.PublishProductAuthorization(t.Context(), execution.ProductPublication{RunGroupID: admission.RunGroupID, Expected: saved.Provenance, State: "RENEWAL_REQUIRED", Reason: "SCHEDULED", Now: time.Now().UTC()})
+	if err == nil {
+		t.Fatal("failed event append committed")
+	}
+	current, readErr := repo.ProductAuthorizationState(t.Context(), admission.RunGroupID)
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	after, _ := repo.EventWatermark(t.Context())
+	if current.Provenance.AuthorizationState != "ACTIVE" || after != before {
+		t.Fatal("non-atomic publication", current, after)
+	}
+}
 
 func TestRenewalAtomicReceiptsAndCompareSwap(t *testing.T) {
 	s := executionStore(t)
@@ -65,8 +151,8 @@ func TestRenewalAtomicReceiptsAndCompareSwap(t *testing.T) {
 		t.Fatal(err)
 	}
 	final, err := s.SnapshotByID(t.Context(), a.RunGroupID)
-	if err != nil || final.Cursor != "3" {
-		t.Fatal("renewal emitted an event before J13", final.Cursor, err)
+	if err != nil || final.Cursor != "5" {
+		t.Fatal("admission/advancing renewal event count changed", final.Cursor, err)
 	}
 	found, ok, err := s.ProductMutationByRequest(t.Context(), receipt.RequestID)
 	if err != nil || !ok || !found.Matches(receipt) {

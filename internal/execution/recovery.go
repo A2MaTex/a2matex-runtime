@@ -36,6 +36,7 @@ type RecoveryWrite struct {
 }
 
 type RecoveryTx interface {
+	ProductAuthorizationTx
 	ReadRecoveryState(context.Context) (RecoveryState, error)
 	InterruptRecovery(context.Context, RecoveryWrite) error
 	AppendEvents(context.Context, []PendingEvent) ([]string, error)

@@ -33,8 +33,73 @@ func migrationFiles(t *testing.T) fstest.MapFS {
 	return files
 }
 
+func TestJ13MigrationPreservesMessagesAndGuardsDown(t *testing.T) {
+	const filename = "migrations/20261206121218_product_authorization_signals.sql"
+	for _, product := range []bool{false, true} {
+		t.Run(map[bool]string{false: "Development round trip", true: "Product history guard"}[product], func(t *testing.T) {
+			db, err := openDatabase(t.Context(), filepath.Join(t.TempDir(), databaseName))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer db.Close()
+			old := migrationFiles(t)
+			delete(old, filename)
+			if _, err = migrate(t.Context(), db, old); err != nil {
+				t.Fatal(err)
+			}
+			seedMigrationHistory(t, db)
+			if !product {
+				migrationExec(t, db, `DELETE FROM product_authorization_mutations`)
+				migrationExec(t, db, `DELETE FROM product_run_provenance`)
+				migrationExec(t, db, `UPDATE run_groups SET execution_kind='DEVELOPMENT'`)
+			}
+			migrationExec(t, db, `INSERT INTO execution_events VALUES(2,'PUBLISHER_MESSAGE','g','d',NULL,NULL,3,'{"outcome":"SUCCESS","message":"Đã hoàn thành"}')`)
+			migrationExec(t, db, `UPDATE event_stream_state SET last_committed_cursor=2`)
+			before := migrationHistory(t, db)
+			broken := migrationFiles(t)
+			text := strings.Replace(string(broken[filename].Data), "CREATE INDEX execution_events_node_attempt_id ON execution_events (node_attempt_id);", "SELECT nonexistent_column FROM execution_events;", 1)
+			broken[filename] = &fstest.MapFile{Data: []byte(text)}
+			if _, err = migrate(t.Context(), db, broken); err == nil {
+				t.Fatal("failed rebuild committed")
+			}
+			if !reflect.DeepEqual(before, migrationHistory(t, db)) {
+				t.Fatal("failed migration changed history")
+			}
+			if _, err = migrate(t.Context(), db, migrations); err != nil {
+				t.Fatal(err)
+			}
+			assertForeignKeys(t, db)
+			if !reflect.DeepEqual(before, migrationHistory(t, db)) {
+				t.Fatal("Up changed original rows/cursors")
+			}
+			if product {
+				var phase string
+				var reason sql.NullString
+				if err = db.QueryRow(`SELECT authorization_state,renewal_reason FROM product_run_provenance`).Scan(&phase, &reason); err != nil || phase != "ENDED" || reason.Valid {
+					t.Fatal("legacy permission default", phase, reason, err)
+				}
+			}
+			source, _ := fs.Sub(migrations, "migrations")
+			provider, err := goose.NewProvider(goose.DialectSQLite3, db, source, goose.WithDisableGlobalRegistry(true))
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = provider.Down(t.Context())
+			if product != (err != nil) {
+				t.Fatal("Down guard", err)
+			}
+			assertForeignKeys(t, db)
+			if !reflect.DeepEqual(before, migrationHistory(t, db)) {
+				t.Fatal("Down changed retained bytes")
+			}
+		})
+	}
+}
+
 func TestPublisherMessageMigrationPreservationAndDowngrade(t *testing.T) {
 	const filename = "migrations/20261206013159_publisher_messages.sql"
+	publisherFiles := migrationFiles(t)
+	delete(publisherFiles, "migrations/20261206121218_product_authorization_signals.sql")
 	for _, hasMessage := range []bool{false, true} {
 		t.Run(map[bool]string{false: "round trip", true: "retained message blocks down"}[hasMessage], func(t *testing.T) {
 			db, err := openDatabase(t.Context(), filepath.Join(t.TempDir(), databaseName))
@@ -43,13 +108,14 @@ func TestPublisherMessageMigrationPreservationAndDowngrade(t *testing.T) {
 			}
 			t.Cleanup(func() { _ = db.Close() })
 			old := migrationFiles(t)
+			delete(old, "migrations/20261206121218_product_authorization_signals.sql")
 			delete(old, filename)
 			if _, err := migrate(t.Context(), db, old); err != nil {
 				t.Fatal(err)
 			}
 			seedMigrationHistory(t, db)
 			before := migrationHistory(t, db)
-			if _, err := migrate(t.Context(), db, migrations); err != nil {
+			if _, err := migrate(t.Context(), db, publisherFiles); err != nil {
 				t.Fatal(err)
 			}
 			assertForeignKeys(t, db)
@@ -61,7 +127,7 @@ func TestPublisherMessageMigrationPreservationAndDowngrade(t *testing.T) {
 				migrationExec(t, db, `UPDATE event_stream_state SET last_committed_cursor=2 WHERE id=1`)
 			}
 			before = migrationHistory(t, db)
-			source, err := fs.Sub(migrations, "migrations")
+			source, err := fs.Sub(publisherFiles, "migrations")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -82,7 +148,7 @@ func TestPublisherMessageMigrationPreservationAndDowngrade(t *testing.T) {
 				t.Fatal("attempt index lost", err)
 			}
 			if !hasMessage {
-				if _, err := migrate(t.Context(), db, migrations); err != nil {
+				if _, err := migrate(t.Context(), db, publisherFiles); err != nil {
 					t.Fatal("reapply", err)
 				}
 			}
@@ -143,12 +209,16 @@ func seedMigrationHistory(t *testing.T, db *sql.DB) {
 	}
 }
 
-// Compare every stored column, including Product receipts and event watermarks.
+// Compare original columns across historical migrations; J13 projection defaults are checked separately.
 func migrationHistory(t *testing.T, db *sql.DB) map[string]string {
 	t.Helper()
 	result := map[string]string{}
 	for _, table := range []string{"run_groups", "device_executions", "node_attempts", "execution_events", "event_stream_state", "artifacts", "product_run_provenance", "product_authorization_mutations"} {
-		rows, err := db.QueryContext(t.Context(), "SELECT * FROM "+table+" ORDER BY 1")
+		columnsToRead := "*"
+		if table == "product_run_provenance" {
+			columnsToRead = "run_group_id,product_id,release_id,release_version,package_hash,runtime_ir_hash,package_root_hash,runtime_session_id,lease_family_id,lease_sequence,refresh_after,expires_at"
+		}
+		rows, err := db.QueryContext(t.Context(), "SELECT "+columnsToRead+" FROM "+table+" ORDER BY 1")
 		if err != nil {
 			t.Fatal(err)
 		}

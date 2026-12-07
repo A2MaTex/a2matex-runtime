@@ -80,6 +80,7 @@ type DeviceCheckpoint struct {
 }
 
 type CheckpointTx interface {
+	ProductAuthorizationTx
 	CheckpointState(ctx context.Context, ref AttemptRef, attemptID string) (CheckpointState, error)
 	InsertAttempt(ctx context.Context, request BeginAttemptRequest, sequence int64) error
 	StartDevice(ctx context.Context, request BeginAttemptRequest) error

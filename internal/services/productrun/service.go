@@ -213,6 +213,11 @@ func (s *Service) Start(ctx context.Context, r Request) (Result, error) {
 		s.owner.Fail(xerror.ErrRunAdmissionContract)
 		return Result{}, xerror.ErrRunAdmissionContract
 	}
+	snapshot, err := admissionView(admitted.Snapshot, admission)
+	if err != nil {
+		s.owner.Fail(err)
+		return Result{}, err
+	}
 	if err := s.owner.DispatchProduct(candidate); err != nil {
 		s.owner.Fail(err)
 		return Result{}, err
@@ -223,8 +228,7 @@ func (s *Service) Start(ctx context.Context, r Request) (Result, error) {
 	prepared = nil
 	transferred = true
 	release()
-	snapshot, err := s.ByID(ctx, binding.ExecutionID)
-	return Result{Snapshot: snapshot}, err
+	return Result{Snapshot: snapshot}, nil
 }
 
 type DeviceRejection struct{ Code string }

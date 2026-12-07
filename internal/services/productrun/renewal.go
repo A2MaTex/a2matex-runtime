@@ -83,38 +83,53 @@ func (s *Service) Renew(ctx context.Context, id string, r RenewalRequest) (Autho
 	}
 	return s.authorizationView(ctx, id, state)
 }
+func (s *Service) Authorization(ctx context.Context, id string) (AuthorizationView, error) {
+	if !execution.ValidID(id) {
+		return AuthorizationView{}, xerror.ErrProductSessionInvalid
+	}
+	state, err := s.repository.ProductAuthorizationState(ctx, id)
+	if err != nil {
+		return AuthorizationView{}, err
+	}
+	return s.authorizationView(ctx, id, state)
+}
+
+func (s *Service) checkLiveAuthorization(ctx context.Context, id string, p execution.ProductProvenance) error {
+	auth, err := s.owner.ProductAuthorization(ctx, id)
+	if err != nil {
+		return err
+	}
+	if auth.ExecutionID != id || auth.RuntimeSessionID != p.RuntimeSessionID || auth.LeaseFamilyID != p.LeaseFamilyID {
+		return xerror.ErrRecoveryIntegrity
+	}
+	if auth.Sequence != p.Sequence || !auth.RefreshAt.Equal(p.RefreshAfter) || !auth.ExpiresAt.Equal(p.ExpiresAt) || string(auth.Phase) != p.AuthorizationState {
+		return xerror.ErrProductRunUnavailable
+	}
+	return nil
+}
+
 func (s *Service) authorizationView(ctx context.Context, id string, state execution.ProductAuthorizationState) (AuthorizationView, error) {
 	p := state.Provenance
-	if !execution.ValidProductProvenance(&p) {
+	active := state.Status == constants.ExecutionRunning || state.Status == constants.ExecutionPaused
+	if !execution.ValidAuthorizationProjection(p) || active == (p.AuthorizationState == string(constants.ProductAuthorizationEnded)) {
 		return AuthorizationView{}, xerror.ErrRecoveryIntegrity
 	}
-	view := AuthorizationView{ExecutionID: id, State: string(constants.ProductAuthorizationEnded), RuntimeSessionID: p.RuntimeSessionID, LeaseFamilyID: p.LeaseFamilyID, Sequence: p.Sequence, RefreshAfter: publicStamp(p.RefreshAfter), ExpiresAt: publicStamp(p.ExpiresAt)}
-	if state.Status != constants.ExecutionRunning && state.Status != constants.ExecutionPaused {
-		return view, nil
+	if !active {
+		return p.Authorization(id), nil
 	}
-	auth, err := s.owner.ProductAuthorization(ctx, id)
+	err := s.checkLiveAuthorization(ctx, id, p)
 	if errors.Is(err, xerror.ErrExecutionNotFound) {
 		again, readErr := s.repository.ProductAuthorizationState(ctx, id)
 		if readErr != nil {
 			return AuthorizationView{}, readErr
 		}
 		if again.Status != constants.ExecutionRunning && again.Status != constants.ExecutionPaused {
-			return s.authorizationView(ctx, id, again)
+			if !execution.ValidAuthorizationProjection(again.Provenance) || again.Provenance.AuthorizationState != string(constants.ProductAuthorizationEnded) {
+				return AuthorizationView{}, xerror.ErrRecoveryIntegrity
+			}
+			return again.Provenance.Authorization(id), nil
 		}
 		return AuthorizationView{}, xerror.ErrRecoveryIntegrity
 	}
-	if err != nil {
-		return AuthorizationView{}, err
-	}
-	if auth.ExecutionID != id || auth.RuntimeSessionID != p.RuntimeSessionID || auth.LeaseFamilyID != p.LeaseFamilyID {
-		return AuthorizationView{}, xerror.ErrRecoveryIntegrity
-	}
-	if auth.Phase == constants.ProductAuthorizationEnded {
-		return view, nil
-	}
-	if auth.Sequence != p.Sequence || !auth.RefreshAt.Equal(p.RefreshAfter) || !auth.ExpiresAt.Equal(p.ExpiresAt) || auth.Phase == constants.ProductAuthorizationExpiring {
-		return AuthorizationView{}, xerror.ErrProductRunUnavailable
-	}
-	view.State = string(auth.Phase)
-	return view, nil
+	return p.Authorization(id), err
 }

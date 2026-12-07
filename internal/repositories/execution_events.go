@@ -6,6 +6,7 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/A2MaTex/a2matex-runtime/internal/execution"
 	"github.com/A2MaTex/a2matex-runtime/pkg/constants"
@@ -48,7 +49,8 @@ JOIN run_groups g ON g.id = b.run_group_id
 LEFT JOIN device_executions d ON d.id = b.device_execution_id AND d.run_group_id = g.id
 LEFT JOIN node_attempts a ON a.id = b.node_attempt_id AND a.device_execution_id = d.id AND a.node_id = b.node_id
 WHERE (b.device_execution_id IS NULL OR d.id IS NOT NULL)
-AND (b.node_attempt_id IS NULL OR a.id IS NOT NULL)`
+AND (b.node_attempt_id IS NULL OR a.id IS NOT NULL)
+AND (b.event_type NOT IN ('AUTHORIZATION_STATE_CHANGED','AUTHORIZATION_RENEWAL_REQUIRED') OR g.execution_kind='PRODUCT')`
 	query := strings.Replace(insert, "%s", strings.Join(rows, ","), 1)
 	result, err := tx.ExecContext(ctx, query, args...)
 	if err != nil {
@@ -133,10 +135,19 @@ FROM execution_events e JOIN run_groups g ON g.id=e.run_group_id WHERE e.cursor 
 			if err := rows.Scan(&cursor, &event.Type, &event.RunGroupID, &device, &attempt, &node, &occurred, &payload, &kind); err != nil {
 				return storageError(ctx, "decode_execution_event", err)
 			}
-			event.Product = kind != constants.ExecutionKindDevelopment
+			if kind != constants.ExecutionKindDevelopment && kind != constants.ExecutionKindProduct {
+				return xerror.ErrRecoveryIntegrity
+			}
+			event.Product = kind == constants.ExecutionKindProduct
 			event.Cursor, event.OccurredAt = strconv.FormatInt(cursor, 10), stamp(occurred)
 			event.Payload = payload
 			event.DeviceExecutionID, event.NodeAttemptID, event.NodeID = device.String, attempt.String, node.String
+			if !event.Product && (event.Type == constants.EventAuthorizationStateChanged || event.Type == constants.EventAuthorizationRenewalRequired) {
+				return xerror.ErrRecoveryIntegrity
+			}
+			if !execution.ValidEvent(execution.PendingEvent{Type: event.Type, OccurredAt: time.UnixMilli(occurred), RunGroupID: event.RunGroupID, DeviceExecutionID: event.DeviceExecutionID, NodeAttemptID: event.NodeAttemptID, NodeID: event.NodeID, Payload: event.Payload}) {
+				return xerror.ErrRecoveryIntegrity
+			}
 			page.Events = append(page.Events, event)
 		}
 		if err := rows.Err(); err != nil {

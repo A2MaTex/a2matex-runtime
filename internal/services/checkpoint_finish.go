@@ -89,6 +89,15 @@ func finishAttempt(ctx context.Context, tx execution.CheckpointTx, request execu
 			return checkpointWrite{}, err
 		}
 	}
+	if groupChanged && groupStatus != constants.ExecutionRunning && groupStatus != constants.ExecutionPaused {
+		event, err := endProductAuthorization(ctx, tx, request.RunGroupID, request.Now, false)
+		if err != nil {
+			return checkpointWrite{}, err
+		}
+		if event != nil {
+			events = append(events, *event)
+		}
+	}
 	write, err := appendCheckpoint(ctx, tx, attempt.Sequence, events, func(durable execution.CheckpointState) bool {
 		stored := durable.Attempt
 		return sameAttempt(stored, request.AttemptRef) && stored.Status == request.Status &&

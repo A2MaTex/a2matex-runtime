@@ -28,6 +28,7 @@ type Controller struct {
 	grant           *executionlease.Verified
 	wake            chan struct{}
 	changed         chan struct{}
+	published       Snapshot // Only the joined monitor reads/writes publication acknowledgement.
 }
 
 func New(grant *executionlease.Verified, owner Owner, writer PauseWriter, options Options) (*Controller, error) {

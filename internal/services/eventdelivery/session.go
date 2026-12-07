@@ -15,6 +15,7 @@ type Session struct {
 	page    execution.EventPage
 	wakeup  <-chan struct{}
 	started atomic.Bool
+	product bool
 }
 
 // Run returns the last successful delivery cursor when cancelled or failed.
@@ -50,7 +51,15 @@ func (s *Session) Run(ctx context.Context, sink Sink) (int64, error) {
 			if err != nil || next <= cursor || next > page.State.Watermark {
 				return cursor, xerror.WithOperation("validate_execution_event_cursor", xerror.ErrExecutionPersistence)
 			}
-			if !event.Product {
+			deliver := !event.Product && !s.product
+			if s.product && event.Product {
+				projected, visible, err := execution.ProjectProductEvent(event)
+				if err != nil {
+					return cursor, err
+				}
+				event, deliver = projected, visible
+			}
+			if deliver {
 				if err := sink.Deliver(ctx, event); err != nil {
 					return cursor, xerror.WithOperation("deliver_execution_event", err)
 				}

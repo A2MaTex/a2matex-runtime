@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	"github.com/A2MaTex/a2matex-runtime/internal/execution"
+	reader "github.com/A2MaTex/a2matex-runtime/internal/platform/productpackage"
+	"github.com/A2MaTex/a2matex-runtime/pkg/constants"
 )
 
 func decodeRequest(r *http.Request) (StreamRequest, bool) {
@@ -32,4 +34,13 @@ func decodeRequest(r *http.Request) (StreamRequest, bool) {
 		}
 	}
 	return request, true
+}
+
+func validProductRequest(r *http.Request) bool {
+	if values := r.Header.Values(constants.ProductPackageDirectoryHeader); len(values) > 0 {
+		if _, err := reader.NormalizeDirectory(values); err != nil {
+			return false
+		}
+	}
+	return true
 }
