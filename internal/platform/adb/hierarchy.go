@@ -7,7 +7,6 @@ import (
 	"encoding/xml"
 	"io"
 	"regexp"
-	"strconv"
 	"unicode/utf8"
 
 	"github.com/A2MaTex/a2matex-runtime/pkg/constants"
@@ -97,75 +96,97 @@ type hierarchyElement struct {
 
 func parseHierarchy(ctx context.Context, data []byte, resourceID string) (hierarchyMatch, error) {
 	var match hierarchyMatch
+	visible := []bool{true}
+	err := walkHierarchy(ctx, data, func(attributes []xml.Attr) error {
+		node, err := hierarchyNode(attributes)
+		if err != nil {
+			return err
+		}
+		nodeVisible := node.visible && visible[len(visible)-1]
+		visible = append(visible, nodeVisible)
+		if node.id != resourceID {
+			return nil
+		}
+		if match.totalMatches == 0 {
+			match.firstVisible, match.bounds = nodeVisible, node.bounds
+		}
+		match.totalMatches = min(match.totalMatches+1, 2)
+		if nodeVisible {
+			match.visibleMatches = min(match.visibleMatches+1, 2)
+			if match.visibleMatches == 1 {
+				match.text = node.text
+			} else {
+				match.text = ""
+			}
+		}
+		return nil
+	}, func() { visible = visible[:len(visible)-1] })
+	if err != nil {
+		return hierarchyMatch{}, err
+	}
+	return match, nil
+}
+
+// walkHierarchy validates one full document. Attribute policy belongs to its consumer.
+func walkHierarchy(ctx context.Context, data []byte, enter func([]xml.Attr) error, leave func()) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if len(data) > constants.AndroidHierarchyMaxBytes || !utf8.Valid(data) {
-		return hierarchyMatch{}, hierarchyError("Android UI hierarchy is invalid")
+		return hierarchyError("Android UI hierarchy is invalid")
 	}
 	parser := xml.NewDecoder(bytes.NewReader(data))
-	var visible []bool
+	depth := 0
 	seenDeclaration, seenRoot := false, false
 	for {
 		if err := ctx.Err(); err != nil {
-			return hierarchyMatch{}, err
+			return err
 		}
 		token, err := parser.Token()
 		if err == io.EOF {
 			break
 		}
 		if err != nil {
-			return hierarchyMatch{}, hierarchyError("Android UI hierarchy is invalid")
+			return hierarchyError("Android UI hierarchy is invalid")
 		}
 		switch token := token.(type) {
 		case xml.StartElement:
-			if len(visible) == 0 {
+			if depth == 0 {
 				if seenRoot || token.Name != (xml.Name{Local: "hierarchy"}) {
-					return hierarchyMatch{}, hierarchyError("Android UI hierarchy is invalid")
+					return hierarchyError("Android UI hierarchy is invalid")
 				}
 				seenRoot = true
-				visible = append(visible, true)
-				continue
-			}
-			if token.Name != (xml.Name{Local: "node"}) {
-				return hierarchyMatch{}, hierarchyError("Android UI hierarchy is invalid")
-			}
-			node, err := hierarchyNode(token.Attr)
-			if err != nil {
-				return hierarchyMatch{}, err
-			}
-			nodeVisible := node.visible && visible[len(visible)-1]
-			visible = append(visible, nodeVisible)
-			if node.id == resourceID {
-				if match.totalMatches == 0 {
-					match.firstVisible, match.bounds = nodeVisible, node.bounds
+			} else {
+				if token.Name != (xml.Name{Local: "node"}) {
+					return hierarchyError("Android UI hierarchy is invalid")
 				}
-				match.totalMatches = min(match.totalMatches+1, 2)
-				if nodeVisible {
-					match.visibleMatches = min(match.visibleMatches+1, 2)
-					if match.visibleMatches == 1 {
-						match.text = node.text
-					} else {
-						match.text = ""
-					}
+				if err := enter(token.Attr); err != nil {
+					return err
 				}
 			}
+			depth++
 		case xml.EndElement:
-			visible = visible[:len(visible)-1]
+			depth--
+			if depth > 0 {
+				leave()
+			}
 		case xml.CharData:
 			if len(bytes.TrimSpace(token)) > 0 {
-				return hierarchyMatch{}, hierarchyError("Android UI hierarchy is invalid")
+				return hierarchyError("Android UI hierarchy is invalid")
 			}
 		case xml.Directive:
-			return hierarchyMatch{}, hierarchyError("Android UI hierarchy is invalid")
+			return hierarchyError("Android UI hierarchy is invalid")
 		case xml.ProcInst:
 			if seenRoot || seenDeclaration || token.Target != "xml" {
-				return hierarchyMatch{}, hierarchyError("Android UI hierarchy is invalid")
+				return hierarchyError("Android UI hierarchy is invalid")
 			}
 			seenDeclaration = true
 		}
 	}
-	if !seenRoot {
-		return hierarchyMatch{}, hierarchyError("Android UI hierarchy is invalid")
+	if !seenRoot || depth != 0 {
+		return hierarchyError("Android UI hierarchy is invalid")
 	}
-	return match, nil
+	return ctx.Err()
 }
 
 func hierarchyNode(attributes []xml.Attr) (hierarchyElement, error) {
@@ -204,18 +225,10 @@ func hierarchyNode(attributes []xml.Attr) (hierarchyElement, error) {
 var nodeBounds = regexp.MustCompile(`^\[(-?[0-9]+),(-?[0-9]+)\]\[(-?[0-9]+),(-?[0-9]+)\]$`)
 
 func clippedCenter(bounds string, size DisplaySize) (TapCommand, error) {
-	match := nodeBounds.FindStringSubmatch(bounds)
-	if match != nil {
-		var coordinates [4]int
-		for index, value := range match[1:] {
-			number, err := strconv.ParseInt(value, 10, 32)
-			if err != nil {
-				return TapCommand{}, hierarchyError("Android selector has invalid bounds")
-			}
-			coordinates[index] = int(number)
-		}
-		left, top := max(0, coordinates[0]), max(0, coordinates[1])
-		right, bottom := min(size.Width, coordinates[2]), min(size.Height, coordinates[3])
+	rectangle, err := parseNodeBounds(bounds)
+	if err == nil {
+		left, top := max(0, rectangle.Min.X), max(0, rectangle.Min.Y)
+		right, bottom := min(size.Width, rectangle.Max.X), min(size.Height, rectangle.Max.Y)
 		if left < right && top < bottom {
 			return TapCommand{X: left + (right-left)/2, Y: top + (bottom-top)/2}, nil
 		}
