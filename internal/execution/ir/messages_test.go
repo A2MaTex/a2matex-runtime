@@ -54,3 +54,19 @@ func TestMessageUnicodeAndCanonicalPolicy(t *testing.T) {
 		t.Fatal("canonical copy aliases source")
 	}
 }
+
+func TestScalarStringDoesNotInheritMessagePolicy(t *testing.T) {
+	for _, raw := range []string{`"` + strings.Repeat("ế", 1025) + `"`, `"\u0000"`} {
+		if _, valid := DecodeScalarString(json.RawMessage(raw)); !valid {
+			t.Fatal("scalar inherited message limits")
+		}
+		if _, valid := DecodeNodeMessage(json.RawMessage(raw)); valid {
+			t.Fatal("message policy was removed")
+		}
+	}
+	for _, raw := range []string{`"\ud800"`, `"\udfff"`, `"\ud800x"`, `"\ud800\u0061"`, string([]byte{'"', 0xff, '"'}), `null`, `false`, `123`} {
+		if _, valid := DecodeScalarString(json.RawMessage(raw)); valid {
+			t.Fatal("invalid scalar string accepted")
+		}
+	}
+}
