@@ -163,3 +163,85 @@ func TestRenewalAtomicReceiptsAndCompareSwap(t *testing.T) {
 		t.Fatal(count, err)
 	}
 }
+
+func TestJ14ReauthorizationAtomicReceipts(t *testing.T) {
+	s := executionStore(t)
+	a := productAdmission()
+	if _, err := s.Admit(t.Context(), a); err != nil {
+		t.Fatal(err)
+	}
+	cp := services.NewCheckpointService(s, nil)
+	defer cp.Shutdown(context.Background())
+	members := make([]execution.Boundary, len(a.Devices))
+	for i, d := range a.Devices {
+		members[i] = execution.Boundary{DeviceExecutionID: d.DeviceExecutionID, Status: constants.ExecutionQueued, NextNodeID: d.EntryNodeID}
+	}
+	if _, err := cp.PauseGroup(t.Context(), execution.GroupControlRequest{RunGroupID: a.RunGroupID, Members: members, Now: time.Now().UTC()}); err != nil {
+		t.Fatal(err)
+	}
+	state, err := s.ProductAuthorizationState(t.Context(), a.RunGroupID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := state.Provenance
+	next.RuntimeSessionID = testExecutionID(88)
+	next.Sequence = 3
+	next.RefreshAfter = next.RefreshAfter.Add(time.Minute)
+	next.ExpiresAt = next.ExpiresAt.Add(time.Minute)
+	next.AuthorizationState = "ACTIVE"
+	next.RenewalReason = ""
+	receipt := execution.ProductMutation{RequestID: testExecutionID(89), Operation: constants.ProductMutationReauthorize, RunGroupID: a.RunGroupID, RuntimeSessionID: next.RuntimeSessionID, LeaseFamilyID: next.LeaseFamilyID, LeaseID: testExecutionID(90), Sequence: next.Sequence, Fingerprint: strings.Repeat("f", 64), CreatedAt: time.Now().UTC()}
+	change := execution.ProductRenewalChange{Expected: state.Provenance, Candidate: next, Receipt: receipt}
+	if _, err = s.CommitProductReauthorization(t.Context(), change); !errors.Is(err, xerror.ErrExecutionControlState) {
+		t.Fatal("unexpired authority replaced", err)
+	}
+	if _, err = cp.PublishProductAuthorization(t.Context(), execution.ProductPublication{RunGroupID: a.RunGroupID, Expected: state.Provenance, State: "EXPIRED", Now: time.Now().UTC()}); err != nil {
+		t.Fatal(err)
+	}
+	state, err = s.ProductAuthorizationState(t.Context(), a.RunGroupID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	change.Expected = state.Provenance
+	before, err := s.EventWatermark(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.store.DB().Exec(`CREATE TRIGGER reject_reauthorization_event BEFORE INSERT ON execution_events WHEN NEW.event_type='AUTHORIZATION_STATE_CHANGED' AND json_extract(NEW.payload_json,'$.state')='ACTIVE' BEGIN SELECT RAISE(ABORT,'controlled'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.CommitProductReauthorization(t.Context(), change); err == nil {
+		t.Fatal("failed event committed")
+	}
+	current, err := s.ProductAuthorizationState(t.Context(), a.RunGroupID)
+	if err != nil || !current.Provenance.Equal(state.Provenance) || current.Provenance.AuthorizationState != "EXPIRED" {
+		t.Fatal("partial replacement", err)
+	}
+	if _, found, err := s.ProductMutationByRequest(t.Context(), receipt.RequestID); err != nil || found {
+		t.Fatal("orphan receipt", err)
+	}
+	if _, err = s.store.DB().Exec(`DROP TRIGGER reject_reauthorization_event`); err != nil {
+		t.Fatal(err)
+	}
+	ack, err := s.CommitProductReauthorization(t.Context(), change)
+	if err != nil || ack.Replayed {
+		t.Fatal(ack, err)
+	}
+	ack, err = s.CommitProductReauthorization(t.Context(), change)
+	if err != nil || !ack.Replayed {
+		t.Fatal(ack, err)
+	}
+	after, err := s.EventWatermark(t.Context())
+	if err != nil || after.Watermark != before.Watermark+1 {
+		t.Fatal("not exactly one ACTIVE event", before, after, err)
+	}
+	snapshot, err := s.SnapshotByID(t.Context(), a.RunGroupID)
+	if err != nil || snapshot.RunGroup.Status != constants.ExecutionPaused || snapshot.Product.RuntimeSessionID != next.RuntimeSessionID {
+		t.Fatal(snapshot, err)
+	}
+	for _, d := range snapshot.DeviceExecutions {
+		if d.Status != constants.ExecutionPaused {
+			t.Fatal("authorization mutated device progress")
+		}
+	}
+}

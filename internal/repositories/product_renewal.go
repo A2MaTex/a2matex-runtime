@@ -35,6 +35,14 @@ func (s *ExecutionRepository) ProductMutationByRequest(ctx context.Context, id s
 
 // CommitProductRenewal changes only safe metadata, under the existing single store transaction.
 func (s *ExecutionRepository) CommitProductRenewal(ctx context.Context, c execution.ProductRenewalChange) (execution.ProductRenewalAck, error) {
+	return s.commitProductMutation(ctx, c, false)
+}
+
+func (s *ExecutionRepository) CommitProductReauthorization(ctx context.Context, c execution.ProductRenewalChange) (execution.ProductRenewalAck, error) {
+	return s.commitProductMutation(ctx, c, true)
+}
+
+func (s *ExecutionRepository) commitProductMutation(ctx context.Context, c execution.ProductRenewalChange, reauthorize bool) (execution.ProductRenewalAck, error) {
 	var ack execution.ProductRenewalAck
 	err := s.WithWriteTx(ctx, func(tx Tx) error {
 		kind, err := executionKind(ctx, tx, c.Receipt.RunGroupID)
@@ -66,11 +74,19 @@ func (s *ExecutionRepository) CommitProductRenewal(ctx context.Context, c execut
 		if status != constants.ExecutionRunning && status != constants.ExecutionPaused {
 			return xerror.ErrExecutionControlState
 		}
+		if reauthorize && (status != constants.ExecutionPaused || current.AuthorizationState != string(constants.ProductAuthorizationExpired) || c.Expected.AuthorizationState != string(constants.ProductAuthorizationExpired)) {
+			return xerror.ErrExecutionControlState
+		}
 		if !current.Equal(c.Expected) {
 			return xerror.ErrExecutionStaleState
 		}
 		if !c.Expected.Equal(c.Candidate) {
-			if err := tx.updateExpected(ctx, "advance_product_authorization", `UPDATE product_run_provenance SET lease_sequence=?,refresh_after=?,expires_at=?,authorization_state='ACTIVE',renewal_reason=NULL WHERE run_group_id=? AND runtime_session_id=? AND lease_family_id=? AND lease_sequence=?`,
+			if reauthorize {
+				if err := tx.updateExpected(ctx, "replace_product_authorization", `UPDATE product_run_provenance SET runtime_session_id=?,lease_sequence=?,refresh_after=?,expires_at=?,authorization_state='ACTIVE',renewal_reason=NULL WHERE run_group_id=? AND runtime_session_id=? AND lease_family_id=? AND lease_sequence=? AND authorization_state='EXPIRED'`,
+					c.Candidate.RuntimeSessionID, c.Candidate.Sequence, c.Candidate.RefreshAfter.UnixMilli(), c.Candidate.ExpiresAt.UnixMilli(), c.Receipt.RunGroupID, c.Expected.RuntimeSessionID, c.Expected.LeaseFamilyID, c.Expected.Sequence); err != nil {
+					return err
+				}
+			} else if err := tx.updateExpected(ctx, "advance_product_authorization", `UPDATE product_run_provenance SET lease_sequence=?,refresh_after=?,expires_at=?,authorization_state='ACTIVE',renewal_reason=NULL WHERE run_group_id=? AND runtime_session_id=? AND lease_family_id=? AND lease_sequence=?`,
 				c.Candidate.Sequence, c.Candidate.RefreshAfter.UnixMilli(), c.Candidate.ExpiresAt.UnixMilli(), c.Receipt.RunGroupID, c.Expected.RuntimeSessionID, c.Expected.LeaseFamilyID, c.Expected.Sequence); err != nil {
 				return err
 			}

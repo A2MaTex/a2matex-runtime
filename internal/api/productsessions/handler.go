@@ -118,7 +118,7 @@ func prepareFailure(ctx *gin.Context, cause error) {
 		status, code, message = http.StatusConflict, constants.APIErrorCodeAuthorizationSessionUnavailable, constants.APIErrorMessageAuthorizationSessionUnavailable
 	case errors.Is(cause, xerror.ErrExecutionControlState):
 		status, code, message = http.StatusConflict, constants.APIErrorCodeInvalidExecutionState, constants.APIErrorMessageProductExecutionState
-	case errors.Is(cause, xerror.ErrProductPackageUnavailable), errors.Is(cause, context.Canceled), errors.Is(cause, context.DeadlineExceeded):
+	case errors.Is(cause, xerror.ErrProductPackageUnavailable), errors.Is(cause, xerror.ErrProductRunUnavailable), errors.Is(cause, xerror.ErrExecutionStopping), errors.Is(cause, context.Canceled), errors.Is(cause, context.DeadlineExceeded):
 		status = http.StatusServiceUnavailable
 	}
 	apiresponse.AbortWithCause(ctx, status, apiresponse.Error{Code: code, Message: message}, xerror.WithOperation("prepare_product_session", cause))

@@ -87,7 +87,7 @@ func initializeAppWithOwner(cfg config.Config, info buildinfo.Info, owner *disco
 		return nil, err
 	}
 	productpackagesHandler := productpackages.NewHandler(verifier)
-	productsessionService, err := newProductSessions(verifier, logger)
+	productsessionService, err := newProductSessions(verifier, executionRepository, executionlifecycleService, logger)
 	if err != nil {
 		return nil, err
 	}

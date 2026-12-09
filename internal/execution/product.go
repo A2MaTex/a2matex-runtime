@@ -38,6 +38,12 @@ type ProductAuthorizationStore interface {
 	CommitProductRenewal(context.Context, ProductRenewalChange) (ProductRenewalAck, error)
 }
 
+// ProductReauthorizationStore reuses the mutation journal without changing its schema.
+type ProductReauthorizationStore interface {
+	ProductAuthorizationStore
+	CommitProductReauthorization(context.Context, ProductRenewalChange) (ProductRenewalAck, error)
+}
+
 func (p ProductProvenance) Equal(other ProductProvenance) bool {
 	if !p.RefreshAfter.Equal(other.RefreshAfter) || !p.ExpiresAt.Equal(other.ExpiresAt) {
 		return false
