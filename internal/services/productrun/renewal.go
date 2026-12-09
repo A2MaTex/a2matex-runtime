@@ -99,10 +99,13 @@ func (s *Service) checkLiveAuthorization(ctx context.Context, id string, p execu
 	if err != nil {
 		return err
 	}
-	if auth.ExecutionID != id || auth.RuntimeSessionID != p.RuntimeSessionID || auth.LeaseFamilyID != p.LeaseFamilyID {
+	if auth.ExecutionID != id || auth.LeaseFamilyID != p.LeaseFamilyID {
 		return xerror.ErrRecoveryIntegrity
 	}
-	if auth.Sequence != p.Sequence || !auth.RefreshAt.Equal(p.RefreshAfter) || !auth.ExpiresAt.Equal(p.ExpiresAt) || string(auth.Phase) != p.AuthorizationState {
+	if auth.RuntimeSessionID != p.RuntimeSessionID && auth.Sequence == p.Sequence {
+		return xerror.ErrRecoveryIntegrity
+	}
+	if auth.RuntimeSessionID != p.RuntimeSessionID || auth.Sequence != p.Sequence || !auth.RefreshAt.Equal(p.RefreshAfter) || !auth.ExpiresAt.Equal(p.ExpiresAt) || string(auth.Phase) != p.AuthorizationState {
 		return xerror.ErrProductRunUnavailable
 	}
 	return nil

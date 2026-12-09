@@ -734,3 +734,7 @@ func TestRenewalLateCommitCannotReviveOldExpiredGrant(t *testing.T) {
 		t.Fatal("expiry/renewal cleanup self-joined")
 	}
 }
+
+func (r *renewalFault) CommitProductReauthorization(ctx context.Context, c execution.ProductRenewalChange) (execution.ProductRenewalAck, error) {
+	return r.repo.CommitProductReauthorization(ctx, c)
+}

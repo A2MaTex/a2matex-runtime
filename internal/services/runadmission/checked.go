@@ -20,7 +20,7 @@ func (s *Service) PrepareChecked(ctx context.Context, id, requestID string, devi
 	if err != nil {
 		return execution.Admission{}, nil, nil, err
 	}
-	worker, err := runner.New(ctx, loaded.Document, s.dependencies.Runner)
+	worker, err := s.CheckedRunner(ctx, loaded)
 	if err != nil {
 		return execution.Admission{}, nil, nil, err
 	}
@@ -48,4 +48,12 @@ func (s *Service) PrepareChecked(ctx context.Context, id, requestID string, devi
 		}
 	}
 	return admission, work, nil, err
+}
+
+// CheckedRunner constructs execution code for an already checked definition, without admission or device probes.
+func (s *Service) CheckedRunner(ctx context.Context, loaded *productworkflow.Loaded) (*runner.Runner, error) {
+	if loaded == nil || loaded.Document == nil {
+		return nil, xerror.ErrRunAdmissionContract
+	}
+	return runner.New(ctx, loaded.Document, s.dependencies.Runner)
 }

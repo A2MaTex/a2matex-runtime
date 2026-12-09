@@ -1,0 +1,43 @@
+{
+  "backendBaseUrl": "http://127.0.0.1:3000/api/v1",
+  "eligibleTokenFile": "/absolute/private/eligible.token",
+  "deniedTokenFile": "/absolute/private/denied.token",
+  "productId": "11111111-1111-4111-8111-111111111111",
+  "finiteReleaseId": "22222222-2222-4222-8222-222222222222",
+  "cyclicReleaseId": "33333333-3333-4333-8333-333333333333",
+  "runtimeBinary": "/absolute/a2matex-runtime/bin/a2matex-runtime",
+  "runtimeConfig": "/absolute/private/runtime.yaml",
+  "deviceMode": "CONTROLLED",
+  "adbSerials": [
+    "device-a",
+    "device-b"
+  ],
+  "deviceInputs": {
+    "22222222-2222-4222-8222-222222222222": {
+      "device-a": {
+        "resourceId": "com.a2matex.test:id/value",
+        "finishText": "ready-device-a",
+        "sharedMarker": "shared-ready"
+      },
+      "device-b": {
+        "resourceId": "com.a2matex.test:id/value",
+        "finishText": "ready-device-b",
+        "sharedMarker": "shared-ready"
+      }
+    },
+    "33333333-3333-4333-8333-333333333333": {
+      "device-a": {
+        "resourceId": "com.a2matex.test:id/value",
+        "finishText": "never-finish-device-a",
+        "sharedMarker": "shared-ready"
+      },
+      "device-b": {
+        "resourceId": "com.a2matex.test:id/value",
+        "finishText": "never-finish-device-b",
+        "sharedMarker": "shared-ready"
+      }
+    }
+  },
+  "outputDirectory": "/absolute/private/j15-new-run",
+  "scenarioTimeout": "8m"
+}

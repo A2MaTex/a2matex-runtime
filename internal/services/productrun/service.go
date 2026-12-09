@@ -24,7 +24,7 @@ import (
 )
 
 type Repository interface {
-	execution.ProductAuthorizationStore
+	execution.ProductReauthorizationStore
 	LookupRequest(context.Context, string) (string, error)
 	Admit(context.Context, execution.Admission) (execution.AdmissionResult, error)
 	SnapshotByID(context.Context, string) (execution.Snapshot, error)

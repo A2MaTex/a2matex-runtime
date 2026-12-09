@@ -58,7 +58,11 @@ func (c *Controller) publish(ctx context.Context, state Snapshot) error {
 	}
 	p := ack.Provenance
 	if ack.Disposition == constants.ProductPublicationSuperseded {
-		if !execution.ValidAuthorizationProjection(p) || p.RuntimeSessionID != state.RuntimeSessionID || p.LeaseFamilyID != state.LeaseFamilyID ||
+		latest := c.Snapshot()
+		changedSessionInvalid := p.RuntimeSessionID != state.RuntimeSessionID &&
+			(p.Sequence <= state.Sequence || p.RuntimeSessionID != latest.RuntimeSessionID || p.Sequence != latest.Sequence ||
+				!p.RefreshAfter.Equal(latest.RefreshAt) || !p.ExpiresAt.Equal(latest.ExpiresAt))
+		if !execution.ValidAuthorizationProjection(p) || p.LeaseFamilyID != state.LeaseFamilyID || changedSessionInvalid ||
 			(p.Sequence <= state.Sequence && p.AuthorizationState != string(constants.ProductAuthorizationEnded)) {
 			return configuration("publish_product_authorization", "superseded_acknowledgement_invalid")
 		}

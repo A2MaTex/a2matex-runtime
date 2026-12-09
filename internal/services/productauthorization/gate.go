@@ -90,7 +90,7 @@ func (c *Controller) check(ctx context.Context, timeoutMS int64, earlier *Decisi
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if earlier != nil && (earlier.issuer != c || earlier.Kind != constants.ProductAttemptAllow ||
-		earlier.Generation != c.state.Generation || earlier.Revision == 0 || earlier.Revision > c.state.Revision) {
+		earlier.Generation != c.state.Generation || earlier.runtimeSessionID != c.state.RuntimeSessionID || earlier.Revision == 0 || earlier.Revision > c.state.Revision) {
 		return Decision{}, configuration("check_product_dispatch", "decision_invalid")
 	}
 	now, err := c.nowLocked()
@@ -114,7 +114,7 @@ func (c *Controller) check(ctx context.Context, timeoutMS int64, earlier *Decisi
 			kind = constants.ProductAttemptHold
 		}
 	}
-	return Decision{Kind: kind, Generation: c.state.Generation, Revision: c.state.Revision, issuer: c}, nil
+	return Decision{Kind: kind, Generation: c.state.Generation, Revision: c.state.Revision, issuer: c, runtimeSessionID: c.state.RuntimeSessionID}, nil
 }
 
 func (c *Controller) Snapshot() Snapshot {

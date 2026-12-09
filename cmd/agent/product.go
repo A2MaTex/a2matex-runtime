@@ -27,8 +27,8 @@ func newProductLeaseVerifier(cfg config.Config) (*executionlease.Verifier, error
 	})
 }
 
-func newProductSessions(packages *packagevalidation.Verifier, logger *slog.Logger) (*productsession.Service, error) {
-	return productsession.New(packages, nil, logger)
+func newProductSessions(packages *packagevalidation.Verifier, repository *repositories.ExecutionRepository, owner *executionlifecycle.Service, logger *slog.Logger) (*productsession.Service, error) {
+	return productsession.New(packages, productrun.NewReauthorizationSource(repository, owner), logger)
 }
 
 func newProductRun(catalog *nodecontract.Registry, handlers *registry.Registry, info buildinfo.Info, sessions *productsession.Service, verifier *executionlease.Verifier, admission *runadmission.Service, repository *repositories.ExecutionRepository, owner *executionlifecycle.Service) (*productrun.Service, error) {

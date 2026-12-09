@@ -78,6 +78,7 @@ type fixture struct {
 	query                  func(context.Context, string, string) (adb.ElementQueryResult, error)
 	workflowChange         func(map[string]any)
 	startHook              func(context.Context, registry.Invocation) error
+	delayHook              func(context.Context, registry.Invocation) (map[string]any, error)
 	admission              *runadmission.Service
 	loader                 *productworkflow.Loader
 	verifier               *executionlease.Verifier
@@ -143,6 +144,9 @@ func setup(t *testing.T, hold bool, blocked bool) *fixture {
 			case <-f.block:
 			}
 		}
+		if f.delayHook != nil {
+			return f.delayHook(ctx, call)
+		}
 		return delay.Invoke(ctx, call)
 	}}, {Type: constants.SwitchNodeType, RuntimeHandler: constants.SwitchNodeType, Run: switcher.Invoke},
 		{Type: "android.tap", RuntimeHandler: "android.tap", Run: func(ctx context.Context, _ registry.Invocation) (map[string]any, error) {
@@ -159,7 +163,7 @@ func setup(t *testing.T, hold bool, blocked bool) *fixture {
 	must(t, err)
 	packages, err := packagevalidation.New(catalog, handlers, "0.3.0")
 	must(t, err)
-	f.sessions, err = productsession.New(packages, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	f.sessions, err = productsession.New(packages, productrun.NewReauthorizationSource(f.repo, f.owner), slog.New(slog.NewTextHandler(io.Discard, nil)))
 	must(t, err)
 	must(t, f.sessions.Start(context.Background()))
 	public, private, err := ed25519.GenerateKey(rand.Reader)
@@ -247,6 +251,9 @@ func (f *fixture) install(t *testing.T, hold bool) {
 			manifest.MinimumRuntimeVersion = document["minimumRuntimeVersion"].(string)
 			manifest.EntryNodeID = document["entryNodeId"].(string)
 		}
+		entries["input-schema.json"], err = json.Marshal(document["inputSchema"])
+		must(t, err)
+		manifest.InputSchema.SHA256 = hash(entries["input-schema.json"])
 		manifest.Workflow.SHA256 = hash(entries["workflow.enc"])
 		manifest.Workflow.Encryption.Nonce = base64.StdEncoding.EncodeToString(nonce)
 		entries["manifest.json"], err = json.Marshal(manifest)

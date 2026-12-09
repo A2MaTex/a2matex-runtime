@@ -57,6 +57,7 @@ func router(s *stub) *gin.Engine {
 	r.GET("/product-runs/:runGroupId/authorization", h.Authorization)
 	r.POST("/product-runs/:runGroupId/actions", h.Action)
 	r.POST("/product-runs/:runGroupId/authorization/renew", h.Renew)
+	r.POST("/product-runs/:runGroupId/authorization/reauthorize", h.Reauthorize)
 	return r
 }
 func call(r http.Handler, method, path, body, root string) *httptest.ResponseRecorder {
@@ -273,5 +274,56 @@ func TestJ13AuthorizationRead(t *testing.T) {
 				t.Fatal("invalid request called service")
 			}
 		})
+	}
+}
+
+func (s *stub) Reauthorize(ctx context.Context, id string, _ productrun.ReauthorizationRequest) (productrun.Snapshot, error) {
+	return s.ByID(ctx, id)
+}
+
+func TestReauthorizationRequests(t *testing.T) {
+	var payload map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(body()), &payload); err != nil {
+		t.Fatal(err)
+	}
+	delete(payload, "devices")
+	raw, _ := json.Marshal(payload)
+	valid := string(raw)
+	root := url.PathEscape(filepath.Join(t.TempDir(), "products"))
+	path := "/product-runs/" + testID + "/authorization/reauthorize"
+	for _, tc := range []struct {
+		name, body, path, root string
+		status                 int
+	}{
+		{"valid", valid, path, root, 200}, {"root required", valid, path, "", 400},
+		{"query", valid, path + "?x=1", root, 400}, {"empty", `{}`, path, root, 400},
+		{"unknown", strings.TrimSuffix(valid, "}") + `,"devices":[]}`, path, root, 400},
+		{"duplicate", strings.TrimSuffix(valid, "}") + `,"requestId":"` + testID + `"}`, path, root, 400},
+		{"null authorization", strings.Replace(valid, string(payload["authorization"]), "null", 1), path, root, 400},
+		{"wrong field type", strings.Replace(valid, `"lease":"lease"`, `"lease":null`, 1), path, root, 400},
+		{"oversize", strings.Repeat(" ", constants.ProductAuthorizationMutationMaxBytes+1), path, root, 413},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := &stub{}
+			out := call(router(s), "POST", tc.path, tc.body, tc.root)
+			if out.Code != tc.status {
+				t.Fatal(out.Code, out.Body.String())
+			}
+			if tc.status == 200 && out.Header().Get("Cache-Control") != "no-store" {
+				t.Fatal("missing no-store")
+			}
+			if tc.status != 200 && s.calls != 0 {
+				t.Fatal("invalid request reached service")
+			}
+		})
+	}
+	for _, tc := range []struct {
+		err    error
+		status int
+	}{{xerror.ErrExecutionControlState, 409}, {xerror.ErrProductSessionUnavailable, 409}, {xerror.ErrProductSessionBusy, 409}, {xerror.ErrProductRunConflict, 409}, {xerror.ErrExecutionNotFound, 404}, {xerror.ErrExecutionLeaseInvalid, 422}, {xerror.ErrProductRunUnavailable, 503}} {
+		out := call(router(&stub{err: tc.err}), "POST", path, valid, root)
+		if out.Code != tc.status {
+			t.Fatal(out.Code, tc.err)
+		}
 	}
 }

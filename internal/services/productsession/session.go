@@ -141,7 +141,7 @@ func (s *Service) target(ctx context.Context, purpose constants.ProductSessionPu
 		return ReauthorizationTarget{}, xerror.WithOperation("resolve_reauthorization_target", err)
 	}
 	if err != nil {
-		for _, known := range []error{context.Canceled, context.DeadlineExceeded, xerror.ErrExecutionNotFound, xerror.ErrExecutionControlState} {
+		for _, known := range []error{context.Canceled, context.DeadlineExceeded, xerror.ErrExecutionNotFound, xerror.ErrExecutionControlState, xerror.ErrProductSessionBusy, xerror.ErrProductRunUnavailable, xerror.ErrExecutionStopping, xerror.ErrExecutionPersistence, xerror.ErrRecoveryIntegrity, xerror.ErrExecutionStaleState} {
 			if errors.Is(err, known) {
 				return ReauthorizationTarget{}, xerror.WithOperation("resolve_reauthorization_target", known)
 			}
