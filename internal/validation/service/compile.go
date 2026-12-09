@@ -117,9 +117,6 @@ func (s *Service) buildIR(graph *editorgraph.Graph, inputSchema json.RawMessage,
 		if node.PostDelayMS != nil {
 			compiled.PostDelayMS = *node.PostDelayMS
 		}
-		if required := compiled.MinimumRuntimeVersion(definition.MinimumRuntimeVersion); versionGreater(required, document.MinimumRuntimeVersion) {
-			document.MinimumRuntimeVersion = required
-		}
 		if node.RetryPolicy != nil {
 			if node.RetryPolicy.MaxAttempts != nil {
 				compiled.RetryPolicy.MaxAttempts = *node.RetryPolicy.MaxAttempts
@@ -147,6 +144,9 @@ func (s *Service) buildIR(graph *editorgraph.Graph, inputSchema json.RawMessage,
 				return ir.Document{}, err
 			}
 			compiled.Inputs[name] = encoded
+		}
+		if required := compiled.MinimumRuntimeVersion(definition.MinimumRuntimeVersion); versionGreater(required, document.MinimumRuntimeVersion) {
+			document.MinimumRuntimeVersion = required
 		}
 		document.Nodes = append(document.Nodes, compiled)
 	}

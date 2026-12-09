@@ -127,9 +127,9 @@ func TestVariableShapeKindAndValueFailures(t *testing.T) {
 	node := inputNode("android.tap", "x", []byte(`{"source":"FLOW_VARIABLE","name":"value"}`))
 	node.Config = ir.Object{"targetMode": []byte(`"ABSOLUTE_PIXELS"`)}
 	_, err := r.Resolve(t.Context(), node, "x", bindings.Values{Variables: view})
-	failure(t, err, "x", "source_unsupported", "resolve_input_binding")
-	if calls != 0 {
-		t.Fatal("invalid source/destination invoked reader")
+	failure(t, err, "x", "input_value_invalid", "resolve_input_binding")
+	if calls != 1 {
+		t.Fatal("malformed source invoked reader or valid source was not read")
 	}
 	for _, tc := range []struct {
 		name, value string
@@ -249,4 +249,71 @@ func TestVariableReadWaitsForPublicationAndCancels(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
+}
+
+func TestDynamicTargetingDeviceIsolationAndLatestValues(t *testing.T) {
+	r := resolver(t)
+	group, a, b := uuid.NewString(), uuid.NewString(), uuid.NewString()
+	store, err := variables.New(group, []string{a, b})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close(context.Background())
+	write := func(device string, scope constants.VariableScope, value string) {
+		t.Helper()
+		_, err := store.Apply(t.Context(), execution.VariableWrite{AttemptRef: execution.AttemptRef{RunGroupID: group, DeviceExecutionID: device, AttemptID: uuid.NewString(), NodeID: "set"}, Scope: scope, Name: "position", Value: []byte(value)}, func(context.Context) (execution.CheckpointResult, error) {
+			return execution.CheckpointResult{Disposition: constants.CheckpointCommitted, Sequence: 1, Cursor: "1"}, nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(a, constants.VariableScopeFlow, "10")
+	write(b, constants.VariableScopeFlow, "20")
+	write(a, constants.VariableScopeRunGroup, "30")
+	for _, device := range []string{a, b} {
+		t.Run(device, func(t *testing.T) {
+			view := variableView(group, device, func(ctx context.Context, scope constants.VariableScope, name string) (json.RawMessage, bool, error) {
+				return store.Get(ctx, device, scope, name)
+			})
+			values := bindings.Values{Variables: view, WorkflowInputs: ir.Object{"position": []byte("40")}, CommittedOutputs: map[string]ir.Object{"producer": {"durationMs": []byte("50")}}}
+			n := inputNode("android.tap", "x", nil)
+			n.Config = ir.Object{"targetMode": []byte(`"ABSOLUTE_PIXELS"`)}
+			for _, tc := range []struct {
+				source string
+				want   string
+			}{
+				{`{"source":"FLOW_VARIABLE","name":"position"}`, map[string]string{a: "10", b: "20"}[device]},
+				{`{"source":"GLOBAL_VARIABLE","name":"position"}`, "30"},
+				{`{"source":"WORKFLOW_INPUT","inputName":"position"}`, "40"},
+				{`{"source":"NODE_OUTPUT","nodeId":"producer","field":"durationMs"}`, "50"},
+			} {
+				n.Inputs["x"] = []byte(tc.source)
+				got, err := r.Resolve(t.Context(), n, "x", values)
+				if err != nil || string(got) != tc.want {
+					t.Fatal(got, err)
+				}
+			}
+			// A later visit must read the latest committed producer, never a cached point.
+			values.CommittedOutputs["producer"]["durationMs"] = []byte("60")
+			got, err := r.Resolve(t.Context(), n, "x", values)
+			if err != nil || string(got) != "60" {
+				t.Fatal(got, err)
+			}
+			delete(values.CommittedOutputs, "producer")
+			_, err = r.Resolve(t.Context(), n, "x", values)
+			failure(t, err, "x", "node_output_unavailable", "resolve_input_binding")
+			write(device, constants.VariableScopeFlow, "70")
+			n.Inputs["x"] = []byte(`{"source":"FLOW_VARIABLE","name":"position"}`)
+			got, err = r.Resolve(t.Context(), n, "x", values)
+			if err != nil || string(got) != "70" {
+				t.Fatal(got, err)
+			}
+			ctx, cancel := context.WithCancel(t.Context())
+			cancel()
+			if _, err := r.Resolve(ctx, n, "x", values); !errors.Is(err, context.Canceled) {
+				t.Fatal(err)
+			}
+		})
+	}
 }

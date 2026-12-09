@@ -47,7 +47,11 @@ func validateBindings(graph *graphView, registry *Registry, nodes map[string]nod
 			return err
 		}
 		definition, known := registry.catalog[node.Type]
-		if !known || targetingInputs[node.Type] != nil {
+		if !known {
+			continue
+		}
+		targeting := targetingInputs[node.Type] != nil
+		if targeting && targetingInputs[node.Type][bindingString(node.Config[targetModeField])] == nil {
 			continue
 		}
 		set := node.Type == setVariableType
@@ -77,7 +81,7 @@ func validateBindings(graph *graphView, registry *Registry, nodes map[string]nod
 			emit(validation.NewDiagnostic(validation.CodeNodeValueBindingInvalid, path, node.ID, ""))
 		}
 		for _, field := range definition.InputSchema.Required {
-			if node.Inputs[field] == nil {
+			if !targeting && node.Inputs[field] == nil {
 				report(field)
 			}
 		}
@@ -100,6 +104,9 @@ func validateBindings(graph *graphView, registry *Registry, nodes map[string]nod
 			_ = json.Unmarshal(raw, &binding)
 			kind := bindingString(binding[node.form.source])
 			input, knownInput := registry.inputField(node.Type, node.Config, field)
+			if targeting && (!knownInput || binding == nil || kind == bindingLiteral) {
+				continue // Selected-mode validation owns fields and literal diagnostics.
+			}
 			if (set && field != "value") || (isSwitch && !fields[field]) ||
 				(!set && !isSwitch && !knownInput) || !slices.Contains(registry.inputKinds(node.Type, input), kind) || !validBindingShape(kind, binding, node.form.source) {
 				report(field)
@@ -129,7 +136,7 @@ func validateBindings(graph *graphView, registry *Registry, nodes map[string]nod
 				}
 				name := bindingString(binding["inputName"])
 				sourceType := workflowInputs.Properties[name]
-				required := slices.Contains(definition.InputSchema.Required, field) || (node.form.source == "source" && isSwitch && fields[field])
+				required := targeting || slices.Contains(definition.InputSchema.Required, field) || (node.form.source == "source" && isSwitch && fields[field])
 				if sourceType == "" || (knownInput && input.Type != "" && sourceType != input.Type) ||
 					(required && !workflowInputs.Required[name]) {
 					report(field)

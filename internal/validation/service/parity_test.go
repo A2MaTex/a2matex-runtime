@@ -424,6 +424,8 @@ func TestTargetingParity(t *testing.T) {
 				code := validation.CodeNodeBindingsInvalid
 				if segments[0] == "config" {
 					code = validation.CodeNodeConfigInvalid
+				} else if tc.Name == "malformed output selector" {
+					code = validation.CodeNodeValueBindingInvalid
 				}
 				path := validation.Path{"nodes", 1}
 				for _, segment := range segments {
@@ -475,9 +477,10 @@ func assertScreenshotCompilation(t *testing.T, validator *validationservice.Serv
 		if err := json.Unmarshal(raw, &binding); err != nil {
 			t.Fatal(err)
 		}
-		if string(node.Inputs[field]["source"]) != `"LITERAL"` ||
-			!bytes.Equal(node.Inputs[field]["value"], binding["value"]) {
-			t.Fatalf("compiled input %s did not preserve its literal value", field)
+		binding["source"] = binding["kind"]
+		delete(binding, "kind")
+		if !reflect.DeepEqual(node.Inputs[field], binding) {
+			t.Fatalf("compiled input %s did not preserve its source", field)
 		}
 	}
 }
@@ -1077,5 +1080,70 @@ func TestCheckElementCompilationExample(t *testing.T) {
 	}
 	if doc.MinimumRuntimeVersion != "0.3.0" || len(doc.Nodes) != 7 || doc.Nodes[2].Type != "android.check_element" || doc.Nodes[2].TimeoutMS != 330000 {
 		t.Fatalf("%+v", doc)
+	}
+}
+
+func TestDynamicTargetingBackendParity(t *testing.T) {
+	for _, name := range []string{"compile-output-input", "compile-variables"} {
+		t.Run("example/"+name, func(t *testing.T) {
+			data, err := os.ReadFile("../../../examples/t26/" + name + ".json")
+			if err != nil {
+				t.Fatal(err)
+			}
+			var request struct{ EditorGraph, InputSchema json.RawMessage }
+			if err := json.Unmarshal(data, &request); err != nil {
+				t.Fatal(err)
+			}
+			result, err := defaultService(t).Compile(request.EditorGraph, request.InputSchema)
+			var document ir.Document
+			if err != nil || result.Validation.Status != validation.StatusValid || json.Unmarshal(result.RuntimeIR, &document) != nil || document.MinimumRuntimeVersion != "0.4.0" {
+				t.Fatal(result, err)
+			}
+		})
+	}
+
+	data, err := os.ReadFile("../testdata/dynamic-targeting-parity.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases []struct {
+		Name                                string
+		EditorGraph, InputSchema, RuntimeIR json.RawMessage
+		ExpectedDiagnostics                 []struct {
+			Code validation.Code
+			Path validation.Path
+		}
+	}
+	if err := json.Unmarshal(data, &cases); err != nil {
+		t.Fatal(err)
+	}
+	compiler := defaultService(t)
+	for _, tc := range cases {
+		t.Run(tc.Name, func(t *testing.T) {
+			got, err := compiler.Compile(tc.EditorGraph, tc.InputSchema)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(got.Validation.Errors) != len(tc.ExpectedDiagnostics) {
+				t.Fatal(got.Validation)
+			}
+			for i, want := range tc.ExpectedDiagnostics {
+				actual, _ := json.Marshal(got.Validation.Errors[i].Path)
+				expected, _ := json.Marshal(want.Path)
+				if got.Validation.Errors[i].Code != want.Code || !bytes.Equal(actual, expected) {
+					t.Fatal(got.Validation)
+				}
+			}
+			if len(tc.ExpectedDiagnostics) > 0 {
+				if len(got.RuntimeIR) != 0 {
+					t.Fatal("invalid graph compiled")
+				}
+				return
+			}
+			var actual, expected any
+			if json.Unmarshal(got.RuntimeIR, &actual) != nil || json.Unmarshal(tc.RuntimeIR, &expected) != nil || !reflect.DeepEqual(actual, expected) {
+				t.Fatalf("IR differs from Backend fixture: %s", got.RuntimeIR)
+			}
+		})
 	}
 }

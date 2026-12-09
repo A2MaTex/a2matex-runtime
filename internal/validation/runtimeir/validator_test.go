@@ -79,7 +79,7 @@ func admission(t *testing.T, version string, disabled ...string) (*runtimeir.Val
 	}
 	var calls atomic.Int32
 	var entries []registry.Registration
-	for _, kind := range []string{"flow.start", "flow.delay", "flow.end", "flow.switch", "flow.set_variable", "flow.wait_variable", "utility.log", "android.tap", "android.swipe", "android.long_press", "android.press_back", "android.press_home", "android.launch_app", "android.input_text", "android.screenshot"} {
+	for _, kind := range []string{"flow.start", "flow.delay", "flow.end", "flow.switch", "flow.set_variable", "flow.wait_variable", "utility.log", "android.tap", "android.swipe", "android.long_press", "android.press_back", "android.press_home", "android.launch_app", "android.input_text", "android.screenshot", "android.read_text"} {
 		if contains(disabled, kind) {
 			continue
 		}
@@ -150,8 +150,9 @@ func derive(t *testing.T, d *ir.Document) {
 			continue
 		}
 		n.RuntimeHandler = def.RuntimeHandler
-		if cmp, _ := ir.CompareVersions(def.MinimumRuntimeVersion, d.MinimumRuntimeVersion); cmp > 0 {
-			d.MinimumRuntimeVersion = def.MinimumRuntimeVersion
+		required := n.MinimumRuntimeVersion(def.MinimumRuntimeVersion)
+		if cmp, _ := ir.CompareVersions(required, d.MinimumRuntimeVersion); cmp > 0 {
+			d.MinimumRuntimeVersion = required
 		}
 		for _, c := range def.Capabilities {
 			if !contains(d.RequiredCapabilities, c) {
@@ -485,7 +486,7 @@ func TestTargetingAndAdapterInputs(t *testing.T) {
 		{"mode required", "android.tap", "", ir.Object{}, validation.CodeNodeConfigInvalid},
 		{"fullscreen tap", "android.tap", "FULL_SCREEN", ir.Object{}, validation.CodeNodeConfigInvalid},
 		{"mixed fields", "android.tap", "ABSOLUTE_PIXELS", ir.Object{"x": literal(1), "yPercent": literal(2)}, validation.CodeNodeBindingsInvalid},
-		{"nonliteral", "android.tap", "ABSOLUTE_PIXELS", ir.Object{"x": source("FLOW_VARIABLE", map[string]any{"name": "x"}), "y": literal(2)}, validation.CodeNodeBindingsInvalid},
+		{"malformed nonliteral", "android.tap", "ABSOLUTE_PIXELS", ir.Object{"x": source("FLOW_VARIABLE", map[string]any{"name": "bad name"}), "y": literal(2)}, validation.CodeRuntimeIRContractInvalid},
 		{"long press max", "android.long_press", "ABSOLUTE_PIXELS", ir.Object{"x": literal(1), "y": literal(2), "durationMs": literal(60000)}, ""},
 		{"long press too long", "android.long_press", "ABSOLUTE_PIXELS", ir.Object{"x": literal(1), "y": literal(2), "durationMs": literal(60001)}, validation.CodeNodeExecutionInputUnsupported},
 		{"full screenshot", "android.screenshot", "FULL_SCREEN", ir.Object{}, ""},
@@ -683,4 +684,42 @@ func TestCompilerOutputAccepted(t *testing.T) {
 	}
 	v, _ := admission(t, "0.1.0")
 	wantValid(t, check(t, v, compiled.RuntimeIR))
+}
+
+func TestDynamicTargetingIndependentAdmission(t *testing.T) {
+	data, err := os.ReadFile("../testdata/dynamic-targeting-parity.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var vectors []struct {
+		Name      string
+		RuntimeIR json.RawMessage
+	}
+	if err := json.Unmarshal(data, &vectors); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range vectors {
+		if len(tc.RuntimeIR) == 0 {
+			continue
+		}
+		t.Run(tc.Name, func(t *testing.T) {
+			v, calls := admission(t, "0.4.0")
+			got := check(t, v, tc.RuntimeIR, raw(map[string]any{"coord": 10, "decimal": 1.5, "selector": "android:id/button1"}))
+			wantValid(t, got)
+			if calls.Load() != 0 {
+				t.Fatal("admission dispatched a handler")
+			}
+			var doc ir.Document
+			if err := json.Unmarshal(tc.RuntimeIR, &doc); err != nil {
+				t.Fatal(err)
+			}
+			if doc.MinimumRuntimeVersion != "0.4.0" {
+				return
+			}
+			old, _ := admission(t, "0.3.0")
+			wantCode(t, check(t, old, tc.RuntimeIR, raw(map[string]any{"coord": 10, "decimal": 1.5, "selector": "android:id/button1"})), validation.CodeRuntimeVersionUnsupported)
+			doc.MinimumRuntimeVersion = "0.1.0"
+			wantCode(t, check(t, v, raw(doc), raw(map[string]any{"coord": 10, "decimal": 1.5, "selector": "android:id/button1"})), validation.CodeRuntimeIRMinimumVersionInvalid)
+		})
+	}
 }
