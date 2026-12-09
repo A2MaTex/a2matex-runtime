@@ -1,0 +1,383 @@
+{
+  "editorGraph": {
+    "schemaVersion": 1,
+    "entryNodeId": "10000000-0000-4000-8000-000000000001",
+    "nodes": [
+      {
+        "id": "10000000-0000-4000-8000-000000000001",
+        "type": "flow.start",
+        "config": {},
+        "bindings": {},
+        "errorPolicy": "STOP",
+        "messages": {
+          "success": "Workflow started"
+        },
+        "editor": {
+          "x": 0,
+          "y": 0,
+          "name": "Start"
+        },
+        "timeoutMs": 1000
+      },
+      {
+        "id": "10000000-0000-4000-8000-000000000002",
+        "type": "android.tap",
+        "config": {
+          "targetMode": "ABSOLUTE_PIXELS"
+        },
+        "bindings": {
+          "x": {
+            "kind": "LITERAL",
+            "value": 100
+          },
+          "y": {
+            "kind": "LITERAL",
+            "value": 100
+          }
+        },
+        "postDelayMs": 500,
+        "errorPolicy": "STOP",
+        "messages": {
+          "success": "Tap dispatched",
+          "failure": "Tap failed"
+        },
+        "editor": {
+          "x": 200,
+          "y": 0,
+          "name": "Tap"
+        },
+        "timeoutMs": 1000
+      },
+      {
+        "id": "10000000-0000-4000-8000-000000000003",
+        "type": "android.check_element",
+        "config": {},
+        "bindings": {
+          "selector_id": {
+            "kind": "WORKFLOW_INPUT",
+            "inputName": "resourceId"
+          },
+          "waitMs": {
+            "kind": "LITERAL",
+            "value": 0
+          }
+        },
+        "errorPolicy": "STOP",
+        "messages": {
+          "success": "Element check completed",
+          "failure": "Element check failed"
+        },
+        "editor": {
+          "x": 400,
+          "y": 0,
+          "name": "Check"
+        },
+        "timeoutMs": 15000
+      },
+      {
+        "id": "10000000-0000-4000-8000-000000000004",
+        "type": "flow.switch",
+        "config": {
+          "rules": [
+            {
+              "id": "20000000-0000-4000-8000-000000000001",
+              "operator": "IS_TRUE"
+            }
+          ]
+        },
+        "bindings": {
+          "value": {
+            "kind": "NODE_OUTPUT",
+            "nodeId": "10000000-0000-4000-8000-000000000003",
+            "field": "exists"
+          }
+        },
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 600,
+          "y": 0,
+          "name": "Presence"
+        },
+        "timeoutMs": 1000
+      },
+      {
+        "id": "10000000-0000-4000-8000-000000000005",
+        "type": "android.read_text",
+        "config": {},
+        "bindings": {
+          "selector_id": {
+            "kind": "WORKFLOW_INPUT",
+            "inputName": "resourceId"
+          }
+        },
+        "errorPolicy": "STOP",
+        "messages": {
+          "success": "Text read",
+          "failure": "Text read failed"
+        },
+        "editor": {
+          "x": 800,
+          "y": 0,
+          "name": "Read"
+        },
+        "timeoutMs": 15000
+      },
+      {
+        "id": "10000000-0000-4000-8000-000000000006",
+        "type": "flow.set_variable",
+        "config": {
+          "scope": "FLOW",
+          "name": "latestText"
+        },
+        "bindings": {
+          "value": {
+            "kind": "NODE_OUTPUT",
+            "nodeId": "10000000-0000-4000-8000-000000000005",
+            "field": "text"
+          }
+        },
+        "errorPolicy": "STOP",
+        "messages": {
+          "success": "Value stored"
+        },
+        "editor": {
+          "x": 1000,
+          "y": 0,
+          "name": "Save"
+        },
+        "timeoutMs": 1000
+      },
+      {
+        "id": "10000000-0000-4000-8000-000000000007",
+        "type": "flow.switch",
+        "config": {
+          "rules": [
+            {
+              "id": "20000000-0000-4000-8000-000000000002",
+              "operator": "EQ"
+            }
+          ]
+        },
+        "bindings": {
+          "value": {
+            "kind": "FLOW_VARIABLE",
+            "name": "latestText"
+          },
+          "20000000-0000-4000-8000-000000000002": {
+            "kind": "WORKFLOW_INPUT",
+            "inputName": "finishText"
+          }
+        },
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 1200,
+          "y": 0,
+          "name": "Exit"
+        },
+        "timeoutMs": 1000
+      },
+      {
+        "id": "10000000-0000-4000-8000-000000000008",
+        "type": "flow.set_variable",
+        "config": {
+          "scope": "FLOW",
+          "name": "missing"
+        },
+        "bindings": {
+          "value": {
+            "kind": "LITERAL",
+            "value": true
+          }
+        },
+        "errorPolicy": "STOP",
+        "messages": {
+          "success": "Target missing"
+        },
+        "editor": {
+          "x": 800,
+          "y": 200,
+          "name": "Missing"
+        },
+        "timeoutMs": 1000
+      },
+      {
+        "id": "10000000-0000-4000-8000-000000000009",
+        "type": "flow.end",
+        "config": {},
+        "bindings": {},
+        "errorPolicy": "STOP",
+        "messages": {
+          "success": "Workflow finished"
+        },
+        "editor": {
+          "x": 1400,
+          "y": 0,
+          "name": "End"
+        },
+        "timeoutMs": 1000
+      },
+      {
+        "config": {
+          "scope": "RUN_GROUP",
+          "name": "sharedMarker"
+        },
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 400,
+          "y": 200
+        },
+        "id": "10000000-0000-4000-8000-000000000010",
+        "type": "flow.set_variable",
+        "bindings": {
+          "value": {
+            "kind": "WORKFLOW_INPUT",
+            "inputName": "sharedMarker"
+          }
+        },
+        "timeoutMs": 1000
+      },
+      {
+        "config": {
+          "scope": "FLOW",
+          "name": "globalSeen"
+        },
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 400,
+          "y": 200
+        },
+        "id": "10000000-0000-4000-8000-000000000011",
+        "type": "flow.set_variable",
+        "bindings": {
+          "value": {
+            "kind": "GLOBAL_VARIABLE",
+            "name": "sharedMarker"
+          }
+        },
+        "timeoutMs": 1000
+      },
+      {
+        "config": {},
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 400,
+          "y": 200
+        },
+        "id": "10000000-0000-4000-8000-000000000012",
+        "type": "android.input_text",
+        "bindings": {
+          "text": {
+            "kind": "NODE_OUTPUT",
+            "nodeId": "10000000-0000-4000-8000-000000000005",
+            "field": "text"
+          }
+        },
+        "timeoutMs": 1000,
+        "messages": {
+          "success": "Read text forwarded",
+          "failure": "Text forwarding failed"
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "30000000-0000-4000-8000-000000000001",
+        "sourceNodeId": "10000000-0000-4000-8000-000000000001",
+        "sourcePort": "success",
+        "targetNodeId": "10000000-0000-4000-8000-000000000010"
+      },
+      {
+        "id": "30000000-0000-4000-8000-000000000002",
+        "sourceNodeId": "10000000-0000-4000-8000-000000000002",
+        "sourcePort": "success",
+        "targetNodeId": "10000000-0000-4000-8000-000000000003"
+      },
+      {
+        "id": "30000000-0000-4000-8000-000000000003",
+        "sourceNodeId": "10000000-0000-4000-8000-000000000003",
+        "sourcePort": "success",
+        "targetNodeId": "10000000-0000-4000-8000-000000000004"
+      },
+      {
+        "id": "30000000-0000-4000-8000-000000000004",
+        "sourceNodeId": "10000000-0000-4000-8000-000000000004",
+        "sourcePort": "20000000-0000-4000-8000-000000000001",
+        "targetNodeId": "10000000-0000-4000-8000-000000000005"
+      },
+      {
+        "id": "30000000-0000-4000-8000-000000000005",
+        "sourceNodeId": "10000000-0000-4000-8000-000000000004",
+        "sourcePort": "default",
+        "targetNodeId": "10000000-0000-4000-8000-000000000008"
+      },
+      {
+        "id": "30000000-0000-4000-8000-000000000006",
+        "sourceNodeId": "10000000-0000-4000-8000-000000000005",
+        "sourcePort": "success",
+        "targetNodeId": "10000000-0000-4000-8000-000000000011"
+      },
+      {
+        "id": "30000000-0000-4000-8000-000000000007",
+        "sourceNodeId": "10000000-0000-4000-8000-000000000006",
+        "sourcePort": "success",
+        "targetNodeId": "10000000-0000-4000-8000-000000000012"
+      },
+      {
+        "id": "30000000-0000-4000-8000-000000000008",
+        "sourceNodeId": "10000000-0000-4000-8000-000000000007",
+        "sourcePort": "20000000-0000-4000-8000-000000000002",
+        "targetNodeId": "10000000-0000-4000-8000-000000000009"
+      },
+      {
+        "id": "30000000-0000-4000-8000-000000000009",
+        "sourceNodeId": "10000000-0000-4000-8000-000000000007",
+        "sourcePort": "default",
+        "targetNodeId": "10000000-0000-4000-8000-000000000002"
+      },
+      {
+        "id": "30000000-0000-4000-8000-000000000010",
+        "sourceNodeId": "10000000-0000-4000-8000-000000000008",
+        "sourcePort": "success",
+        "targetNodeId": "10000000-0000-4000-8000-000000000009"
+      },
+      {
+        "id": "30000000-0000-4000-8000-000000000020",
+        "sourceNodeId": "10000000-0000-4000-8000-000000000010",
+        "sourcePort": "success",
+        "targetNodeId": "10000000-0000-4000-8000-000000000002"
+      },
+      {
+        "id": "30000000-0000-4000-8000-000000000021",
+        "sourceNodeId": "10000000-0000-4000-8000-000000000011",
+        "sourcePort": "success",
+        "targetNodeId": "10000000-0000-4000-8000-000000000006"
+      },
+      {
+        "id": "30000000-0000-4000-8000-000000000022",
+        "sourceNodeId": "10000000-0000-4000-8000-000000000012",
+        "sourcePort": "success",
+        "targetNodeId": "10000000-0000-4000-8000-000000000007"
+      }
+    ]
+  },
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "resourceId": {
+        "type": "string"
+      },
+      "finishText": {
+        "type": "string"
+      },
+      "sharedMarker": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "resourceId",
+      "finishText",
+      "sharedMarker"
+    ],
+    "additionalProperties": false
+  }
+}

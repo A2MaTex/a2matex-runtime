@@ -111,3 +111,27 @@ func invalid(operation, reason string) error {
 func configuration(operation, reason string) error {
 	return &xerror.OperationError{Operation: operation, Detail: reason, Err: xerror.ErrProductKeyEnvelopeConfiguration}
 }
+
+// Canonical returns the strict public envelope representation for retry identity, without opening a key.
+func Canonical(ctx context.Context, raw json.RawMessage) ([]byte, error) {
+	var fields struct {
+		ReleaseID            string `json:"releaseId"`
+		Algorithm            string `json:"algorithm"`
+		RuntimeSessionID     string `json:"runtimeSessionId"`
+		RuntimeKeyThumbprint string `json:"runtimeKeyThumbprint"`
+		EncryptedKey         string `json:"encryptedKey"`
+	}
+	if json.Unmarshal(raw, &fields) != nil {
+		return nil, invalid("parse_product_key_envelope", "object_invalid")
+	}
+	expected := Expected{ReleaseID: fields.ReleaseID, RuntimeSessionID: fields.RuntimeSessionID, RuntimeKeyThumbprint: fields.RuntimeKeyThumbprint}
+	if !validExpected(expected) {
+		return nil, invalid("parse_product_key_envelope", "binding_invalid")
+	}
+	ciphertext, err := decode(ctx, raw, expected)
+	clear(ciphertext)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(fields)
+}

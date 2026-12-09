@@ -15,6 +15,7 @@ import (
 )
 
 type Service interface {
+	Reauthorize(context.Context, string, productrun.ReauthorizationRequest) (productrun.Snapshot, error)
 	Authorization(context.Context, string) (productrun.AuthorizationView, error)
 	Renew(context.Context, string, productrun.RenewalRequest) (productrun.AuthorizationView, error)
 	Start(context.Context, productrun.Request) (productrun.Result, error)
@@ -229,4 +230,28 @@ func (h *Handler) Authorization(ctx *gin.Context) {
 	}
 	ctx.Header("Cache-Control", constants.CacheControlNoStore)
 	ctx.JSON(http.StatusOK, view)
+}
+
+func (h *Handler) Reauthorize(ctx *gin.Context) {
+	id := ctx.Param("runGroupId")
+	if !execution.ValidID(id) {
+		failure(ctx, xerror.ErrProductSessionInvalid)
+		return
+	}
+	request, err := decodeReauthorization(ctx)
+	if err != nil {
+		failure(ctx, err)
+		return
+	}
+	if h == nil || h.service == nil {
+		failure(ctx, xerror.ErrProductRunUnavailable)
+		return
+	}
+	snapshot, err := h.service.Reauthorize(ctx.Request.Context(), id, request)
+	if err != nil {
+		failure(ctx, err)
+		return
+	}
+	ctx.Header("Cache-Control", constants.CacheControlNoStore)
+	ctx.JSON(http.StatusOK, snapshot)
 }

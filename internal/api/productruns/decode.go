@@ -217,3 +217,32 @@ func decodeRenewal(ctx *gin.Context) (productrun.RenewalRequest, error) {
 	}
 	return request, nil
 }
+
+func decodeReauthorization(ctx *gin.Context) (productrun.ReauthorizationRequest, error) {
+	var request productrun.ReauthorizationRequest
+	directory, err := reader.NormalizeDirectory(ctx.Request.Header.Values(constants.ProductPackageDirectoryHeader))
+	if err != nil {
+		return request, xerror.ErrProductSessionInvalid
+	}
+	raw, err := readBody(ctx, constants.ProductAuthorizationMutationMaxBytes)
+	if err != nil {
+		return request, err
+	}
+	if !object(raw, "requestId", "runtimeSessionId", "authorization") {
+		return request, xerror.ErrProductSessionInvalid
+	}
+	var root map[string]json.RawMessage
+	_ = json.Unmarshal(raw, &root)
+	if !object(root["authorization"], "lease", "keyEnvelope", "serverTime") || json.Unmarshal(raw, &request) != nil || !object(request.Authorization.KeyEnvelope, "releaseId", "algorithm", "runtimeSessionId", "runtimeKeyThumbprint", "encryptedKey") {
+		return request, xerror.ErrProductSessionInvalid
+	}
+	var fields map[string]string
+	if json.Unmarshal(request.Authorization.KeyEnvelope, &fields) != nil {
+		return request, xerror.ErrProductSessionInvalid
+	}
+	request.Directory = directory
+	if !productrun.ValidReauthorization(request) {
+		return request, xerror.ErrProductSessionInvalid
+	}
+	return request, nil
+}

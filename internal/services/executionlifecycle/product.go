@@ -266,6 +266,8 @@ func (p *ProductGroup) runDevice(ctx context.Context, worker *runner.Runner, ind
 	state := p.states[index]
 	park := p.park
 	p.mu.Unlock()
+	// Expiry releases the original request input copy; the joined continuation owns live values.
+	request.WorkflowInputs = state.Values.WorkflowInputs
 	request.State = state
 	request.Park = park
 	request.VariableStore = p.store

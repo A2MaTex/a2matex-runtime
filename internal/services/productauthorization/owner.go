@@ -13,10 +13,11 @@ import (
 )
 
 type Decision struct {
-	Kind       constants.ProductAttemptDecision `json:"-"`
-	Generation uint64                           `json:"-"`
-	Revision   uint64                           `json:"-"`
-	issuer     *Controller
+	Kind             constants.ProductAttemptDecision `json:"-"`
+	Generation       uint64                           `json:"-"`
+	Revision         uint64                           `json:"-"`
+	issuer           *Controller
+	runtimeSessionID string
 }
 
 type Snapshot struct {
