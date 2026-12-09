@@ -1,0 +1,107 @@
+{
+  "editorGraph": {
+    "schemaVersion": 1,
+    "entryNodeId": "start",
+    "nodes": [
+      {
+        "id": "start",
+        "type": "flow.start",
+        "config": {},
+        "bindings": {},
+        "errorPolicy": "STOP",
+        "editor": {}
+      },
+      {
+        "id": "setX",
+        "type": "flow.set_variable",
+        "config": {
+          "scope": "FLOW",
+          "name": "tapX"
+        },
+        "bindings": {
+          "value": {
+            "kind": "LITERAL",
+            "value": 200
+          }
+        },
+        "errorPolicy": "STOP",
+        "editor": {}
+      },
+      {
+        "id": "setY",
+        "type": "flow.set_variable",
+        "config": {
+          "scope": "RUN_GROUP",
+          "name": "tapY"
+        },
+        "bindings": {
+          "value": {
+            "kind": "LITERAL",
+            "value": 450
+          }
+        },
+        "errorPolicy": "STOP",
+        "editor": {}
+      },
+      {
+        "id": "target",
+        "type": "android.tap",
+        "config": {
+          "targetMode": "ABSOLUTE_PIXELS"
+        },
+        "bindings": {
+          "x": {
+            "kind": "FLOW_VARIABLE",
+            "name": "tapX"
+          },
+          "y": {
+            "kind": "GLOBAL_VARIABLE",
+            "name": "tapY"
+          }
+        },
+        "errorPolicy": "STOP",
+        "editor": {}
+      },
+      {
+        "id": "end",
+        "type": "flow.end",
+        "config": {},
+        "bindings": {},
+        "errorPolicy": "STOP",
+        "editor": {}
+      }
+    ],
+    "edges": [
+      {
+        "id": "e1",
+        "sourceNodeId": "start",
+        "sourcePort": "success",
+        "targetNodeId": "setX"
+      },
+      {
+        "id": "e2",
+        "sourceNodeId": "setX",
+        "sourcePort": "success",
+        "targetNodeId": "setY"
+      },
+      {
+        "id": "e3",
+        "sourceNodeId": "setY",
+        "sourcePort": "success",
+        "targetNodeId": "target"
+      },
+      {
+        "id": "e4",
+        "sourceNodeId": "target",
+        "sourcePort": "success",
+        "targetNodeId": "end"
+      }
+    ]
+  },
+  "inputSchema": {
+    "type": "object",
+    "properties": {},
+    "required": [],
+    "additionalProperties": false
+  }
+}

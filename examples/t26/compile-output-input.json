@@ -1,0 +1,91 @@
+{
+  "editorGraph": {
+    "schemaVersion": 1,
+    "entryNodeId": "start",
+    "nodes": [
+      {
+        "id": "start",
+        "type": "flow.start",
+        "config": {},
+        "bindings": {},
+        "errorPolicy": "STOP",
+        "editor": {}
+      },
+      {
+        "id": "producer",
+        "type": "flow.delay",
+        "config": {},
+        "bindings": {
+          "durationMs": {
+            "kind": "LITERAL",
+            "value": 200
+          }
+        },
+        "errorPolicy": "STOP",
+        "editor": {}
+      },
+      {
+        "id": "target",
+        "type": "android.tap",
+        "config": {
+          "targetMode": "ABSOLUTE_PIXELS"
+        },
+        "bindings": {
+          "x": {
+            "kind": "NODE_OUTPUT",
+            "nodeId": "producer",
+            "field": "durationMs"
+          },
+          "y": {
+            "kind": "WORKFLOW_INPUT",
+            "inputName": "tapY"
+          }
+        },
+        "errorPolicy": "STOP",
+        "editor": {}
+      },
+      {
+        "id": "end",
+        "type": "flow.end",
+        "config": {},
+        "bindings": {},
+        "errorPolicy": "STOP",
+        "editor": {}
+      }
+    ],
+    "edges": [
+      {
+        "id": "e0",
+        "sourceNodeId": "start",
+        "sourcePort": "success",
+        "targetNodeId": "producer"
+      },
+      {
+        "id": "e1",
+        "sourceNodeId": "producer",
+        "sourcePort": "success",
+        "targetNodeId": "target"
+      },
+      {
+        "id": "e2",
+        "sourceNodeId": "target",
+        "sourcePort": "success",
+        "targetNodeId": "end"
+      }
+    ]
+  },
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "tapY": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 100000
+      }
+    },
+    "required": [
+      "tapY"
+    ],
+    "additionalProperties": false
+  }
+}

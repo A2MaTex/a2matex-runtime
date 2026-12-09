@@ -102,17 +102,19 @@ func validateScreenshotRegion(node nodeView, index int, mode string) []validatio
 	if mode == screenPercent {
 		suffix = "Percent"
 	}
-	// The mode binding check has already established valid numeric literals.
-	coordinate := func(field string) float64 {
+	// Only literal pairs can be compared before input resolution.
+	coordinate := func(field string) (float64, bool) {
 		var binding ir.Object
 		_ = json.Unmarshal(node.Inputs[field], &binding)
-		value, _ := strconv.ParseFloat(string(binding["value"]), 64)
-		return value
+		value, err := strconv.ParseFloat(string(binding["value"]), 64)
+		return value, bindingString(binding[node.form.source]) == bindingLiteral && err == nil
 	}
 	var diagnostics []validation.Diagnostic
 	for _, axis := range []string{"X", "Y"} {
 		end := "end" + axis + suffix
-		if coordinate("start"+axis+suffix) >= coordinate(end) {
+		startValue, startLiteral := coordinate("start" + axis + suffix)
+		endValue, endLiteral := coordinate(end)
+		if startLiteral && endLiteral && startValue >= endValue {
 			diagnostics = append(diagnostics, validation.NewDiagnostic(validation.CodeNodeBindingsInvalid,
 				node.inputPath(index, end, "value"), node.ID, ""))
 		}
@@ -134,7 +136,8 @@ func validateTargetBindings(node nodeView, index int, fields map[string]compiled
 		}
 		var kind string
 		if json.Unmarshal(literal[node.form.source], &kind) != nil || kind != bindingLiteral {
-			add(field, node.form.source)
+			// The shared binding validator owns nonliteral source envelopes and types.
+			continue
 		}
 		if raw := literal["value"]; raw == nil || string(raw) == "null" || !validValue(raw, schema) {
 			add(field, "value")

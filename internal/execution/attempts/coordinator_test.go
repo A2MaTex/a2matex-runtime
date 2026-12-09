@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
+	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -16,7 +18,12 @@ import (
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/ir"
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/outputs"
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/routing"
+	"github.com/A2MaTex/a2matex-runtime/internal/handlers/longpress"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/registry"
+	"github.com/A2MaTex/a2matex-runtime/internal/handlers/screenshot"
+	"github.com/A2MaTex/a2matex-runtime/internal/handlers/swipe"
+	"github.com/A2MaTex/a2matex-runtime/internal/handlers/tap"
+	"github.com/A2MaTex/a2matex-runtime/internal/platform/adb"
 	"github.com/A2MaTex/a2matex-runtime/internal/validation/nodecontract"
 	"github.com/A2MaTex/a2matex-runtime/pkg/constants"
 	xerror "github.com/A2MaTex/a2matex-runtime/pkg/x-error"
@@ -609,6 +616,119 @@ func TestBeginSequenceEvidenceBeforeDispatch(t *testing.T) {
 				}
 			} else if !errors.Is(err, xerror.ErrAttemptInvalid) || calls != 0 || s.finishes != 0 {
 				t.Fatal("wrong acknowledgement dispatched", got, err, calls)
+			}
+		})
+	}
+}
+
+// A controlled device exercises the real resolver -> coordinator -> handler path.
+type targetingDevice struct {
+	calls    []string
+	commands []adb.DeviceCommand
+	frame    []byte
+	size     adb.DisplaySize
+}
+
+func (d *targetingDevice) Dispatch(_ context.Context, serial string, command adb.DeviceCommand) error {
+	d.calls = append(d.calls, "dispatch "+serial)
+	d.commands = append(d.commands, command)
+	return nil
+}
+func (d *targetingDevice) DefaultDisplaySize(_ context.Context, serial string) (adb.DisplaySize, error) {
+	d.calls = append(d.calls, "display "+serial)
+	return d.size, nil
+}
+func (d *targetingDevice) SelectorPoint(_ context.Context, serial, id string) (adb.TapCommand, error) {
+	d.calls = append(d.calls, "selector "+serial+" "+id)
+	return adb.TapCommand{X: 42, Y: 23}, nil
+}
+func (d *targetingDevice) CaptureScreenshot(_ context.Context, serial string) ([]byte, error) {
+	d.calls = append(d.calls, "capture "+serial)
+	return d.frame, nil
+}
+
+func TestDynamicTargetingResolvedHandlerIO(t *testing.T) {
+	for _, tc := range []struct {
+		name, kind, mode, inputs string
+		want                     adb.DeviceCommand
+		stages                   int
+	}{
+		{"tap output/input", "android.tap", "ABSOLUTE_PIXELS", `{"x":{"source":"NODE_OUTPUT","nodeId":"producer","field":"durationMs"},"y":{"source":"WORKFLOW_INPUT","inputName":"y"}}`, adb.TapCommand{X: 200, Y: 450}, 0},
+		{"tap percent", "android.tap", "SCREEN_PERCENT", `{"xPercent":{"source":"FLOW_VARIABLE","name":"x"},"yPercent":{"source":"GLOBAL_VARIABLE","name":"y"}}`, adb.TapCommand{X: 50, Y: 50}, 0},
+		{"selector", "android.tap", "SELECTOR_ID", `{"selector_id":{"source":"WORKFLOW_INPUT","inputName":"selector"}}`, adb.TapCommand{X: 42, Y: 23}, 0},
+		{"hold", "android.long_press", "ABSOLUTE_PIXELS", `{"x":{"source":"NODE_OUTPUT","nodeId":"producer","field":"durationMs"},"y":{"source":"WORKFLOW_INPUT","inputName":"y"},"durationMs":{"source":"GLOBAL_VARIABLE","name":"hold"}}`, adb.LongPressCommand{X: 200, Y: 450, DurationMS: 100}, 0},
+		{"swipe", "android.swipe", "SCREEN_PERCENT", `{"startXPercent":{"source":"FLOW_VARIABLE","name":"x"},"startYPercent":{"source":"GLOBAL_VARIABLE","name":"y"},"endXPercent":{"source":"LITERAL","value":100},"endYPercent":{"source":"LITERAL","value":100},"durationMs":{"source":"GLOBAL_VARIABLE","name":"hold"}}`, adb.SwipeCommand{StartX: 50, StartY: 50, EndX: 100, EndY: 200, DurationMS: 100}, 0},
+		{"crop", "android.screenshot", "ABSOLUTE_PIXELS", `{"startX":{"source":"WORKFLOW_INPUT","inputName":"corner"},"startY":{"source":"LITERAL","value":1},"endX":{"source":"LITERAL","value":3},"endY":{"source":"GLOBAL_VARIABLE","name":"end"}}`, nil, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := requestFor(tc.kind)
+			r.Node.Config = ir.Object{"targetMode": json.RawMessage(strconv.Quote(tc.mode))}
+			json.Unmarshal([]byte(tc.inputs), &r.Node.Inputs)
+			r.Values.WorkflowInputs = ir.Object{"y": []byte(`450`), "selector": []byte(`"android:id/button1"`), "corner": []byte(`1`)}
+			r.Values.CommittedOutputs = map[string]ir.Object{"producer": {"durationMs": []byte(`200`)}}
+			r.Values.Variables = bindings.VariableView{RunGroupID: r.Ref.RunGroupID, DeviceExecutionID: r.Ref.DeviceExecutionID, Lookup: func(_ context.Context, scope constants.VariableScope, name string) (json.RawMessage, bool, error) {
+				expected := constants.VariableScopeRunGroup
+				if name == "x" {
+					expected = constants.VariableScopeFlow
+				}
+				if scope != expected {
+					t.Fatal("wrong variable scope")
+				}
+				return map[string]json.RawMessage{"x": []byte(`50`), "y": []byte(`25`), "hold": []byte(`100`), "end": []byte(`2`)}[name], true, nil
+			}}
+			frame, _ := screenshotPNG(t)
+			d := &targetingDevice{frame: frame, size: adb.DisplaySize{Width: 101, Height: 201}}
+			handlers := map[string]registry.Handler{"android.tap": tap.NewTap(d).Invoke, "android.long_press": longpress.NewLongPress(d).Invoke, "android.swipe": swipe.NewSwipe(d).Invoke, "android.screenshot": screenshot.NewScreenshot(d).Invoke}
+			files := &screenshotFiles{}
+			deps := dependencies(t, r, handlers[tc.kind], &checkpointStub{})
+			deps.Artifacts = files
+			got, err := coordinator(t, deps).Run(t.Context(), r)
+			if err != nil || got.Outcome.Status != constants.ExecutionSucceeded || files.stages != tc.stages {
+				t.Fatal(got, err, files.stages)
+			}
+			if tc.want != nil && (len(d.commands) != 1 || !reflect.DeepEqual(d.commands[0], tc.want)) {
+				t.Fatal(d.commands, tc.want)
+			}
+		})
+	}
+}
+
+func TestDynamicTargetingInvalidValuesNeverReachDevice(t *testing.T) {
+	for _, tc := range []struct{ name, kind, mode, field, value string }{
+		{"fraction", "android.tap", "ABSOLUTE_PIXELS", "x", "1.5"},
+		{"numeric string", "android.tap", "ABSOLUTE_PIXELS", "x", `"10"`},
+		{"negative", "android.tap", "ABSOLUTE_PIXELS", "x", "-1"},
+		{"missing output", "android.tap", "ABSOLUTE_PIXELS", "x", ""},
+		{"invalid selector", "android.tap", "SELECTOR_ID", "selector_id", `" bad id "`},
+		{"hold adapter limit", "android.long_press", "ABSOLUTE_PIXELS", "durationMs", "60001"},
+		{"percent out of range", "android.swipe", "SCREEN_PERCENT", "startXPercent", "101"},
+		{"crop reversed dynamic axis", "android.screenshot", "ABSOLUTE_PIXELS", "startX", "40"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := requestFor(tc.kind)
+			r.Node.Config = ir.Object{"targetMode": json.RawMessage(strconv.Quote(tc.mode))}
+			fields := map[string][]string{"android.tap": {"x", "y"}, "android.long_press": {"x", "y", "durationMs"}, "android.swipe": {"startXPercent", "startYPercent", "endXPercent", "endYPercent", "durationMs"}, "android.screenshot": {"startX", "startY", "endX", "endY"}}[tc.kind]
+			for _, field := range fields {
+				r.Node.Inputs[field] = json.RawMessage(`{"source":"LITERAL","value":1}`)
+			}
+			if tc.mode == "SELECTOR_ID" {
+				r.Node.Inputs = ir.Object{}
+			}
+			if tc.kind == "android.screenshot" {
+				r.Node.Inputs["endX"] = []byte(`{"source":"LITERAL","value":20}`)
+				r.Node.Inputs["endY"] = []byte(`{"source":"LITERAL","value":30}`)
+			}
+			r.Node.Inputs[tc.field] = []byte(`{"source":"NODE_OUTPUT","nodeId":"producer","field":"value"}`)
+			if tc.value != "" {
+				r.Values.CommittedOutputs = map[string]ir.Object{"producer": {"value": []byte(tc.value)}}
+			}
+			d := &targetingDevice{}
+			handlers := map[string]registry.Handler{"android.tap": tap.NewTap(d).Invoke, "android.long_press": longpress.NewLongPress(d).Invoke, "android.swipe": swipe.NewSwipe(d).Invoke, "android.screenshot": screenshot.NewScreenshot(d).Invoke}
+			deps := dependencies(t, r, handlers[tc.kind], &checkpointStub{})
+			deps.Artifacts = &screenshotFiles{}
+			got, err := coordinator(t, deps).Run(t.Context(), r)
+			if err != nil || got.Outcome.Status != constants.ExecutionFailed || len(d.calls) != 0 {
+				t.Fatal(got, err, d.calls)
 			}
 		})
 	}

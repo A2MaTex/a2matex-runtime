@@ -1,6 +1,7 @@
 package ir
 
 import (
+	"encoding/json"
 	"regexp"
 	"strings"
 	"unicode"
@@ -59,6 +60,24 @@ func (n Node) MinimumRuntimeVersion(definitionVersion string) string {
 	if n.Messages != nil && (n.Messages.Success != "" || n.Messages.Failure != "") {
 		if comparison, valid := CompareVersions(constants.RuntimeIRPublisherMessagesMinimumVersion, minimum); valid && comparison > 0 {
 			minimum = constants.RuntimeIRPublisherMessagesMinimumVersion
+		}
+	}
+	switch n.Type {
+	case "android.tap", "android.long_press", "android.swipe", constants.ScreenshotNodeType:
+		for _, raw := range n.Inputs {
+			var binding struct {
+				Source string `json:"source"`
+			}
+			if json.Unmarshal(raw, &binding) != nil {
+				continue
+			}
+			switch binding.Source {
+			case constants.InputSourceWorkflowInput, constants.InputSourceNodeOutput,
+				constants.InputSourceFlowVariable, constants.InputSourceGlobalVariable:
+				if comparison, valid := CompareVersions(constants.RuntimeIRDynamicTargetingMinimumVersion, minimum); valid && comparison > 0 {
+					minimum = constants.RuntimeIRDynamicTargetingMinimumVersion
+				}
+			}
 		}
 	}
 	return minimum

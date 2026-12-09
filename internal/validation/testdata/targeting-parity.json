@@ -1,5 +1,5 @@
 [
-{"name":"global is invalid for targeting","type":"android.tap","config":{"targetMode":"SELECTOR_ID"},"bindings":{"selector_id":{"kind":"GLOBAL_VARIABLE","name":"target"}},"paths":[["bindings","selector_id"],["bindings","selector_id","kind"],["bindings","selector_id","value"]]},
+{"name": "global selector", "type": "android.tap", "config": {"targetMode": "SELECTOR_ID"}, "bindings": {"selector_id": {"kind": "GLOBAL_VARIABLE", "name": "target"}}, "paths": []},
   {
     "name": "tap missing mode",
     "type": "android.tap",
@@ -161,14 +161,22 @@
     "paths": [["bindings", "selector_id", "value"]]
   },
   {
-    "name": "nonliteral selector",
+    "name": "malformed output selector",
     "type": "android.tap",
-    "config": { "targetMode": "SELECTOR_ID" },
-    "bindings": { "selector_id": { "kind": "NODE_OUTPUT", "nodeId": "read" } },
+    "config": {
+      "targetMode": "SELECTOR_ID"
+    },
+    "bindings": {
+      "selector_id": {
+        "kind": "NODE_OUTPUT",
+        "nodeId": "read"
+      }
+    },
     "paths": [
-      ["bindings", "selector_id"],
-      ["bindings", "selector_id", "kind"],
-      ["bindings", "selector_id", "value"]
+      [
+        "bindings",
+        "selector_id"
+      ]
     ]
   },
   {
@@ -218,7 +226,7 @@
   {"name": "Screenshot rejects mixed units", "type": "android.screenshot", "config": {"targetMode": "SCREEN_PERCENT"}, "bindings": {"startXPercent": {"kind": "LITERAL", "value": 20}, "startYPercent": {"kind": "LITERAL", "value": 20}, "endXPercent": {"kind": "LITERAL", "value": 40}, "endYPercent": {"kind": "LITERAL", "value": 30}, "endX": {"kind": "LITERAL", "value": 768}}, "paths": [["bindings"]]},
   {"name": "Screenshot rejects a rectangle with zero width", "type": "android.screenshot", "config": {"targetMode": "ABSOLUTE_PIXELS"}, "bindings": {"startX": {"kind": "LITERAL", "value": 384}, "startY": {"kind": "LITERAL", "value": 216}, "endX": {"kind": "LITERAL", "value": 384}, "endY": {"kind": "LITERAL", "value": 324}}, "paths": [["bindings", "endX", "value"]]},
   {"name": "Screenshot rejects reversed vertical edges", "type": "android.screenshot", "config": {"targetMode": "SCREEN_PERCENT"}, "bindings": {"startXPercent": {"kind": "LITERAL", "value": 20}, "startYPercent": {"kind": "LITERAL", "value": 20}, "endXPercent": {"kind": "LITERAL", "value": 40}, "endYPercent": {"kind": "LITERAL", "value": 10}}, "paths": [["bindings", "endYPercent", "value"]]},
-  {"name": "Screenshot rejects variable-driven corners", "type": "android.screenshot", "config": {"targetMode": "SCREEN_PERCENT"}, "bindings": {"startXPercent": {"kind": "FLOW_VARIABLE", "name": "cornerX"}, "startYPercent": {"kind": "LITERAL", "value": 20}, "endXPercent": {"kind": "LITERAL", "value": 40}, "endYPercent": {"kind": "LITERAL", "value": 30}}, "paths": [["bindings", "startXPercent"], ["bindings", "startXPercent", "kind"], ["bindings", "startXPercent", "value"]]},
+  {"name": "Screenshot variable-driven corners", "type": "android.screenshot", "config": {"targetMode": "SCREEN_PERCENT"}, "bindings": {"startXPercent": {"kind": "FLOW_VARIABLE", "name": "cornerX"}, "startYPercent": {"kind": "LITERAL", "value": 20}, "endXPercent": {"kind": "LITERAL", "value": 40}, "endYPercent": {"kind": "LITERAL", "value": 30}}, "paths": []},
   {"name": "Screenshot rejects selector mode", "type": "android.screenshot", "config": {"targetMode": "SELECTOR_ID"}, "bindings": {}, "paths": [["config", "targetMode"]]},
   {"name": "android.tap rejects FULL_SCREEN", "type": "android.tap", "config": {"targetMode": "FULL_SCREEN"}, "bindings": {}, "paths": [["config", "targetMode"]]},
   {"name": "android.swipe rejects FULL_SCREEN", "type": "android.swipe", "config": {"targetMode": "FULL_SCREEN"}, "bindings": {}, "paths": [["config", "targetMode"]]},

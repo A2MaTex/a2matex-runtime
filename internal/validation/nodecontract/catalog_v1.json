@@ -350,7 +350,11 @@
       "additionalProperties": false
     },
     "bindingKinds": [
-      "LITERAL"
+      "LITERAL",
+      "WORKFLOW_INPUT",
+      "NODE_OUTPUT",
+      "FLOW_VARIABLE",
+      "GLOBAL_VARIABLE"
     ]
   },
   {
@@ -374,7 +378,11 @@
       "additionalProperties": false
     },
     "bindingKinds": [
-      "LITERAL"
+      "LITERAL",
+      "WORKFLOW_INPUT",
+      "NODE_OUTPUT",
+      "FLOW_VARIABLE",
+      "GLOBAL_VARIABLE"
     ]
   },
   {
@@ -484,7 +492,11 @@
       "additionalProperties": false
     },
     "bindingKinds": [
-      "LITERAL"
+      "LITERAL",
+      "WORKFLOW_INPUT",
+      "NODE_OUTPUT",
+      "FLOW_VARIABLE",
+      "GLOBAL_VARIABLE"
     ]
   },
   {
@@ -508,7 +520,11 @@
       "additionalProperties": false
     },
     "bindingKinds": [
-      "LITERAL"
+      "LITERAL",
+      "WORKFLOW_INPUT",
+      "NODE_OUTPUT",
+      "FLOW_VARIABLE",
+      "GLOBAL_VARIABLE"
     ]
   },
   {

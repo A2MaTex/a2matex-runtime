@@ -196,8 +196,10 @@ func TestResolveSelectedModeAndField(t *testing.T) {
 		t.Fatalf("pixel literal: %s %v", got, err)
 	}
 	node.Inputs["x"] = json.RawMessage(`{"source":"WORKFLOW_INPUT","inputName":"x"}`)
-	_, err = r.Resolve(context.Background(), node, "x", bindings.Values{WorkflowInputs: ir.Object{"x": json.RawMessage("10")}})
-	failure(t, err, "x", "source_unsupported", "resolve_input_binding")
+	got, err = r.Resolve(context.Background(), node, "x", bindings.Values{WorkflowInputs: ir.Object{"x": json.RawMessage("10")}})
+	if err != nil || string(got) != "10" {
+		t.Fatal(got, err)
+	}
 	_, err = r.Resolve(context.Background(), node, "xPercent", bindings.Values{})
 	failure(t, err, "", "input_definition_unavailable", "resolve_input_binding")
 
@@ -458,9 +460,9 @@ func TestResolveNodeOutputFailures(t *testing.T) {
 	node.Config["targetMode"] = json.RawMessage(`"ABSOLUTE_PIXELS"`)
 	got, err := r.Resolve(context.Background(), node, "x", bindings.Values{})
 	if got != nil {
-		t.Fatal("forbidden output binding returned a value")
+		t.Fatal("unavailable output binding returned a value")
 	}
-	failure(t, err, "x", "source_unsupported", "resolve_input_binding")
+	failure(t, err, "x", "node_output_unavailable", "resolve_input_binding")
 }
 
 func TestResolveG3CheckedOutputView(t *testing.T) {
