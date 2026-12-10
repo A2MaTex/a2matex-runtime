@@ -11,18 +11,12 @@ import (
 func scrollCommand(container image.Rectangle, search elementquery.Search) (adb.SwipeCommand, error) {
 	invalid := func() (adb.SwipeCommand, error) {
 		return adb.SwipeCommand{}, failure("resolve_find_gesture", "gesture_geometry_invalid", constants.CommandInputUnsupported,
-			"The selected container or gesture area is too small or out of range for this swipe. Adjust the container, area or distance.")
+			"The selected container is too small or out of range for this swipe. Adjust the container or distance.")
 	}
 	if container.Empty() {
 		return invalid()
 	}
 	// Use wide arithmetic for percentages of Android's signed 32-bit bounds.
-	c := container
-	if a := search.GestureArea; a != nil {
-		x := func(p int64) int { return c.Min.X + int(int64(c.Dx())*p/constants.MaxAndroidScreenPercent) }
-		y := func(p int64) int { return c.Min.Y + int(int64(c.Dy())*p/constants.MaxAndroidScreenPercent) }
-		container = image.Rectangle{Min: image.Pt(x(a.StartXPercent), y(a.StartYPercent)), Max: image.Pt(x(a.EndXPercent), y(a.EndYPercent))}.Intersect(c)
-	}
 	inset := func(size int) int {
 		return max(1, int((int64(size)*constants.ElementGestureInsetPercent+constants.MaxAndroidScreenPercent-1)/constants.MaxAndroidScreenPercent))
 	}

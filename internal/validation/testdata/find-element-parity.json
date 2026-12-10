@@ -1,5 +1,5 @@
 {
-  "description": "T25 contract-authored compiler vectors. Clone graphs[case.graph] and apply each patches path (replace/set value, or remove). Use the root inputSchema. Invalid cases compare ordered code/path diagnostics; valid cases compare runtimeIr[graph] with identical config/inputs changes from patches (kind becomes source; editor omitted). No matcher/device execution is claimed. matcherCases define semantics for T28 to implement.",
+  "description": "Simple Find Element 0.4.0 Backend compiler/admission parity. Matcher scenarios are handoff requirements for Runtime, not Backend execution evidence.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -28,73 +28,22 @@
           "id": "find",
           "type": "android.find_element",
           "config": {
-            "container": {
-              "steps": [
-                {
-                  "relation": "DESCENDANT",
-                  "predicates": [
-                    {
-                      "attribute": "resourceId",
-                      "operator": "EQ",
-                      "inputKey": "listId"
-                    }
-                  ]
-                }
-              ]
-            },
-            "item": {
-              "steps": [
-                {
-                  "relation": "CHILD",
-                  "predicates": [
-                    {
-                      "attribute": "className",
-                      "operator": "EQ",
-                      "inputKey": "itemClass"
-                    }
-                  ]
-                }
-              ]
-            },
-            "conditions": [
-              {
-                "steps": [
-                  {
-                    "relation": "DESCENDANT",
-                    "predicates": [
-                      {
-                        "attribute": "text",
-                        "operator": "CONTAINS",
-                        "inputKey": "title"
-                      }
-                    ]
-                  }
-                ]
-              }
-            ],
-            "target": {
-              "kind": "SELF"
-            },
-            "matchPolicy": "REQUIRE_UNIQUE",
+            "match": "CONTAINS",
             "search": {
               "direction": "DOWN",
-              "maxScrolls": 10,
-              "searchTimeoutMs": 60000,
-              "distancePercent": 65,
-              "durationMs": 300,
-              "settleMs": 500
+              "maxScrolls": 5,
+              "searchTimeoutMs": 30000,
+              "distancePercent": 100,
+              "durationMs": 500,
+              "settleMs": 1000
             }
           },
           "bindings": {
-            "listId": {
+            "containerResourceId": {
               "kind": "LITERAL",
               "value": "com.example.shop:id/products"
             },
-            "itemClass": {
-              "kind": "LITERAL",
-              "value": "android.view.ViewGroup"
-            },
-            "title": {
+            "keyword": {
               "kind": "WORKFLOW_INPUT",
               "inputName": "productTitle"
             }
@@ -159,73 +108,22 @@
           "id": "find",
           "type": "android.find_element",
           "config": {
-            "container": {
-              "steps": [
-                {
-                  "relation": "DESCENDANT",
-                  "predicates": [
-                    {
-                      "attribute": "resourceId",
-                      "operator": "EQ",
-                      "inputKey": "listId"
-                    }
-                  ]
-                }
-              ]
-            },
-            "item": {
-              "steps": [
-                {
-                  "relation": "CHILD",
-                  "predicates": [
-                    {
-                      "attribute": "className",
-                      "operator": "EQ",
-                      "inputKey": "itemClass"
-                    }
-                  ]
-                }
-              ]
-            },
-            "conditions": [
-              {
-                "steps": [
-                  {
-                    "relation": "DESCENDANT",
-                    "predicates": [
-                      {
-                        "attribute": "text",
-                        "operator": "CONTAINS",
-                        "inputKey": "title"
-                      }
-                    ]
-                  }
-                ]
-              }
-            ],
-            "target": {
-              "kind": "SELF"
-            },
-            "matchPolicy": "REQUIRE_UNIQUE",
+            "match": "CONTAINS",
             "search": {
               "direction": "DOWN",
-              "maxScrolls": 10,
-              "searchTimeoutMs": 60000,
-              "distancePercent": 65,
-              "durationMs": 300,
-              "settleMs": 500
+              "maxScrolls": 5,
+              "searchTimeoutMs": 30000,
+              "distancePercent": 100,
+              "durationMs": 500,
+              "settleMs": 1000
             }
           },
           "bindings": {
-            "listId": {
+            "containerResourceId": {
               "kind": "LITERAL",
               "value": "com.example.shop:id/products"
             },
-            "itemClass": {
-              "kind": "LITERAL",
-              "value": "android.view.ViewGroup"
-            },
-            "title": {
+            "keyword": {
               "kind": "WORKFLOW_INPUT",
               "inputName": "productTitle"
             }
@@ -306,73 +204,22 @@
           "type": "android.find_element",
           "runtimeHandler": "android.find_element",
           "config": {
-            "container": {
-              "steps": [
-                {
-                  "relation": "DESCENDANT",
-                  "predicates": [
-                    {
-                      "attribute": "resourceId",
-                      "operator": "EQ",
-                      "inputKey": "listId"
-                    }
-                  ]
-                }
-              ]
-            },
-            "item": {
-              "steps": [
-                {
-                  "relation": "CHILD",
-                  "predicates": [
-                    {
-                      "attribute": "className",
-                      "operator": "EQ",
-                      "inputKey": "itemClass"
-                    }
-                  ]
-                }
-              ]
-            },
-            "conditions": [
-              {
-                "steps": [
-                  {
-                    "relation": "DESCENDANT",
-                    "predicates": [
-                      {
-                        "attribute": "text",
-                        "operator": "CONTAINS",
-                        "inputKey": "title"
-                      }
-                    ]
-                  }
-                ]
-              }
-            ],
-            "target": {
-              "kind": "SELF"
-            },
-            "matchPolicy": "REQUIRE_UNIQUE",
+            "match": "CONTAINS",
             "search": {
               "direction": "DOWN",
-              "maxScrolls": 10,
-              "searchTimeoutMs": 60000,
-              "distancePercent": 65,
-              "durationMs": 300,
-              "settleMs": 500
+              "maxScrolls": 5,
+              "searchTimeoutMs": 30000,
+              "distancePercent": 100,
+              "durationMs": 500,
+              "settleMs": 1000
             }
           },
           "inputs": {
-            "listId": {
+            "containerResourceId": {
               "source": "LITERAL",
               "value": "com.example.shop:id/products"
             },
-            "itemClass": {
-              "source": "LITERAL",
-              "value": "android.view.ViewGroup"
-            },
-            "title": {
+            "keyword": {
               "source": "WORKFLOW_INPUT",
               "inputName": "productTitle"
             }
@@ -469,73 +316,22 @@
           "type": "android.find_element",
           "runtimeHandler": "android.find_element",
           "config": {
-            "container": {
-              "steps": [
-                {
-                  "relation": "DESCENDANT",
-                  "predicates": [
-                    {
-                      "attribute": "resourceId",
-                      "operator": "EQ",
-                      "inputKey": "listId"
-                    }
-                  ]
-                }
-              ]
-            },
-            "item": {
-              "steps": [
-                {
-                  "relation": "CHILD",
-                  "predicates": [
-                    {
-                      "attribute": "className",
-                      "operator": "EQ",
-                      "inputKey": "itemClass"
-                    }
-                  ]
-                }
-              ]
-            },
-            "conditions": [
-              {
-                "steps": [
-                  {
-                    "relation": "DESCENDANT",
-                    "predicates": [
-                      {
-                        "attribute": "text",
-                        "operator": "CONTAINS",
-                        "inputKey": "title"
-                      }
-                    ]
-                  }
-                ]
-              }
-            ],
-            "target": {
-              "kind": "SELF"
-            },
-            "matchPolicy": "REQUIRE_UNIQUE",
+            "match": "CONTAINS",
             "search": {
               "direction": "DOWN",
-              "maxScrolls": 10,
-              "searchTimeoutMs": 60000,
-              "distancePercent": 65,
-              "durationMs": 300,
-              "settleMs": 500
+              "maxScrolls": 5,
+              "searchTimeoutMs": 30000,
+              "distancePercent": 100,
+              "durationMs": 500,
+              "settleMs": 1000
             }
           },
           "inputs": {
-            "listId": {
+            "containerResourceId": {
               "source": "LITERAL",
               "value": "com.example.shop:id/products"
             },
-            "itemClass": {
-              "source": "LITERAL",
-              "value": "android.view.ViewGroup"
-            },
-            "title": {
+            "keyword": {
               "source": "WORKFLOW_INPUT",
               "inputName": "productTitle"
             }
@@ -594,36 +390,36 @@
       "graph": "base",
       "patches": [
         {
-          "path": ["nodes", 1, "bindings", "title"],
+          "path": ["nodes", 1, "bindings", "keyword"],
           "value": {
             "kind": "LITERAL",
-            "value": "Mũ lưỡi trai 🧢"
+            "value": "Phi\u1ebfu gi\u1ea3m gi\u00e1 \ud83c\udf9f\ufe0f"
           }
         }
       ]
     },
     {
-      "id": "valid-flow_variable",
+      "id": "valid-flow-variable",
       "graph": "base",
       "patches": [
         {
-          "path": ["nodes", 1, "bindings", "title"],
+          "path": ["nodes", 1, "bindings", "keyword"],
           "value": {
             "kind": "FLOW_VARIABLE",
-            "name": "title"
+            "name": "desiredTitle"
           }
         }
       ]
     },
     {
-      "id": "valid-global_variable",
+      "id": "valid-global-variable",
       "graph": "base",
       "patches": [
         {
-          "path": ["nodes", 1, "bindings", "title"],
+          "path": ["nodes", 1, "bindings", "keyword"],
           "value": {
             "kind": "GLOBAL_VARIABLE",
-            "name": "title"
+            "name": "desiredTitle"
           }
         }
       ]
@@ -633,7 +429,7 @@
       "graph": "producer",
       "patches": [
         {
-          "path": ["nodes", 2, "bindings", "title"],
+          "path": ["nodes", 2, "bindings", "keyword"],
           "value": {
             "kind": "NODE_OUTPUT",
             "nodeId": "producer",
@@ -643,59 +439,77 @@
       ]
     },
     {
-      "id": "invalid-self-item",
+      "id": "valid-unqualified-container",
       "graph": "base",
       "patches": [
         {
-          "path": ["nodes", 1, "config", "item", "steps", 0, "relation"],
-          "value": "SELF"
+          "path": ["nodes", 1, "bindings", "containerResourceId"],
+          "value": {
+            "kind": "LITERAL",
+            "value": "homeLazyColumn"
+          }
+        }
+      ]
+    },
+    {
+      "id": "valid-equals",
+      "graph": "base",
+      "patches": [
+        {
+          "path": ["nodes", 1, "config", "match"],
+          "value": "EQ"
+        }
+      ]
+    },
+    {
+      "id": "valid-zero-scroll",
+      "graph": "base",
+      "patches": [
+        {
+          "path": ["nodes", 1, "config", "search", "maxScrolls"],
+          "value": 0
+        }
+      ]
+    },
+    {
+      "id": "valid-authored-search",
+      "graph": "base",
+      "patches": [
+        {
+          "path": ["nodes", 1, "config", "search"],
+          "value": {
+            "direction": "UP",
+            "maxScrolls": 25,
+            "searchTimeoutMs": 90000,
+            "distancePercent": 35,
+            "durationMs": 700,
+            "settleMs": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "invalid-match",
+      "graph": "base",
+      "patches": [
+        {
+          "path": ["nodes", 1, "config", "match"],
+          "value": "STARTS_WITH"
         }
       ],
       "expectedDiagnostics": [
         {
           "code": "NODE_CONFIG_INVALID",
-          "path": ["nodes", 1, "config", "item", "steps", 0, "relation"]
+          "path": ["nodes", 1, "config", "match"]
         }
       ]
     },
     {
-      "id": "invalid-operator",
+      "id": "unknown-config",
       "graph": "base",
       "patches": [
         {
-          "path": ["nodes", 1, "config", "item", "steps", 0, "predicates", 0, "operator"],
-          "value": "CONTAINS"
-        }
-      ],
-      "expectedDiagnostics": [
-        {
-          "code": "NODE_CONFIG_INVALID",
-          "path": ["nodes", 1, "config", "item", "steps", 0, "predicates", 0, "operator"]
-        }
-      ]
-    },
-    {
-      "id": "duplicate-input-key",
-      "graph": "base",
-      "patches": [
-        {
-          "path": ["nodes", 1, "config", "conditions", 0, "steps", 0, "predicates", 0, "inputKey"],
-          "value": "listId"
-        }
-      ],
-      "expectedDiagnostics": [
-        {
-          "code": "NODE_CONFIG_INVALID",
-          "path": ["nodes", 1, "config", "conditions", 0, "steps", 0, "predicates", 0, "inputKey"]
-        }
-      ]
-    },
-    {
-      "id": "unknown-config-property",
-      "graph": "base",
-      "patches": [
-        {
-          "path": ["nodes", 1, "config", "legacy"],
+          "path": ["nodes", 1, "config", "extra"],
           "value": true
         }
       ],
@@ -707,15 +521,15 @@
       ]
     },
     {
-      "id": "invalid-gesture-area",
+      "id": "removed-custom-area",
       "graph": "base",
       "patches": [
         {
           "path": ["nodes", 1, "config", "search", "gestureArea"],
           "value": {
-            "startXPercent": 50,
+            "startXPercent": 0,
             "startYPercent": 0,
-            "endXPercent": 40,
+            "endXPercent": 100,
             "endYPercent": 100
           }
         }
@@ -723,35 +537,205 @@
       "expectedDiagnostics": [
         {
           "code": "NODE_CONFIG_INVALID",
-          "path": ["nodes", 1, "config", "search", "gestureArea", "endXPercent"]
+          "path": ["nodes", 1, "config", "search"]
         }
       ]
     },
     {
-      "id": "invalid-resource-id",
+      "id": "negative-scrolls",
       "graph": "base",
       "patches": [
         {
-          "path": ["nodes", 1, "bindings", "listId"],
+          "path": ["nodes", 1, "config", "search", "maxScrolls"],
+          "value": -1
+        }
+      ],
+      "expectedDiagnostics": [
+        {
+          "code": "NODE_CONFIG_INVALID",
+          "path": ["nodes", 1, "config", "search", "maxScrolls"]
+        }
+      ]
+    },
+    {
+      "id": "fractional-scrolls",
+      "graph": "base",
+      "patches": [
+        {
+          "path": ["nodes", 1, "config", "search", "maxScrolls"],
+          "value": 1.5
+        }
+      ],
+      "expectedDiagnostics": [
+        {
+          "code": "NODE_CONFIG_INVALID",
+          "path": ["nodes", 1, "config", "search", "maxScrolls"]
+        }
+      ]
+    },
+    {
+      "id": "zero-timeout",
+      "graph": "base",
+      "patches": [
+        {
+          "path": ["nodes", 1, "config", "search", "searchTimeoutMs"],
+          "value": 0
+        }
+      ],
+      "expectedDiagnostics": [
+        {
+          "code": "NODE_CONFIG_INVALID",
+          "path": ["nodes", 1, "config", "search", "searchTimeoutMs"]
+        }
+      ]
+    },
+    {
+      "id": "distance-too-large",
+      "graph": "base",
+      "patches": [
+        {
+          "path": ["nodes", 1, "config", "search", "distancePercent"],
+          "value": 101
+        }
+      ],
+      "expectedDiagnostics": [
+        {
+          "code": "NODE_CONFIG_INVALID",
+          "path": ["nodes", 1, "config", "search", "distancePercent"]
+        }
+      ]
+    },
+    {
+      "id": "zero-duration",
+      "graph": "base",
+      "patches": [
+        {
+          "path": ["nodes", 1, "config", "search", "durationMs"],
+          "value": 0
+        }
+      ],
+      "expectedDiagnostics": [
+        {
+          "code": "NODE_CONFIG_INVALID",
+          "path": ["nodes", 1, "config", "search", "durationMs"]
+        }
+      ]
+    },
+    {
+      "id": "invalid-direction",
+      "graph": "base",
+      "patches": [
+        {
+          "path": ["nodes", 1, "config", "search", "direction"],
+          "value": "DIAGONAL"
+        }
+      ],
+      "expectedDiagnostics": [
+        {
+          "code": "NODE_CONFIG_INVALID",
+          "path": ["nodes", 1, "config", "search", "direction"]
+        }
+      ]
+    },
+    {
+      "id": "missing-search-setting",
+      "graph": "base",
+      "patches": [
+        {
+          "path": ["nodes", 1, "config", "search", "settleMs"],
+          "remove": true
+        }
+      ],
+      "expectedDiagnostics": [
+        {
+          "code": "NODE_CONFIG_INVALID",
+          "path": ["nodes", 1, "config", "search", "settleMs"]
+        }
+      ]
+    },
+    {
+      "id": "reject-old-query-shape",
+      "graph": "base",
+      "patches": [
+        {
+          "path": ["nodes", 1, "config"],
           "value": {
-            "kind": "LITERAL",
-            "value": "not-an-id"
+            "container": {
+              "steps": [
+                {
+                  "relation": "DESCENDANT",
+                  "predicates": [
+                    {
+                      "attribute": "resourceId",
+                      "operator": "EQ",
+                      "inputKey": "listId"
+                    }
+                  ]
+                }
+              ]
+            },
+            "item": {
+              "steps": [
+                {
+                  "relation": "CHILD",
+                  "predicates": [
+                    {
+                      "attribute": "className",
+                      "operator": "EQ",
+                      "inputKey": "itemClass"
+                    }
+                  ]
+                }
+              ]
+            },
+            "conditions": [
+              {
+                "steps": [
+                  {
+                    "relation": "DESCENDANT",
+                    "predicates": [
+                      {
+                        "attribute": "text",
+                        "operator": "CONTAINS",
+                        "inputKey": "title"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "target": {
+              "kind": "SELF"
+            },
+            "matchPolicy": "REQUIRE_UNIQUE",
+            "search": {
+              "direction": "DOWN",
+              "maxScrolls": 10,
+              "searchTimeoutMs": 60000,
+              "distancePercent": 65,
+              "durationMs": 300,
+              "settleMs": 500
+            }
           }
         }
       ],
       "expectedDiagnostics": [
         {
-          "code": "NODE_VALUE_BINDING_INVALID",
-          "path": ["nodes", 1, "bindings", "listId"]
+          "code": "NODE_CONFIG_INVALID",
+          "path": ["nodes", 1, "config"]
+        },
+        {
+          "code": "NODE_CONFIG_INVALID",
+          "path": ["nodes", 1, "config", "match"]
         }
       ]
     },
     {
-      "id": "empty-contains",
+      "id": "empty-keyword",
       "graph": "base",
       "patches": [
         {
-          "path": ["nodes", 1, "bindings", "title"],
+          "path": ["nodes", 1, "bindings", "keyword"],
           "value": {
             "kind": "LITERAL",
             "value": ""
@@ -761,16 +745,16 @@
       "expectedDiagnostics": [
         {
           "code": "NODE_VALUE_BINDING_INVALID",
-          "path": ["nodes", 1, "bindings", "title"]
+          "path": ["nodes", 1, "bindings", "keyword"]
         }
       ]
     },
     {
-      "id": "wrong-operand-type",
+      "id": "wrong-type-keyword",
       "graph": "base",
       "patches": [
         {
-          "path": ["nodes", 1, "bindings", "title"],
+          "path": ["nodes", 1, "bindings", "keyword"],
           "value": {
             "kind": "LITERAL",
             "value": true
@@ -780,7 +764,99 @@
       "expectedDiagnostics": [
         {
           "code": "NODE_VALUE_BINDING_INVALID",
-          "path": ["nodes", 1, "bindings", "title"]
+          "path": ["nodes", 1, "bindings", "keyword"]
+        }
+      ]
+    },
+    {
+      "id": "invalid-unicode-keyword",
+      "graph": "base",
+      "patches": [
+        {
+          "path": ["nodes", 1, "bindings", "keyword"],
+          "value": {
+            "kind": "LITERAL",
+            "value": "\ud800"
+          }
+        }
+      ],
+      "expectedDiagnostics": [
+        {
+          "code": "NODE_VALUE_BINDING_INVALID",
+          "path": ["nodes", 1, "bindings", "keyword"]
+        }
+      ]
+    },
+    {
+      "id": "empty-containerResourceId",
+      "graph": "base",
+      "patches": [
+        {
+          "path": ["nodes", 1, "bindings", "containerResourceId"],
+          "value": {
+            "kind": "LITERAL",
+            "value": ""
+          }
+        }
+      ],
+      "expectedDiagnostics": [
+        {
+          "code": "NODE_VALUE_BINDING_INVALID",
+          "path": ["nodes", 1, "bindings", "containerResourceId"]
+        }
+      ]
+    },
+    {
+      "id": "wrong-type-containerResourceId",
+      "graph": "base",
+      "patches": [
+        {
+          "path": ["nodes", 1, "bindings", "containerResourceId"],
+          "value": {
+            "kind": "LITERAL",
+            "value": true
+          }
+        }
+      ],
+      "expectedDiagnostics": [
+        {
+          "code": "NODE_VALUE_BINDING_INVALID",
+          "path": ["nodes", 1, "bindings", "containerResourceId"]
+        }
+      ]
+    },
+    {
+      "id": "invalid-unicode-containerResourceId",
+      "graph": "base",
+      "patches": [
+        {
+          "path": ["nodes", 1, "bindings", "containerResourceId"],
+          "value": {
+            "kind": "LITERAL",
+            "value": "\ud800"
+          }
+        }
+      ],
+      "expectedDiagnostics": [
+        {
+          "code": "NODE_VALUE_BINDING_INVALID",
+          "path": ["nodes", 1, "bindings", "containerResourceId"]
+        }
+      ]
+    },
+    {
+      "id": "missing-keyword",
+      "graph": "base",
+      "patches": [
+        {
+          "path": ["nodes", 1, "bindings", "keyword"],
+          "remove": true
+        }
+      ],
+      "expectedDiagnostics": [
+        {
+          "code": "NODE_VALUE_BINDING_INVALID",
+          "path": ["nodes", 1, "bindings", "keyword"]
         }
       ]
     },
@@ -789,27 +865,11 @@
       "graph": "base",
       "patches": [
         {
-          "path": ["nodes", 1, "bindings", "extra"],
+          "path": ["nodes", 1, "bindings", "title"],
           "value": {
             "kind": "LITERAL",
-            "value": "unexpected"
+            "value": "unused"
           }
-        }
-      ],
-      "expectedDiagnostics": [
-        {
-          "code": "NODE_VALUE_BINDING_INVALID",
-          "path": ["nodes", 1, "bindings", "extra"]
-        }
-      ]
-    },
-    {
-      "id": "missing-binding",
-      "graph": "base",
-      "patches": [
-        {
-          "path": ["nodes", 1, "bindings", "title"],
-          "remove": true
         }
       ],
       "expectedDiagnostics": [
@@ -824,7 +884,7 @@
       "graph": "base",
       "patches": [
         {
-          "path": ["nodes", 1, "bindings", "title"],
+          "path": ["nodes", 1, "bindings", "keyword"],
           "value": {
             "kind": "NODE_OUTPUT",
             "nodeId": "end",
@@ -835,75 +895,56 @@
       "expectedDiagnostics": [
         {
           "code": "NODE_VALUE_BINDING_INVALID",
-          "path": ["nodes", 1, "bindings", "title"]
-        }
-      ]
-    },
-    {
-      "id": "wrong-workflow-input-type",
-      "graph": "base",
-      "patches": [
-        {
-          "path": ["nodes", 1, "bindings", "title"],
-          "value": {
-            "kind": "WORKFLOW_INPUT",
-            "inputName": "missing"
-          }
-        }
-      ],
-      "expectedDiagnostics": [
-        {
-          "code": "NODE_VALUE_BINDING_INVALID",
-          "path": ["nodes", 1, "bindings", "title"]
+          "path": ["nodes", 1, "bindings", "keyword"]
         }
       ]
     }
   ],
   "matcherCases": [
     {
-      "id": "id-less-card",
-      "scenario": "Unique container; direct ID-less card has a title descendant satisfying the condition",
-      "expected": "Return that card when target is SELF"
+      "id": "text-only",
+      "scenario": "Keyword matches only descendant text",
+      "expected": "Return descendant coordinates and raw attributes"
     },
     {
-      "id": "separate-cards",
-      "scenario": "Title exists only in card A; required seller exists only in card B",
-      "expected": "No matching item; do not combine descendants across cards"
+      "id": "description-only",
+      "scenario": "Keyword matches only content description",
+      "expected": "Return descendant; raw text may be empty"
     },
     {
-      "id": "same-node-predicates",
-      "scenario": "Text and description required in one step occur on different nodes of the same item",
-      "expected": "Condition does not match"
+      "id": "both-attributes",
+      "scenario": "One node matches text and description",
+      "expected": "One candidate"
     },
     {
-      "id": "nested-items",
-      "scenario": "Item query selects a card and a nested descendant card",
-      "expected": "ELEMENT_AMBIGUOUS before business filtering"
+      "id": "parent-child",
+      "scenario": "Matching parent has usable matching descendant",
+      "expected": "Prefer descendant"
+    },
+    {
+      "id": "independent-order",
+      "scenario": "Earlier independent match and later deeper independent match",
+      "expected": "Earlier retained XML-order match"
     },
     {
       "id": "duplicate-containers",
-      "scenario": "Two visible containers satisfy the query",
-      "expected": "ELEMENT_AMBIGUOUS without scrolling"
-    },
-    {
-      "id": "duplicate-titles",
-      "scenario": "Two disjoint visible items satisfy REQUIRE_UNIQUE",
+      "scenario": "Two usable containers have the exact ID",
       "expected": "ELEMENT_AMBIGUOUS"
     },
     {
-      "id": "ambiguous-target",
-      "scenario": "One selected item has two visible QUERY targets",
-      "expected": "ELEMENT_AMBIGUOUS; never pick one silently"
+      "id": "hidden-only",
+      "scenario": "Only hidden or empty-clipped descendants match",
+      "expected": "No target; preserve container for scrolling"
     },
     {
-      "id": "hidden-title",
-      "scenario": "Only a hidden descendant title satisfies condition",
-      "expected": "No matching item"
+      "id": "no-attribute-concatenation",
+      "scenario": "Keyword split between text/description or different nodes",
+      "expected": "No match"
     },
     {
-      "id": "first-order",
-      "scenario": "Two visible items satisfy FIRST from current position",
-      "expected": "Select first in XML document order, not by price or unseen pages"
+      "id": "case-and-accents",
+      "scenario": "Only a case-folded or accent-stripped form would match",
+      "expected": "No normalization; no match"
     }
   ]
 }

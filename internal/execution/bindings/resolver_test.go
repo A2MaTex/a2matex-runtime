@@ -647,7 +647,7 @@ func ExampleResolver_ResolveInputs() {
 
 func TestReadTextResolvedSelectors(t *testing.T) {
 	r := resolver(t)
-	for _, id := range []string{"com.example:id/balance", "ứng.dụng:id/tiền", "com.example:id/a\u00a0b", "com.example:id/a\ufeffb"} {
+	for _, id := range []string{"com.example:id/balance", "homeLazyColumn", "  Tiếng Việt 🐱  ", "", "ứng.dụng:id/tiền", "com.example:id/a\u00a0b", "com.example:id/a\ufeffb"} {
 		raw, _ := json.Marshal(id)
 		for _, source := range []string{"LITERAL", "WORKFLOW_INPUT", "NODE_OUTPUT", "FLOW_VARIABLE", "GLOBAL_VARIABLE"} {
 			t.Run(source+"/"+id, func(t *testing.T) {
@@ -670,10 +670,10 @@ func TestReadTextResolvedSelectors(t *testing.T) {
 				encoded, _ := json.Marshal(binding)
 				node := inputNode("android.read_text", "selector_id", encoded)
 				got, err := r.Resolve(t.Context(), node, "selector_id", values)
-				invalid := strings.ContainsAny(id, "\u00a0\ufeff")
+				invalid := id == ""
 				if invalid {
 					if err == nil {
-						t.Fatal("Unicode whitespace accepted")
+						t.Fatal("empty resource ID accepted")
 					}
 					return
 				}
@@ -690,7 +690,7 @@ func TestCheckElementResolvedInputs(t *testing.T) {
 	for _, field := range []string{"selector_id", "waitMs"} {
 		for _, source := range []string{"LITERAL", "WORKFLOW_INPUT", "NODE_OUTPUT", "FLOW_VARIABLE", "GLOBAL_VARIABLE"} {
 			t.Run(field+"/"+source, func(t *testing.T) {
-				value := json.RawMessage(`"ứng.dụng:id/tiền"`)
+				value := json.RawMessage(`"homeLazyColumn"`)
 				if field == "waitMs" {
 					value = json.RawMessage(`1000.0`)
 				}
@@ -724,8 +724,8 @@ func TestCheckElementResolvedInputs(t *testing.T) {
 	if err != nil || len(got) != 1 || got["waitMs"] != nil {
 		t.Fatalf("%v %v", got, err)
 	}
-	node = inputNode("android.check_element", "selector_id", literal(`"com.example:id/a\u00a0b"`))
+	node = inputNode("android.check_element", "selector_id", literal(`""`))
 	if _, err := r.ResolveInputs(t.Context(), node, bindings.Values{}); err == nil {
-		t.Fatal("Unicode whitespace accepted")
+		t.Fatal("empty resource ID accepted")
 	}
 }

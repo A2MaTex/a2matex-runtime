@@ -211,7 +211,9 @@
         "targetNodeId": "end"
       }
     ],
-    "requiredCapabilities": ["android.device.control"]
+    "requiredCapabilities": [
+      "android.device.control"
+    ]
   },
   "cases": [
     {
@@ -363,7 +365,10 @@
             "maximum": 300000
           }
         },
-        "required": ["resourceId", "waitBudgetMs"],
+        "required": [
+          "resourceId",
+          "waitBudgetMs"
+        ],
         "additionalProperties": false
       },
       "nodeOverrides": {
@@ -447,7 +452,12 @@
       "expectedDiagnostics": [
         {
           "code": "NODE_VALUE_BINDING_INVALID",
-          "path": ["nodes", 1, "bindings", "waitMs"]
+          "path": [
+            "nodes",
+            1,
+            "bindings",
+            "waitMs"
+          ]
         }
       ]
     },
@@ -471,7 +481,12 @@
       "expectedDiagnostics": [
         {
           "code": "NODE_VALUE_BINDING_INVALID",
-          "path": ["nodes", 1, "bindings", "waitMs"]
+          "path": [
+            "nodes",
+            1,
+            "bindings",
+            "waitMs"
+          ]
         }
       ]
     },
@@ -495,7 +510,12 @@
       "expectedDiagnostics": [
         {
           "code": "NODE_VALUE_BINDING_INVALID",
-          "path": ["nodes", 1, "bindings", "waitMs"]
+          "path": [
+            "nodes",
+            1,
+            "bindings",
+            "waitMs"
+          ]
         }
       ]
     },
@@ -519,7 +539,12 @@
       "expectedDiagnostics": [
         {
           "code": "NODE_VALUE_BINDING_INVALID",
-          "path": ["nodes", 1, "bindings", "waitMs"]
+          "path": [
+            "nodes",
+            1,
+            "bindings",
+            "waitMs"
+          ]
         }
       ]
     },
@@ -543,7 +568,12 @@
       "expectedDiagnostics": [
         {
           "code": "NODE_VALUE_BINDING_INVALID",
-          "path": ["nodes", 1, "bindings", "waitMs"]
+          "path": [
+            "nodes",
+            1,
+            "bindings",
+            "waitMs"
+          ]
         }
       ]
     },
@@ -567,9 +597,62 @@
       "expectedDiagnostics": [
         {
           "code": "NODE_VALUE_BINDING_INVALID",
-          "path": ["nodes", 1, "bindings", "waitMs"]
+          "path": [
+            "nodes",
+            1,
+            "bindings",
+            "waitMs"
+          ]
         }
       ]
+    },
+    {
+      "name": "check unqualified resource ID",
+      "graph": "check",
+      "nodeOverrides": {
+        "check": {
+          "bindings": {
+            "selector_id": {
+              "kind": "LITERAL",
+              "value": "homeLazyColumn"
+            }
+          }
+        }
+      },
+      "expectedNodeOverrides": {
+        "check": {
+          "inputs": {
+            "selector_id": {
+              "source": "LITERAL",
+              "value": "homeLazyColumn"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "check exact Unicode resource ID",
+      "graph": "check",
+      "nodeOverrides": {
+        "check": {
+          "bindings": {
+            "selector_id": {
+              "kind": "LITERAL",
+              "value": "  Tiếng Việt 🐱  "
+            }
+          }
+        }
+      },
+      "expectedNodeOverrides": {
+        "check": {
+          "inputs": {
+            "selector_id": {
+              "source": "LITERAL",
+              "value": "  Tiếng Việt 🐱  "
+            }
+          }
+        }
+      }
     }
   ]
 }

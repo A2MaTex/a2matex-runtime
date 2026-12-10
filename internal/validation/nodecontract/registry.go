@@ -220,11 +220,7 @@ func compileField(schema FieldSchema) (compiledField, error) {
 	}
 	compiled := compiledField{FieldSchema: cloneFieldSchema(schema)}
 	if schema.Pattern != "" {
-		source := schema.Pattern
-		if source == constants.AndroidSelectorIDCatalogPattern {
-			source = constants.AndroidSelectorIDPattern
-		}
-		pattern, err := regexp.Compile(source)
+		pattern, err := regexp.Compile(schema.Pattern)
 		if err != nil {
 			return compiledField{}, errors.New("string pattern is invalid")
 		}

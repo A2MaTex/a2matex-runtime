@@ -3,8 +3,8 @@ package tap
 import (
 	"context"
 	"encoding/json"
-	"regexp"
 
+	"github.com/A2MaTex/a2matex-runtime/internal/execution/ir"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/targeting"
 	"github.com/A2MaTex/a2matex-runtime/internal/platform/adb"
 	"github.com/A2MaTex/a2matex-runtime/pkg/constants"
@@ -24,8 +24,6 @@ type Tap struct {
 func NewTap(device TapDevice) *Tap {
 	return &Tap{device: device}
 }
-
-var selectorIDPattern = regexp.MustCompile(constants.AndroidSelectorIDPattern)
 
 // Run resolves the node inputs and returns an empty output after one successful Tap.
 func (h *Tap) Run(ctx context.Context, serial, mode string, inputs map[string]json.RawMessage) (map[string]any, error) {
@@ -76,12 +74,12 @@ func (h *Tap) resolvePoint(ctx context.Context, serial, mode string, inputs map[
 		}
 		return adb.TapCommand{}, invalidTarget("SCREEN_PERCENT requires integer xPercent and yPercent from 0 to 100")
 	case constants.AndroidTargetSelector:
-		var id string
-		if len(inputs) == 1 && json.Unmarshal(inputs["selector_id"], &id) == nil && selectorIDPattern.MatchString(id) {
+		id, valid := ir.DecodeScalarString(inputs["selector_id"])
+		if len(inputs) == 1 && valid && id != "" {
 			point, err := h.device.SelectorPoint(ctx, serial, id)
 			return point, xerror.WithOperation("resolve_selector", err)
 		}
-		return adb.TapCommand{}, invalidTarget("SELECTOR_ID requires one full Android resource ID in selector_id")
+		return adb.TapCommand{}, invalidTarget("SELECTOR_ID requires one nonempty Android resource ID in selector_id")
 	default:
 		return adb.TapCommand{}, invalidTarget("Tap targetMode must be ABSOLUTE_PIXELS, SCREEN_PERCENT, or SELECTOR_ID")
 	}

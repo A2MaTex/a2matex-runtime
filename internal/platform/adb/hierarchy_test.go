@@ -130,7 +130,7 @@ func TestQueryElementRejectsInvalidCallsBeforeADB(t *testing.T) {
 	device := NewDispatcher(resolver)
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 	defer cancel()
-	_, err := device.QueryElement(ctx, "emulator-5554", "com.example:id/value/other")
+	_, err := device.QueryElement(ctx, "emulator-5554", "")
 	assertCommandError(t, err, constants.CommandInputUnsupported, false)
 	_, err = device.QueryElement(ctx, "invalid serial", "com.example:id/value")
 	assertCommandError(t, err, constants.InternalError, false)

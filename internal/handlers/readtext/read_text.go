@@ -2,9 +2,8 @@ package readtext
 
 import (
 	"context"
-	"encoding/json"
-	"regexp"
 
+	"github.com/A2MaTex/a2matex-runtime/internal/execution/ir"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/registry"
 	"github.com/A2MaTex/a2matex-runtime/internal/platform/adb"
 	"github.com/A2MaTex/a2matex-runtime/pkg/constants"
@@ -18,8 +17,6 @@ type Querier interface {
 type ReadText struct{ querier Querier }
 
 func NewReadText(querier Querier) *ReadText { return &ReadText{querier: querier} }
-
-var selectorID = regexp.MustCompile(constants.AndroidSelectorIDPattern)
 
 func (h *ReadText) Invoke(ctx context.Context, call registry.Invocation) (map[string]any, error) {
 	if err := ctx.Err(); err != nil {
@@ -36,14 +33,14 @@ func (h *ReadText) Invoke(ctx context.Context, call registry.Invocation) (map[st
 	if len(call.Inputs) != 1 || !present {
 		return nil, inputError("unexpected_input_fields", "Read Text requires only the selector_id field")
 	}
-	var value *string
-	if json.Unmarshal(raw, &value) != nil || value == nil {
+	value, valid := ir.DecodeScalarString(raw)
+	if !valid {
 		return nil, inputError("invalid_selector_type", "Read Text requires selector_id to be a string")
 	}
-	if !selectorID.MatchString(*value) {
-		return nil, inputError("invalid_selector_id", "Provide a full Android resource ID for Read Text")
+	if value == "" {
+		return nil, inputError("invalid_selector_id", "Provide a nonempty Android resource ID for Read Text")
 	}
-	result, err := h.querier.QueryElement(ctx, call.ADBSerial, *value)
+	result, err := h.querier.QueryElement(ctx, call.ADBSerial, value)
 	if err != nil {
 		return nil, xerror.WithOperation("read_element_text", err)
 	}

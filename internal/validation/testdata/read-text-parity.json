@@ -185,7 +185,9 @@
         "targetNodeId": "end"
       }
     ],
-    "requiredCapabilities": ["android.device.control"]
+    "requiredCapabilities": [
+      "android.device.control"
+    ]
   },
   "cases": [
     {
@@ -223,6 +225,12 @@
       }
     },
     {
+      "name": "Higher referenced definition minimum wins",
+      "graph": "read",
+      "definitionMinimumVersion": "0.9.0",
+      "expectedMinimumRuntimeVersion": "0.9.0"
+    },
+    {
       "name": "missing selector",
       "graph": "read",
       "nodeOverrides": {
@@ -233,19 +241,24 @@
       "expectedDiagnostics": [
         {
           "code": "NODE_VALUE_BINDING_INVALID",
-          "path": ["nodes", 1, "bindings", "selector_id"]
+          "path": [
+            "nodes",
+            1,
+            "bindings",
+            "selector_id"
+          ]
         }
       ]
     },
     {
-      "name": "malformed selector",
+      "name": "empty selector",
       "graph": "read",
       "nodeOverrides": {
         "read": {
           "bindings": {
             "selector_id": {
               "kind": "LITERAL",
-              "value": "not-a-resource-id"
+              "value": ""
             }
           }
         }
@@ -253,7 +266,12 @@
       "expectedDiagnostics": [
         {
           "code": "NODE_VALUE_BINDING_INVALID",
-          "path": ["nodes", 1, "bindings", "selector_id"]
+          "path": [
+            "nodes",
+            1,
+            "bindings",
+            "selector_id"
+          ]
         }
       ]
     },
@@ -270,7 +288,12 @@
       "expectedDiagnostics": [
         {
           "code": "NODE_CONFIG_INVALID",
-          "path": ["nodes", 1, "config", "targetMode"]
+          "path": [
+            "nodes",
+            1,
+            "config",
+            "targetMode"
+          ]
         }
       ]
     },
@@ -294,7 +317,12 @@
       "expectedDiagnostics": [
         {
           "code": "NODE_VALUE_BINDING_INVALID",
-          "path": ["nodes", 1, "bindings", "extra"]
+          "path": [
+            "nodes",
+            1,
+            "bindings",
+            "extra"
+          ]
         }
       ]
     },
@@ -315,7 +343,12 @@
       "expectedDiagnostics": [
         {
           "code": "NODE_VALUE_BINDING_INVALID",
-          "path": ["nodes", 2, "bindings", "text"]
+          "path": [
+            "nodes",
+            2,
+            "bindings",
+            "text"
+          ]
         }
       ]
     },
@@ -339,9 +372,62 @@
       "expectedDiagnostics": [
         {
           "code": "NODE_VALUE_BINDING_INVALID",
-          "path": ["nodes", 2, "bindings", "text"]
+          "path": [
+            "nodes",
+            2,
+            "bindings",
+            "text"
+          ]
         }
       ]
+    },
+    {
+      "name": "read unqualified resource ID",
+      "graph": "read",
+      "nodeOverrides": {
+        "read": {
+          "bindings": {
+            "selector_id": {
+              "kind": "LITERAL",
+              "value": "homeLazyColumn"
+            }
+          }
+        }
+      },
+      "expectedNodeOverrides": {
+        "read": {
+          "inputs": {
+            "selector_id": {
+              "source": "LITERAL",
+              "value": "homeLazyColumn"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "read exact Unicode resource ID",
+      "graph": "read",
+      "nodeOverrides": {
+        "read": {
+          "bindings": {
+            "selector_id": {
+              "kind": "LITERAL",
+              "value": "  Tiếng Việt 🐱  "
+            }
+          }
+        }
+      },
+      "expectedNodeOverrides": {
+        "read": {
+          "inputs": {
+            "selector_id": {
+              "source": "LITERAL",
+              "value": "  Tiếng Việt 🐱  "
+            }
+          }
+        }
+      }
     }
   ]
 }

@@ -40,12 +40,13 @@ func TestCheckElementInputsAndSingleQuery(t *testing.T) {
 	for _, tc := range []struct {
 		wait    string
 		matches int
-	}{{"", 0}, {"0", 0}, {"0", 1}, {"0", 2}, {"1000.0", 1}, {"1e3", 1}, {"300000", 1}} {
+		id      string
+	}{{"", 0, "com.example:id/submit"}, {"0", 0, "homeLazyColumn"}, {"0", 1, "homeLazyColumn"}, {"0", 2, "  Tiếng Việt 🐱  "}, {"1000.0", 1, "com.example:id/submit"}, {"1e3", 1, "com.example:id/submit"}, {"300000", 1, "com.example:id/submit"}} {
 		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 		calls := 0
 		h := NewCheckElement(queryFunc(func(got context.Context, serial, id string) (adb.ElementQueryResult, error) {
 			calls++
-			if serial != "emulator-5554" || id != "com.example:id/submit" {
+			if serial != "emulator-5554" || id != tc.id {
 				t.Fatal("incorrect query identity")
 			}
 			if deadline, ok := got.Deadline(); !ok || time.Until(deadline) > time.Second {
@@ -53,7 +54,9 @@ func TestCheckElementInputsAndSingleQuery(t *testing.T) {
 			}
 			return adb.ElementQueryResult{VisibleMatches: tc.matches}, nil
 		}))
-		out, err := h.Invoke(ctx, call(tc.wait))
+		request := call(tc.wait)
+		request.Inputs["selector_id"], _ = json.Marshal(tc.id)
+		out, err := h.Invoke(ctx, request)
 		cancel()
 		if err != nil || len(out) != 1 || out["exists"] != (tc.matches > 0) || calls != 1 {
 			t.Fatalf("%+v: %v %v calls=%d", tc, out, err, calls)
@@ -80,8 +83,8 @@ func TestCheckElementInputsAndSingleQuery(t *testing.T) {
 		func(c *registry.Invocation) { c.Inputs["extra"] = json.RawMessage(`0`) },
 		func(c *registry.Invocation) { c.Inputs["selector_id"] = json.RawMessage(`null`) },
 		func(c *registry.Invocation) { c.Inputs["selector_id"] = json.RawMessage(`true`) },
-		func(c *registry.Invocation) { c.Inputs["selector_id"] = json.RawMessage(`"submit"`) },
-		func(c *registry.Invocation) { c.Inputs["selector_id"] = json.RawMessage(`"com.example:id/a\u00a0b"`) },
+		func(c *registry.Invocation) { c.Inputs["selector_id"] = json.RawMessage(`""`) },
+		func(c *registry.Invocation) { c.Inputs["selector_id"] = json.RawMessage(`"\ud800"`) },
 	} {
 		c := call("")
 		change(&c)

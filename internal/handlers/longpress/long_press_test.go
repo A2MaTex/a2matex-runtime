@@ -76,6 +76,8 @@ func TestLongPressRegistryAndTargetModes(t *testing.T) {
 			[]string{"display", "dispatch"}, adb.LongPressCommand{X: 1919, DurationMS: 800}},
 		{"selector, upper duration bound", "SELECTOR_ID", `{"selector_id":"com.example.demo:id/Hold_Target","durationMs":60000}`, adb.DisplaySize{},
 			[]string{"selector", "dispatch"}, adb.LongPressCommand{X: 60, Y: 70, DurationMS: 60000}},
+		{"unqualified selector", "SELECTOR_ID", `{"selector_id":"homeLazyColumn","durationMs":500}`, adb.DisplaySize{}, []string{"selector", "dispatch"}, adb.LongPressCommand{X: 60, Y: 70, DurationMS: 500}},
+		{"exact Unicode selector", "SELECTOR_ID", `{"selector_id":"  Tiếng Việt 🐱  ","durationMs":500}`, adb.DisplaySize{}, []string{"selector", "dispatch"}, adb.LongPressCommand{X: 60, Y: 70, DurationMS: 500}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			device := &controlledDevice{size: tc.size, point: adb.TapCommand{X: 60, Y: 70}}
@@ -104,7 +106,9 @@ func TestLongPressRegistryAndTargetModes(t *testing.T) {
 					t.Fatalf("serial = %q, want %q", serial, call.ADBSerial)
 				}
 			}
-			if tc.mode == constants.AndroidTargetSelector && device.selectorID != "com.example.demo:id/Hold_Target" {
+			var expectedID string
+			_ = json.Unmarshal(call.Inputs["selector_id"], &expectedID)
+			if tc.mode == constants.AndroidTargetSelector && device.selectorID != expectedID {
 				t.Fatalf("selector was changed: %q", device.selectorID)
 			}
 		})
@@ -130,7 +134,7 @@ func TestLongPressRejectsInvalidInputBeforeDeviceIO(t *testing.T) {
 		{"coordinate over limit", pixels, `{"x":100001,"y":0,"durationMs":800}`},
 		{"missing coordinate", percent, `{"xPercent":50,"durationMs":800}`},
 		{"mixed targets", percent, `{"xPercent":50,"yPercent":80,"x":20,"durationMs":800}`},
-		{"invalid selector", selector, `{"selector_id":"hold","durationMs":800}`},
+		{"invalid selector", selector, `{"selector_id":"","durationMs":800}`},
 		{"extra selector input", selector, `{"selector_id":"com.example.demo:id/hold","x":1,"durationMs":800}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

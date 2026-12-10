@@ -1,5 +1,4 @@
 {
-  "productTitle": "Coupon A",
-  "listId": "com.example.shop:id/products",
-  "itemClass": "android.view.ViewGroup"
+  "containerResourceId": "com.example:id/list",
+  "productTitle": "Phiếu A"
 }

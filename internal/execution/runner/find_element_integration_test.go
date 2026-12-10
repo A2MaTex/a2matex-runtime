@@ -41,9 +41,9 @@ func TestFindCommittedOutputAndSearchAttemptIsolation(t *testing.T) {
 		id, code                 string
 		absent, oversized, pause bool
 	}{
-		{"id-less-card", "", false, false, false}, {"id-less-card", "", false, false, true}, {"id-less-card", constants.ElementNotFound, true, false, false},
-		{"missing-container", constants.ElementContainerNotFound, false, false, false}, {"duplicate-titles", constants.ElementAmbiguous, false, false, false},
-		{"target-missing-no-fallback", constants.ElementTargetNotFound, false, false, false}, {"id-less-card", constants.NodeOutputInvalid, false, true, false},
+		{"text-only", "", false, false, false}, {"text-only", "", false, false, true}, {"text-only", constants.ElementNotFound, true, false, false},
+		{"missing-container", constants.ElementContainerNotFound, false, false, false}, {"duplicate-container", constants.ElementAmbiguous, false, false, false},
+		{"text-only", constants.NodeOutputInvalid, false, true, false},
 	} {
 		t.Run(tc.id+tc.code, func(t *testing.T) {
 			data, err := os.ReadFile("../../platform/adb/testdata/find-element-matcher.json")
@@ -52,9 +52,9 @@ func TestFindCommittedOutputAndSearchAttemptIsolation(t *testing.T) {
 			}
 			var vectors struct {
 				Cases []struct {
-					ID, XML   string
-					Selection map[string]json.RawMessage
-					Operands  map[string]json.RawMessage
+					ID, XML string
+					Match   string
+					Inputs  map[string]json.RawMessage
 				}
 			}
 			if err := json.Unmarshal(data, &vectors); err != nil {
@@ -65,7 +65,7 @@ func TestFindCommittedOutputAndSearchAttemptIsolation(t *testing.T) {
 			var xml string
 			for _, v := range vectors.Cases {
 				if v.ID == tc.id {
-					config, values, xml = v.Selection, v.Operands, v.XML
+					config, values, xml = ir.Object{"match": json.RawMessage(`"` + v.Match + `"`)}, v.Inputs, v.XML
 					break
 				}
 			}
@@ -113,7 +113,7 @@ func TestFindCommittedOutputAndSearchAttemptIsolation(t *testing.T) {
 						current = strings.ReplaceAll(current, "Phiếu A", "different item")
 					}
 					if tc.oversized {
-						current = strings.Replace(current, `class="Card"`, `class="Card" text="`+strings.Repeat("x", constants.MaxEventBytes)+`"`, 1)
+						current = strings.Replace(current, `text="Phiếu A"`, `text="Phiếu A" content-desc="`+strings.Repeat("x", constants.MaxEventBytes)+`"`, 1)
 					}
 					snapshot, err := adb.ParseHierarchySnapshot(ctx, []byte(current))
 					return adb.HierarchyCapture{Snapshot: snapshot, Display: image.Rect(0, 0, 100, 200)}, err
@@ -125,7 +125,7 @@ func TestFindCommittedOutputAndSearchAttemptIsolation(t *testing.T) {
 					case adb.TapCommand:
 						taps++
 						history := rows(t, f, 0)
-						if len(history) != 3 || history[1].Status != constants.ExecutionSucceeded || c.X != 50 || c.Y != 45 {
+						if len(history) != 3 || history[1].Status != constants.ExecutionSucceeded || c.X != 50 || c.Y != 15 {
 							t.Fatal("tap before correct committed output", history, c)
 						}
 					default:

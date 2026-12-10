@@ -39,7 +39,7 @@ func (h *FindElement) Invoke(ctx context.Context, call registry.Invocation) (map
 	if len(issues) > 0 {
 		return nil, failure("validate_find_config", "config_invalid", constants.CommandInputUnsupported, "Find Element config does not match its contract")
 	}
-	matcher, err := elementquery.NewMatcher(ctx, config.Selection, call.Inputs)
+	matcher, err := elementquery.NewMatcher(ctx, config.Match, call.Inputs)
 	if err != nil {
 		return nil, err
 	}
@@ -188,7 +188,7 @@ func searchEnded(confirmedAbsent bool) (map[string]any, error) {
 	return nil, timedOut("search_observation_timed_out")
 }
 func notFound(reason string) error {
-	return failure("find_element", reason, constants.ElementNotFound, "No matching Android list item was found within the configured search budget.")
+	return failure("find_element", reason, constants.ElementNotFound, "No matching Android element was found within the configured search budget.")
 }
 func timedOut(reason string) error {
 	return failure("find_element", reason, constants.CommandTimedOut, "The Android list search took too long. Increase the search time or verify device responsiveness.")

@@ -1,18 +1,8 @@
 package constants
 
 const (
-	ElementRelationSelf       = "SELF"
-	ElementRelationChild      = "CHILD"
-	ElementRelationDescendant = "DESCENDANT"
-	ElementOperatorEqual      = "EQ"
-	ElementOperatorContains   = "CONTAINS"
-	ElementOperatorStartsWith = "STARTS_WITH"
-	ElementOperatorEndsWith   = "ENDS_WITH"
-	ElementMatchFirst         = "FIRST"
-	ElementMatchRequireUnique = "REQUIRE_UNIQUE"
-	ElementTargetSelf         = "SELF"
-	ElementTargetQuery        = "QUERY"
-	ElementOperandNamePattern = `^[a-z][a-zA-Z0-9_]{0,99}$`
+	ElementOperatorEqual    = "EQ"
+	ElementOperatorContains = "CONTAINS"
 )
 
 const (

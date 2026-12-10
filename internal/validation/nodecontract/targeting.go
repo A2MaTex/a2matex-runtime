@@ -2,7 +2,6 @@ package nodecontract
 
 import (
 	"encoding/json"
-	"regexp"
 	"strconv"
 
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/ir"
@@ -34,10 +33,8 @@ func newTargetingInputs() map[string]map[string]map[string]compiledField {
 	swipeDuration := integer(1, constants.MaxAndroidSwipeDurationMS)
 	holdDuration := integer(1, maxSafeInteger)
 
-	selector := compiledField{
-		FieldSchema: FieldSchema{Type: FieldTypeString},
-		pattern:     regexp.MustCompile(constants.AndroidSelectorIDPattern),
-	}
+	minimumLength := 1
+	selector := compiledField{FieldSchema: FieldSchema{Type: FieldTypeString, MinLength: &minimumLength}}
 	return map[string]map[string]map[string]compiledField{
 		"android.tap": {
 			absolutePixels: {"x": pixel, "y": pixel},

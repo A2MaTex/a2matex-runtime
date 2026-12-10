@@ -47,7 +47,7 @@ func findCall(t *testing.T, search string) registry.Invocation {
 	node := fixture.RuntimeIR["base"].Nodes[1]
 	node.Config["search"] = json.RawMessage(search)
 	// The handler receives resolved scalars; source envelopes are the engine's responsibility.
-	values := map[string]json.RawMessage{"listId": json.RawMessage(`"com.example.shop:id/products"`), "itemClass": json.RawMessage(`"Card"`), "title": json.RawMessage(`"Coupon A"`)}
+	values := map[string]json.RawMessage{"containerResourceId": json.RawMessage(`"com.example.shop:id/products"`), "keyword": json.RawMessage(`"Coupon A"`)}
 	return registry.Invocation{ADBSerial: "device-a", Config: node.Config, Inputs: values}
 }
 
@@ -137,7 +137,7 @@ func TestFindSearchAndGeometry(t *testing.T) {
 			if tc.foundAt == 3 {
 				x, right = 25, 50
 			}
-			if err != nil || len(out) != 8 || out["x"] != x || out["y"] != 45 || out["right"] != right || out["text"] != "" {
+			if err != nil || len(out) != 8 || out["x"] != x || out["y"] != 15 || out["right"] != right || out["text"] != "Coupon A" {
 				t.Fatal(out, err)
 			}
 		})
@@ -158,9 +158,8 @@ func TestFindSearchAndGeometry(t *testing.T) {
 				t.Fatal(got, err)
 			}
 			search.DistancePercent = 100
-			search.GestureArea = &elementquery.GestureArea{StartXPercent: 20, StartYPercent: 20, EndXPercent: 80, EndYPercent: 80}
 			got, err = scrollCommand(image.Rect(0, 0, 100, 200), search)
-			if err != nil || got.StartX < 23 || got.EndX >= 77 || got.StartY < 46 || got.EndY >= 154 {
+			if err != nil || got.StartX < 5 || got.EndX >= 95 || got.StartY < 10 || got.EndY >= 190 {
 				t.Fatal(got, err)
 			}
 			if _, err := scrollCommand(image.Rect(0, 0, 2, 2), search); err == nil {
@@ -260,9 +259,9 @@ func TestFindDeadlineAndFailurePrecedence(t *testing.T) {
 
 func TestFindInputsAndConcurrentDevices(t *testing.T) {
 	for _, edit := range []func(*registry.Invocation){
-		func(c *registry.Invocation) { delete(c.Inputs, "title") },
+		func(c *registry.Invocation) { delete(c.Inputs, "keyword") },
 		func(c *registry.Invocation) { c.Inputs["extra"] = json.RawMessage(`true`) },
-		func(c *registry.Invocation) { c.Inputs["title"] = json.RawMessage(`"\ud800"`) },
+		func(c *registry.Invocation) { c.Inputs["keyword"] = json.RawMessage(`"\ud800"`) },
 		func(c *registry.Invocation) { changeSearch(t, c, "maxScrolls", nil) },
 		func(c *registry.Invocation) { c.Config["extra"] = json.RawMessage(`true`) },
 	} {

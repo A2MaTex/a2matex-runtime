@@ -664,7 +664,7 @@ func TestDynamicTargetingResolvedHandlerIO(t *testing.T) {
 			r := requestFor(tc.kind)
 			r.Node.Config = ir.Object{"targetMode": json.RawMessage(strconv.Quote(tc.mode))}
 			json.Unmarshal([]byte(tc.inputs), &r.Node.Inputs)
-			r.Values.WorkflowInputs = ir.Object{"y": []byte(`450`), "selector": []byte(`"android:id/button1"`), "corner": []byte(`1`)}
+			r.Values.WorkflowInputs = ir.Object{"y": []byte(`450`), "selector": []byte(`"homeLazyColumn"`), "corner": []byte(`1`)}
 			r.Values.CommittedOutputs = map[string]ir.Object{"producer": {"durationMs": []byte(`200`)}}
 			r.Values.Variables = bindings.VariableView{RunGroupID: r.Ref.RunGroupID, DeviceExecutionID: r.Ref.DeviceExecutionID, Lookup: func(_ context.Context, scope constants.VariableScope, name string) (json.RawMessage, bool, error) {
 				expected := constants.VariableScopeRunGroup
@@ -699,7 +699,7 @@ func TestDynamicTargetingInvalidValuesNeverReachDevice(t *testing.T) {
 		{"numeric string", "android.tap", "ABSOLUTE_PIXELS", "x", `"10"`},
 		{"negative", "android.tap", "ABSOLUTE_PIXELS", "x", "-1"},
 		{"missing output", "android.tap", "ABSOLUTE_PIXELS", "x", ""},
-		{"invalid selector", "android.tap", "SELECTOR_ID", "selector_id", `" bad id "`},
+		{"empty selector", "android.tap", "SELECTOR_ID", "selector_id", `""`},
 		{"hold adapter limit", "android.long_press", "ABSOLUTE_PIXELS", "durationMs", "60001"},
 		{"percent out of range", "android.swipe", "SCREEN_PERCENT", "startXPercent", "101"},
 		{"crop reversed dynamic axis", "android.screenshot", "ABSOLUTE_PIXELS", "startX", "40"},

@@ -63,3 +63,22 @@ In `window.xml`, copy the full `resource-id`, such as `com.example.app:id/confir
 | Pull the current UI tree         | `ad pull /sdcard/window.xml .`                                                   |
 
 Direct ADB commands help you find and verify inputs. Run the JSON demo afterward to verify that **Runtime** produces the same action. [Android ADB reference](https://developer.android.com/tools/adb)
+
+## ADB Keyboard
+
+https://github.com/senzhk/ADBKeyBoard#how-to-use
+
+ADB="$HOME/Documents/platform-tools/adb"
+SERIAL="RF8T213FANP"
+
+### Enable
+
+"$ADB" -s "$SERIAL" install -r "$HOME/Downloads/keyboardservice-debug.apk"
+
+"$ADB" -s "$SERIAL" shell ime enable --user current com.android.adbkeyboard/.AdbIME
+
+"$ADB" -s "$SERIAL" shell ime set --user current com.android.adbkeyboard/.AdbIME
+
+### Reset
+
+"$ADB" -s "$SERIAL" shell ime reset

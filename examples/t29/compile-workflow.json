@@ -18,73 +18,22 @@
         "id": "33a70e40-ccc0-4bd3-b080-96554fa415c1",
         "type": "android.find_element",
         "config": {
-          "container": {
-            "steps": [
-              {
-                "relation": "DESCENDANT",
-                "predicates": [
-                  {
-                    "attribute": "resourceId",
-                    "operator": "EQ",
-                    "inputKey": "listId"
-                  }
-                ]
-              }
-            ]
-          },
-          "item": {
-            "steps": [
-              {
-                "relation": "CHILD",
-                "predicates": [
-                  {
-                    "attribute": "className",
-                    "operator": "EQ",
-                    "inputKey": "itemClass"
-                  }
-                ]
-              }
-            ]
-          },
-          "conditions": [
-            {
-              "steps": [
-                {
-                  "relation": "DESCENDANT",
-                  "predicates": [
-                    {
-                      "attribute": "text",
-                      "operator": "CONTAINS",
-                      "inputKey": "title"
-                    }
-                  ]
-                }
-              ]
-            }
-          ],
-          "target": {
-            "kind": "SELF"
-          },
-          "matchPolicy": "REQUIRE_UNIQUE",
+          "match": "CONTAINS",
           "search": {
             "direction": "DOWN",
-            "maxScrolls": 10,
-            "searchTimeoutMs": 60000,
-            "distancePercent": 65,
-            "durationMs": 300,
-            "settleMs": 500
+            "maxScrolls": 5,
+            "searchTimeoutMs": 30000,
+            "distancePercent": 100,
+            "durationMs": 500,
+            "settleMs": 1000
           }
         },
         "bindings": {
-          "listId": {
+          "containerResourceId": {
             "kind": "WORKFLOW_INPUT",
-            "inputName": "listId"
+            "inputName": "containerResourceId"
           },
-          "itemClass": {
-            "kind": "WORKFLOW_INPUT",
-            "inputName": "itemClass"
-          },
-          "title": {
+          "keyword": {
             "kind": "WORKFLOW_INPUT",
             "inputName": "productTitle"
           }
@@ -159,21 +108,18 @@
   "inputSchema": {
     "type": "object",
     "properties": {
-      "productTitle": {
+      "containerResourceId": {
         "type": "string",
         "minLength": 1
       },
-      "listId": {
-        "type": "string"
-      },
-      "itemClass": {
-        "type": "string"
+      "productTitle": {
+        "type": "string",
+        "minLength": 1
       }
     },
     "required": [
-      "productTitle",
-      "listId",
-      "itemClass"
+      "containerResourceId",
+      "productTitle"
     ],
     "additionalProperties": false
   }

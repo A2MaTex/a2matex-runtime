@@ -56,14 +56,6 @@ func validateBindings(graph *graphView, registry *Registry, nodes map[string]nod
 			continue
 		}
 		isFind := node.Type == constants.FindElementNodeType
-		var find elementquery.Config
-		if isFind {
-			var valid bool
-			find, valid = findConfig(graph.ctx, node.Config)
-			if !valid {
-				continue
-			}
-		}
 		set := node.Type == setVariableType
 		isSwitch := node.Type == switchType
 		var rules map[string]string
@@ -95,13 +87,6 @@ func validateBindings(graph *graphView, registry *Registry, nodes map[string]nod
 				report(field)
 			}
 		}
-		if isFind {
-			for _, field := range find.OperandKeys() {
-				if node.Inputs[field] == nil {
-					report(field)
-				}
-			}
-		}
 		if set && node.Inputs["value"] == nil {
 			report("value")
 		}
@@ -120,14 +105,7 @@ func validateBindings(graph *graphView, registry *Registry, nodes map[string]nod
 			var binding ir.Object
 			_ = json.Unmarshal(raw, &binding)
 			kind := bindingString(binding[node.form.source])
-			var input compiledField
-			var knownInput bool
-			if isFind {
-				predicate, known := find.Operands[field]
-				input, knownInput = findInput(predicate), known
-			} else {
-				input, knownInput = registry.inputField(node.Type, node.Config, field)
-			}
+			input, knownInput := registry.inputField(node.Type, node.Config, field)
 			if targeting && (!knownInput || binding == nil || kind == bindingLiteral) {
 				continue // Selected-mode validation owns fields and literal diagnostics.
 			}
@@ -137,7 +115,7 @@ func validateBindings(graph *graphView, registry *Registry, nodes map[string]nod
 				continue
 			}
 			if kind == bindingLiteral {
-				if knownInput && ((!isFind && !validValue(binding["value"], input)) || (isFind && !elementquery.ValidOperand(find.Operands[field], binding["value"]))) {
+				if knownInput && (!validValue(binding["value"], input) || (isFind && !elementquery.ValidFindInput(binding["value"]))) {
 					report(field, "value")
 				}
 				if isSwitch {
@@ -160,7 +138,7 @@ func validateBindings(graph *graphView, registry *Registry, nodes map[string]nod
 				}
 				name := bindingString(binding["inputName"])
 				sourceType := workflowInputs.Properties[name]
-				required := isFind || targeting || slices.Contains(definition.InputSchema.Required, field) || (node.form.source == "source" && isSwitch && fields[field])
+				required := targeting || slices.Contains(definition.InputSchema.Required, field) || (node.form.source == "source" && isSwitch && fields[field])
 				if sourceType == "" || (knownInput && input.Type != "" && sourceType != input.Type) ||
 					(required && !workflowInputs.Required[name]) {
 					report(field)
