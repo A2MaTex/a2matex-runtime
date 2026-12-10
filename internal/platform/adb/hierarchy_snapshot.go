@@ -117,3 +117,36 @@ func parseNodeBounds(raw string) (image.Rectangle, error) {
 	}
 	return bounds, nil
 }
+
+// HierarchyCapture is one fresh observation; display and hierarchy reads are sequential.
+type HierarchyCapture struct {
+	Snapshot *elementquery.Snapshot
+	Display  image.Rectangle
+}
+
+// CaptureHierarchy reads current dimensions and a complete bounded hierarchy, without acting.
+func (d *Dispatcher) CaptureHierarchy(ctx context.Context, serial string) (HierarchyCapture, error) {
+	const operation = "capture_hierarchy"
+	if err := ctx.Err(); err != nil {
+		return HierarchyCapture{}, xerror.WithOperation(operation, err)
+	}
+	if _, err := checkDispatchContext(ctx, serial); err != nil {
+		return HierarchyCapture{}, xerror.WithOperation(operation, err)
+	}
+	size, err := d.DefaultDisplaySize(ctx, serial)
+	if err != nil {
+		return HierarchyCapture{}, xerror.WithOperation(operation, err)
+	}
+	data, err := d.readHierarchy(ctx, serial)
+	if err != nil {
+		return HierarchyCapture{}, xerror.WithOperation(operation, err)
+	}
+	view, err := ParseHierarchySnapshot(ctx, data)
+	if err != nil {
+		return HierarchyCapture{}, xerror.WithOperation(operation, err)
+	}
+	if err := ctx.Err(); err != nil {
+		return HierarchyCapture{}, xerror.WithOperation(operation, err)
+	}
+	return HierarchyCapture{Snapshot: view, Display: image.Rect(0, 0, size.Width, size.Height)}, nil
+}

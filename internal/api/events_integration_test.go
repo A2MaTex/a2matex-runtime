@@ -297,3 +297,56 @@ func TestEventStreamRealSQLiteHTTPReplayAndLive(t *testing.T) {
 		t.Fatal("expiry was not a pre-stream JSON response", expired.StatusCode, body, err)
 	}
 }
+
+func assertFindErrorSSE(t *testing.T, f *snapshotFixture, code string) {
+	t.Helper()
+	session, err := auth.NewSession()
+	if err != nil {
+		t.Fatal(err)
+	}
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	router := newRouter(buildinfo.Info{}, session, nil, nil, nil, nil, nil, events.NewHandler(eventdelivery.New(f.repo), logger), nil, logger, nil, nil, nil)
+	server := httptest.NewServer(router)
+	defer server.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, server.URL+"/api/v1/events", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Header.Set("Authorization", "Bearer "+session.ConnectionToken())
+	request.Header.Set("Accept", "text/event-stream")
+	request.Header.Set("Last-Event-ID", "1")
+	response, err := server.Client().Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		t.Fatal(response.StatusCode)
+	}
+	reader := bufio.NewReader(response.Body)
+	errorsSeen := 0
+	for {
+		event := readEventFrame(t, reader)
+		var payload struct {
+			Status string
+			Error  *struct{ Code string }
+		}
+		if err := json.Unmarshal(event.Payload, &payload); err != nil {
+			t.Fatal(err)
+		}
+		if payload.Error != nil {
+			if payload.Error.Code != code {
+				t.Fatal(event)
+			}
+			errorsSeen++
+		}
+		if event.Type == constants.EventRunGroupStateChanged && payload.Status == constants.ExecutionFailed {
+			break
+		}
+	}
+	if errorsSeen != 2 {
+		t.Fatal("SSE lost attempt/device error", errorsSeen)
+	}
+}

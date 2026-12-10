@@ -9,6 +9,7 @@ import (
 
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/ir"
 	"github.com/A2MaTex/a2matex-runtime/internal/validation"
+	"github.com/A2MaTex/a2matex-runtime/pkg/constants"
 )
 
 // catalogV1 is the Backend BASIC_NODE_DEFINITIONS projection captured for this build.
@@ -75,6 +76,9 @@ func (r *Registry) installCatalog() error {
 				return fmt.Errorf("invalid installed Switch operand: %w", err)
 			}
 			node.dynamicOperand = compiled
+		}
+		if node.Type == constants.FindElementNodeType && !validFindDefinition(node) {
+			return fmt.Errorf("invalid installed Find Element operand definition")
 		}
 		r.catalog[node.Type] = node
 	}

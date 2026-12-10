@@ -27,7 +27,11 @@ func validateView(graph *graphView, registry *Registry, inputs *WorkflowInputs, 
 				report(validation.NewDiagnostic(validation.CodeNodeErrorPolicyInvalid, node.path(index, "errorPolicy"), node.ID, ""))
 			}
 		}
-		if node.Type != switchType {
+		if node.Type == constants.FindElementNodeType {
+			if err := validateFindConfig(graph.ctx, node, index, report); err != nil {
+				return err
+			}
+		} else if node.Type != switchType {
 			for _, finding := range validateNode(node, index, contract) {
 				report(finding)
 			}

@@ -42,6 +42,11 @@ func TestG21RunnerFinalResults(t *testing.T) {
 	}{
 		{name: "success", want: "SUCCEEDED", max: 1, history: []string{"SUCCEEDED", "SUCCEEDED", "SUCCEEDED", "SUCCEEDED"}},
 		{name: "stop", want: "FAILED", code: constants.CommandFailed, failures: 1, max: 1, history: []string{"SUCCEEDED", "FAILED"}},
+		{name: "Find not found", want: "FAILED", code: constants.ElementNotFound, failures: 1, max: 3, history: []string{"SUCCEEDED", "FAILED"}},
+		{name: "Find container missing", want: "FAILED", code: constants.ElementContainerNotFound, failures: 1, max: 3, history: []string{"SUCCEEDED", "FAILED"}},
+		{name: "Find ambiguous", want: "FAILED", code: constants.ElementAmbiguous, failures: 1, max: 3, history: []string{"SUCCEEDED", "FAILED"}},
+		{name: "Find target missing", want: "FAILED", code: constants.ElementTargetNotFound, failures: 1, max: 3, history: []string{"SUCCEEDED", "FAILED"}},
+
 		{name: "handled failure reaches End", want: "SUCCEEDED", code: constants.CommandFailed, failures: 1, max: 1, branch: true, history: []string{"SUCCEEDED", "FAILED", "SUCCEEDED"}},
 		{name: "timeout stops", want: "FAILED", code: constants.NodeTimedOut, failures: 1, max: 2, timeout: true, history: []string{"SUCCEEDED", "TIMED_OUT"}},
 		{name: "handled timeout reaches End", want: "SUCCEEDED", code: constants.NodeTimedOut, failures: 1, max: 2, branch: true, timeout: true, history: []string{"SUCCEEDED", "TIMED_OUT", "SUCCEEDED"}},
@@ -103,6 +108,9 @@ func TestG21RunnerFinalResults(t *testing.T) {
 				t.Fatalf("runner terminal error: %+v", result.TerminalError)
 			}
 			history := assertFinalResult(t, f, tc.want, wantError, tc.history)
+			if len(tc.code) >= len("ELEMENT_") && tc.code[:len("ELEMENT_")] == "ELEMENT_" {
+				assertFindErrorSSE(t, f, tc.code)
+			}
 			last := history[len(history)-1]
 			if result.LastAttempt.Ref.AttemptID != last.ID || result.LastAttempt.Sequence != last.Sequence || result.LastAttempt.Cursor != f.get(t, f.admission.RunGroupID).Cursor {
 				t.Fatal("runner completion evidence does not identify the final commit")

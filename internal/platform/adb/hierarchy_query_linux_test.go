@@ -29,6 +29,7 @@ serial=$2
 shift 2
 printf '%s\n' "$*" >> "$0.calls"
 case "$*" in
+    'shell -T dumpsys window displays') printf 'Display: mDisplayId=0\n cur=100x200\n' ;;
     'shell -T mkdir -m 700 '*|'shell -T rm -f '*|'shell -T rmdir '*) exit 0 ;;
     'shell -T uiautomator dump '*) [ ! -f "$0.offline" ] ;;
     'exec-out cat '*) cat "$0.xml-$serial" ;;
@@ -90,6 +91,30 @@ esac
 		})
 	}
 
+	t.Run("Find capture bridge refreshes dimensions and hierarchy", func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		defer cancel()
+		for _, text := range []string{"first", "second"} {
+			if err := os.WriteFile(binary+".xml-"+serial, []byte(`<hierarchy><node text="`+text+`" bounds="[0,0][100,200]"/></hierarchy>`), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(binary+".calls", nil, 0600); err != nil {
+				t.Fatal(err)
+			}
+			got, err := device.CaptureHierarchy(ctx, serial)
+			if err != nil || got.Display.Dx() != 100 || got.Display.Dy() != 200 || len(got.Snapshot.Nodes) != 2 || got.Snapshot.Nodes[1].Text != text {
+				t.Fatal(got, err)
+			}
+			calls, err := os.ReadFile(binary + ".calls")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(strings.Split(strings.TrimSpace(string(calls)), "\n")) != 6 || !strings.HasPrefix(string(calls), "shell -T dumpsys window displays\n") {
+				t.Fatal(string(calls))
+			}
+		}
+	})
+
 	t.Run("transport failure is not absence", func(t *testing.T) {
 		if err := os.WriteFile(binary+".offline", nil, 0600); err != nil {
 			t.Fatal(err)
@@ -103,6 +128,9 @@ esac
 		defer cancel()
 		got, err := device.QueryElement(ctx, serial, "com.example:id/value")
 		assertCommandError(t, err, constants.DeviceOffline, false)
+		if capture, err := device.CaptureHierarchy(ctx, serial); err == nil || capture.Snapshot != nil {
+			t.Fatal("failed capture exposed a snapshot", capture, err)
+		}
 		if got != (ElementQueryResult{}) {
 			t.Fatalf("failure exposed query output: %#v", got)
 		}

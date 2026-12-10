@@ -1,0 +1,180 @@
+{
+  "editorGraph": {
+    "schemaVersion": 1,
+    "entryNodeId": "afa923c3-17ee-4c4e-8a73-c1d7bb939105",
+    "nodes": [
+      {
+        "id": "afa923c3-17ee-4c4e-8a73-c1d7bb939105",
+        "type": "flow.start",
+        "config": {},
+        "bindings": {},
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 0,
+          "y": 0
+        }
+      },
+      {
+        "id": "33a70e40-ccc0-4bd3-b080-96554fa415c1",
+        "type": "android.find_element",
+        "config": {
+          "container": {
+            "steps": [
+              {
+                "relation": "DESCENDANT",
+                "predicates": [
+                  {
+                    "attribute": "resourceId",
+                    "operator": "EQ",
+                    "inputKey": "listId"
+                  }
+                ]
+              }
+            ]
+          },
+          "item": {
+            "steps": [
+              {
+                "relation": "CHILD",
+                "predicates": [
+                  {
+                    "attribute": "className",
+                    "operator": "EQ",
+                    "inputKey": "itemClass"
+                  }
+                ]
+              }
+            ]
+          },
+          "conditions": [
+            {
+              "steps": [
+                {
+                  "relation": "DESCENDANT",
+                  "predicates": [
+                    {
+                      "attribute": "text",
+                      "operator": "CONTAINS",
+                      "inputKey": "title"
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "target": {
+            "kind": "SELF"
+          },
+          "matchPolicy": "REQUIRE_UNIQUE",
+          "search": {
+            "direction": "DOWN",
+            "maxScrolls": 10,
+            "searchTimeoutMs": 60000,
+            "distancePercent": 65,
+            "durationMs": 300,
+            "settleMs": 500
+          }
+        },
+        "bindings": {
+          "listId": {
+            "kind": "WORKFLOW_INPUT",
+            "inputName": "listId"
+          },
+          "itemClass": {
+            "kind": "WORKFLOW_INPUT",
+            "inputName": "itemClass"
+          },
+          "title": {
+            "kind": "WORKFLOW_INPUT",
+            "inputName": "productTitle"
+          }
+        },
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 200,
+          "y": 0
+        },
+        "messages": {
+          "success": "Target found",
+          "failure": "Could not find the selected item"
+        }
+      },
+      {
+        "id": "cc77f5db-68fb-40ea-8f50-879608874dba",
+        "type": "android.tap",
+        "config": {
+          "targetMode": "ABSOLUTE_PIXELS"
+        },
+        "bindings": {
+          "x": {
+            "kind": "NODE_OUTPUT",
+            "nodeId": "33a70e40-ccc0-4bd3-b080-96554fa415c1",
+            "field": "x"
+          },
+          "y": {
+            "kind": "NODE_OUTPUT",
+            "nodeId": "33a70e40-ccc0-4bd3-b080-96554fa415c1",
+            "field": "y"
+          }
+        },
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 400,
+          "y": 0
+        }
+      },
+      {
+        "id": "7b3a45d1-c375-4625-b8c5-4568bca5456f",
+        "type": "flow.end",
+        "config": {},
+        "bindings": {},
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 600,
+          "y": 0
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "4f401b18-d779-4ce2-a972-4dacfe41a55f",
+        "sourceNodeId": "afa923c3-17ee-4c4e-8a73-c1d7bb939105",
+        "sourcePort": "success",
+        "targetNodeId": "33a70e40-ccc0-4bd3-b080-96554fa415c1"
+      },
+      {
+        "id": "b1e48e20-5118-43dc-a91b-a88ac1dc4e41",
+        "sourceNodeId": "33a70e40-ccc0-4bd3-b080-96554fa415c1",
+        "sourcePort": "success",
+        "targetNodeId": "cc77f5db-68fb-40ea-8f50-879608874dba"
+      },
+      {
+        "id": "712e6b0d-192c-45b7-9335-ffc5bfcb8ce2",
+        "sourceNodeId": "cc77f5db-68fb-40ea-8f50-879608874dba",
+        "sourcePort": "success",
+        "targetNodeId": "7b3a45d1-c375-4625-b8c5-4568bca5456f"
+      }
+    ]
+  },
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "productTitle": {
+        "type": "string",
+        "minLength": 1
+      },
+      "listId": {
+        "type": "string"
+      },
+      "itemClass": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "productTitle",
+      "listId",
+      "itemClass"
+    ],
+    "additionalProperties": false
+  }
+}

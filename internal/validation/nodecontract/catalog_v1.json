@@ -636,5 +636,97 @@
       "FLOW_VARIABLE",
       "GLOBAL_VARIABLE"
     ]
+  },
+  {
+    "type": "android.find_element",
+    "runtimeHandler": "android.find_element",
+    "defaultTimeoutMs": 330000,
+    "minimumRuntimeVersion": "0.4.0",
+    "capabilities": [
+      "android.device.control"
+    ],
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false,
+      "dynamicInputs": {
+        "selectorOperand": {
+          "bindingKeyFrom": [
+            "config.container.steps[].predicates[].inputKey",
+            "config.item.steps[].predicates[].inputKey",
+            "config.conditions[].steps[].predicates[].inputKey",
+            "config.target.query.steps[].predicates[].inputKey"
+          ],
+          "valueTypeFrom": "predicate.attribute",
+          "bindingKinds": [
+            "LITERAL",
+            "WORKFLOW_INPUT",
+            "NODE_OUTPUT",
+            "FLOW_VARIABLE",
+            "GLOBAL_VARIABLE"
+          ]
+        }
+      }
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000
+        },
+        "y": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000
+        },
+        "left": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000
+        },
+        "top": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000
+        },
+        "right": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000
+        },
+        "bottom": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000
+        },
+        "text": {
+          "type": "string"
+        },
+        "contentDescription": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "left",
+        "top",
+        "right",
+        "bottom",
+        "text",
+        "contentDescription"
+      ],
+      "additionalProperties": false
+    },
+    "bindingKinds": [
+      "LITERAL",
+      "WORKFLOW_INPUT",
+      "NODE_OUTPUT",
+      "FLOW_VARIABLE",
+      "GLOBAL_VARIABLE"
+    ]
   }
 ]

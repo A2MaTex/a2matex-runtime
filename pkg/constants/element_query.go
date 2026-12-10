@@ -35,3 +35,14 @@ const (
 	ElementAmbiguous         = "ELEMENT_AMBIGUOUS"
 	ElementTargetNotFound    = "ELEMENT_TARGET_NOT_FOUND"
 )
+
+const (
+	FindElementNodeType              = "android.find_element"
+	FindElementMinimumRuntimeVersion = "0.4.0"
+	ElementNotFound                  = "ELEMENT_NOT_FOUND"
+	ElementDirectionDown             = "DOWN"
+	ElementDirectionUp               = "UP"
+	ElementDirectionLeft             = "LEFT"
+	ElementDirectionRight            = "RIGHT"
+	ElementGestureInsetPercent       = 5
+)
