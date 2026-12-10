@@ -23,6 +23,7 @@ import (
 	"github.com/A2MaTex/a2matex-runtime/internal/execution"
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/bindings"
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/invocation"
+	"github.com/A2MaTex/a2matex-runtime/internal/execution/ir"
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/outputs"
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/runner"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/delay"
@@ -143,7 +144,7 @@ func TestPostDelayExampleCompileStartAndHistory(t *testing.T) {
 func checkLoopAPIControls(t *testing.T, name string) {
 	t.Helper()
 	f := startStore(t)
-	if buildinfo.Current().Version != "0.3.0" {
+	if version, valid := ir.CompareVersions(buildinfo.Current().Version, constants.RuntimeIRControlledLoopMinimumVersion); !valid || version < 0 {
 		t.Fatal("loop execution build version is not advertised")
 	}
 	var fixture struct {
@@ -228,7 +229,8 @@ func checkLoopAPIControls(t *testing.T, name string) {
 	info.Header.Set("Authorization", "Bearer "+f.token)
 	out = httptest.NewRecorder()
 	f.router.ServeHTTP(out, info)
-	if out.Code != 200 || !strings.Contains(out.Body.String(), `"runtimeVersion":"0.3.0"`) {
+	versionJSON, _ := json.Marshal(buildinfo.Current().Version)
+	if out.Code != 200 || !strings.Contains(out.Body.String(), `"runtimeVersion":`+string(versionJSON)) {
 		t.Fatal("loop version advertisement", out.Code, out.Body.String())
 	}
 }

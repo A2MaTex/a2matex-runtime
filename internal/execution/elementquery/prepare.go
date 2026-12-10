@@ -35,41 +35,33 @@ func NewMatcher(ctx context.Context, selection Selection, operands map[string]js
 	if err := ctx.Err(); err != nil {
 		return nil, xerror.WithOperation("prepare_element_query", err)
 	}
-	if len(selection.Conditions) == 0 || (selection.MatchPolicy != constants.ElementMatchFirst && selection.MatchPolicy != constants.ElementMatchRequireUnique) {
+	predicates, issues, err := selectionPredicates(ctx, selection)
+	if err != nil {
+		return nil, xerror.WithOperation("prepare_element_query", err)
+	}
+	if len(issues) > 0 {
 		return nil, invalidSelection()
 	}
-	used := make(map[string]bool)
 	m := &Matcher{policy: selection.MatchPolicy}
-	var err error
-	if m.container, err = prepareQuery(ctx, selection.Container, false, operands, used); err != nil {
+	if m.container, err = prepareQuery(ctx, selection.Container, operands); err != nil {
 		return nil, err
 	}
-	if m.item, err = prepareQuery(ctx, selection.Item, false, operands, used); err != nil {
+	if m.item, err = prepareQuery(ctx, selection.Item, operands); err != nil {
 		return nil, err
 	}
 	for _, condition := range selection.Conditions {
-		query, err := prepareQuery(ctx, condition, true, operands, used)
+		query, err := prepareQuery(ctx, condition, operands)
 		if err != nil {
 			return nil, err
 		}
 		m.conditions = append(m.conditions, query)
 	}
-	switch selection.Target.Kind {
-	case constants.ElementTargetSelf:
-		if selection.Target.Query != nil {
-			return nil, invalidSelection()
-		}
-	case constants.ElementTargetQuery:
-		if selection.Target.Query == nil {
-			return nil, invalidSelection()
-		}
-		if m.target, err = prepareQuery(ctx, *selection.Target.Query, false, operands, used); err != nil {
+	if selection.Target.Query != nil {
+		if m.target, err = prepareQuery(ctx, *selection.Target.Query, operands); err != nil {
 			return nil, err
 		}
-	default:
-		return nil, invalidSelection()
 	}
-	if len(operands) != len(used) {
+	if len(operands) != len(predicates) {
 		return nil, invalidOperand()
 	}
 	if err := ctx.Err(); err != nil {
@@ -78,36 +70,20 @@ func NewMatcher(ctx context.Context, selection Selection, operands map[string]js
 	return m, nil
 }
 
-func prepareQuery(ctx context.Context, query Query, allowSelf bool, operands map[string]json.RawMessage, used map[string]bool) (preparedQuery, error) {
+func prepareQuery(ctx context.Context, query Query, operands map[string]json.RawMessage) (preparedQuery, error) {
 	if len(query.Steps) == 0 {
 		return nil, invalidSelection()
 	}
 	result := make(preparedQuery, 0, len(query.Steps))
-	for index, step := range query.Steps {
+	for _, step := range query.Steps {
 		if err := ctx.Err(); err != nil {
 			return nil, xerror.WithOperation("prepare_element_query", err)
-		}
-		switch step.Relation {
-		case constants.ElementRelationChild, constants.ElementRelationDescendant:
-		case constants.ElementRelationSelf:
-			if !allowSelf || index != 0 {
-				return nil, invalidSelection()
-			}
-		default:
-			return nil, invalidSelection()
-		}
-		if len(step.Predicates) == 0 {
-			return nil, invalidSelection()
 		}
 		prepared := preparedStep{relation: step.Relation}
 		for _, predicate := range step.Predicates {
 			if err := ctx.Err(); err != nil {
 				return nil, xerror.WithOperation("prepare_element_query", err)
 			}
-			if !operandName.MatchString(predicate.InputKey) || used[predicate.InputKey] {
-				return nil, invalidSelection()
-			}
-			used[predicate.InputKey] = true
 			p, err := preparePredicate(predicate, operands[predicate.InputKey])
 			if err != nil {
 				return nil, err
@@ -121,27 +97,10 @@ func prepareQuery(ctx context.Context, query Query, allowSelf bool, operands map
 
 func preparePredicate(predicate Predicate, raw json.RawMessage) (preparedPredicate, error) {
 	p := preparedPredicate{attribute: predicate.Attribute, operator: predicate.Operator}
-	textOperations := false
-	switch predicate.Attribute {
-	case constants.ElementResourceID, constants.ElementClassName, constants.ElementPackageName:
-	case constants.ElementText, constants.ElementContentDescription:
-		textOperations = true
-	case constants.ElementEnabled, constants.ElementClickable, constants.ElementLongClickable,
-		constants.ElementCheckable, constants.ElementChecked, constants.ElementSelected, constants.ElementScrollable:
-		p.isBoolean = true
-	default:
+	if PredicateType(predicate) == "" || !validOperator(predicate) {
 		return preparedPredicate{}, invalidSelection()
 	}
-	if predicate.Operator != constants.ElementOperatorEqual {
-		if !textOperations {
-			return preparedPredicate{}, invalidSelection()
-		}
-		switch predicate.Operator {
-		case constants.ElementOperatorContains, constants.ElementOperatorStartsWith, constants.ElementOperatorEndsWith:
-		default:
-			return preparedPredicate{}, invalidSelection()
-		}
-	}
+	p.isBoolean = PredicateType(predicate) == "boolean"
 	if p.isBoolean {
 		var value *bool
 		if json.Unmarshal(raw, &value) != nil || value == nil {

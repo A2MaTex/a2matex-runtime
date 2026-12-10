@@ -134,7 +134,8 @@ func classify(err error) (xerror.CommandError, bool) {
 		return xerror.CommandError{}, false
 	}
 	switch command.Code {
-	case constants.CommandStartFailed, constants.CommandInputUnsupported, constants.CommandFailed,
+	case constants.ElementNotFound, constants.ElementContainerNotFound, constants.ElementAmbiguous, constants.ElementTargetNotFound,
+		constants.CommandStartFailed, constants.CommandInputUnsupported, constants.CommandFailed,
 		constants.CommandTimedOut, constants.NodeTimedOut, constants.NodeOutputInvalid, constants.ADBUnavailable,
 		constants.DeviceNotFound, constants.DeviceUnauthorized, constants.DeviceOffline,
 		constants.DeviceNotReady, constants.DeviceDisconnected, constants.InternalError, constants.PersistenceFailed:

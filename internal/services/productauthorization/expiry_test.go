@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -14,6 +15,9 @@ import (
 
 	"github.com/A2MaTex/a2matex-runtime/internal/execution"
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/ir"
+	"github.com/A2MaTex/a2matex-runtime/internal/handlers/findelement"
+	"github.com/A2MaTex/a2matex-runtime/internal/handlers/registry"
+	"github.com/A2MaTex/a2matex-runtime/internal/platform/adb"
 	"github.com/A2MaTex/a2matex-runtime/internal/services/productworkflow"
 	"github.com/A2MaTex/a2matex-runtime/pkg/constants"
 	xerror "github.com/A2MaTex/a2matex-runtime/pkg/x-error"
@@ -455,4 +459,67 @@ func TestIgnoredSettlementCancellationFencesButJoinsOriginalBorrower(t *testing.
 			})
 		})
 	}
+}
+
+// The actual expiry monitor must join a Find invocation before releasing its view owner.
+func TestHardExpiryCancelsActiveFindSearch(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c, clock, owner := setup(t)
+		data, err := os.ReadFile("../../validation/testdata/find-element-parity.json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var fixture struct {
+			RuntimeIR map[string]struct{ Nodes []struct{ Config ir.Object } }
+		}
+		if err := json.Unmarshal(data, &fixture); err != nil {
+			t.Fatal(err)
+		}
+		call := registry.Invocation{ADBSerial: "device-a", Config: fixture.RuntimeIR["base"].Nodes[1].Config, Inputs: map[string]json.RawMessage{"listId": json.RawMessage(`"example:id/list"`), "itemClass": json.RawMessage(`"Card"`), "title": json.RawMessage(`"A"`)}}
+		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+		defer cancel()
+		entered, finished := make(chan struct{}), make(chan error, 1)
+		device := findExpiryDevice{capture: func(ctx context.Context, _ string) (adb.HierarchyCapture, error) {
+			close(entered)
+			<-ctx.Done()
+			return adb.HierarchyCapture{}, ctx.Err()
+		}}
+		handler := findelement.NewFindElement(device)
+		decision(t, c, 10000, constants.ProductAttemptAllow)
+		go func() {
+			out, err := handler.Invoke(ctx, call)
+			if out != nil {
+				t.Error("expired Find published output")
+			}
+			finished <- err
+		}()
+		<-entered
+		quiesce := owner.quiesce
+		owner.quiesce = func(ctx context.Context, id string, generation uint64, mode constants.ProductQuiesceMode) (Quiescence, error) {
+			cancel()
+			if err := <-finished; !errors.Is(err, context.Canceled) {
+				t.Error("Find did not join cancellation", err)
+			}
+			return quiesce(ctx, id, generation, mode)
+		}
+		done := start(c, t.Context())
+		defer end(t, c, done)
+		synctest.Wait()
+		clock.set(c.Snapshot().ExpiresAt)
+		synctest.Wait()
+		if c.Snapshot().Phase != constants.ProductAuthorizationExpired {
+			t.Fatal(c.Snapshot())
+		}
+	})
+}
+
+type findExpiryDevice struct {
+	capture func(context.Context, string) (adb.HierarchyCapture, error)
+}
+
+func (d findExpiryDevice) CaptureHierarchy(ctx context.Context, s string) (adb.HierarchyCapture, error) {
+	return d.capture(ctx, s)
+}
+func (d findExpiryDevice) Dispatch(context.Context, string, adb.DeviceCommand) error {
+	return errors.New("expired search dispatched a gesture")
 }

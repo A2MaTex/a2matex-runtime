@@ -70,6 +70,7 @@ func TestDefaultRegistryContainsApprovedContracts(t *testing.T) {
 		"android.input_text":    {"success", "error"},
 		"android.read_text":     {"success", "error"},
 		"android.check_element": {"success", "error"},
+		"android.find_element":  {"success", "error"},
 		"android.key_event":     {"success", "error"},
 		"android.press_back":    {"success", "error"},
 		"android.press_home":    {"success", "error"},
@@ -96,6 +97,10 @@ func TestDefaultRegistryContainsApprovedContracts(t *testing.T) {
 			}
 		}
 
+		// Nested contracts are covered by Find parity tests.
+		if nodeType == constants.FindElementNodeType {
+			continue
+		}
 		empty := &editorgraph.Graph{Nodes: []editorgraph.Node{testContractNode("node", nodeType, map[string]any{})}}
 		wantConfigErrors := 0
 		wantBindingErrors := 0
@@ -223,6 +228,25 @@ func TestElementQueryInstalledContracts(t *testing.T) {
 			if r.ValidInputValue(kind, ir.Object{}, "selector_id", raw) != tc.valid {
 				t.Fatalf("%s selector %q", kind, tc.id)
 			}
+		}
+	}
+}
+
+func TestInstalledFindMarkerAndDynamicFields(t *testing.T) {
+	r, err := NewDefaultRegistry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	node := r.catalog[constants.FindElementNodeType]
+	if !validFindDefinition(node) {
+		t.Fatal("Backend marker rejected")
+	}
+	for _, raw := range []string{`null`, `{}`, `{"selectorOperand":{"bindingKeyFrom":[],"valueTypeFrom":"predicate.attribute","bindingKinds":[]}}`} {
+		copy := node
+		copy.InputSchema.DynamicInputs = nil
+		json.Unmarshal([]byte(raw), &copy.InputSchema.DynamicInputs)
+		if validFindDefinition(copy) {
+			t.Fatal("corrupt system marker accepted")
 		}
 	}
 }

@@ -1,0 +1,909 @@
+{
+  "description": "T25 contract-authored compiler vectors. Clone graphs[case.graph] and apply each patches path (replace/set value, or remove). Use the root inputSchema. Invalid cases compare ordered code/path diagnostics; valid cases compare runtimeIr[graph] with identical config/inputs changes from patches (kind becomes source; editor omitted). No matcher/device execution is claimed. matcherCases define semantics for T28 to implement.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "productTitle": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "required": ["productTitle"],
+    "additionalProperties": false
+  },
+  "graphs": {
+    "base": {
+      "schemaVersion": 1,
+      "entryNodeId": "start",
+      "nodes": [
+        {
+          "id": "start",
+          "type": "flow.start",
+          "config": {},
+          "bindings": {},
+          "errorPolicy": "STOP",
+          "editor": {}
+        },
+        {
+          "id": "find",
+          "type": "android.find_element",
+          "config": {
+            "container": {
+              "steps": [
+                {
+                  "relation": "DESCENDANT",
+                  "predicates": [
+                    {
+                      "attribute": "resourceId",
+                      "operator": "EQ",
+                      "inputKey": "listId"
+                    }
+                  ]
+                }
+              ]
+            },
+            "item": {
+              "steps": [
+                {
+                  "relation": "CHILD",
+                  "predicates": [
+                    {
+                      "attribute": "className",
+                      "operator": "EQ",
+                      "inputKey": "itemClass"
+                    }
+                  ]
+                }
+              ]
+            },
+            "conditions": [
+              {
+                "steps": [
+                  {
+                    "relation": "DESCENDANT",
+                    "predicates": [
+                      {
+                        "attribute": "text",
+                        "operator": "CONTAINS",
+                        "inputKey": "title"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "target": {
+              "kind": "SELF"
+            },
+            "matchPolicy": "REQUIRE_UNIQUE",
+            "search": {
+              "direction": "DOWN",
+              "maxScrolls": 10,
+              "searchTimeoutMs": 60000,
+              "distancePercent": 65,
+              "durationMs": 300,
+              "settleMs": 500
+            }
+          },
+          "bindings": {
+            "listId": {
+              "kind": "LITERAL",
+              "value": "com.example.shop:id/products"
+            },
+            "itemClass": {
+              "kind": "LITERAL",
+              "value": "android.view.ViewGroup"
+            },
+            "title": {
+              "kind": "WORKFLOW_INPUT",
+              "inputName": "productTitle"
+            }
+          },
+          "errorPolicy": "STOP",
+          "editor": {
+            "x": 400,
+            "y": 0,
+            "name": "Find selected product"
+          }
+        },
+        {
+          "id": "end",
+          "type": "flow.end",
+          "config": {},
+          "bindings": {},
+          "errorPolicy": "STOP",
+          "editor": {}
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "sourceNodeId": "start",
+          "sourcePort": "success",
+          "targetNodeId": "find"
+        },
+        {
+          "id": "e2",
+          "sourceNodeId": "find",
+          "sourcePort": "success",
+          "targetNodeId": "end"
+        }
+      ]
+    },
+    "producer": {
+      "schemaVersion": 1,
+      "entryNodeId": "start",
+      "nodes": [
+        {
+          "id": "start",
+          "type": "flow.start",
+          "config": {},
+          "bindings": {},
+          "errorPolicy": "STOP",
+          "editor": {}
+        },
+        {
+          "id": "producer",
+          "type": "android.read_text",
+          "config": {},
+          "bindings": {
+            "selector_id": {
+              "kind": "LITERAL",
+              "value": "com.example:id/title"
+            }
+          },
+          "errorPolicy": "STOP",
+          "editor": {}
+        },
+        {
+          "id": "find",
+          "type": "android.find_element",
+          "config": {
+            "container": {
+              "steps": [
+                {
+                  "relation": "DESCENDANT",
+                  "predicates": [
+                    {
+                      "attribute": "resourceId",
+                      "operator": "EQ",
+                      "inputKey": "listId"
+                    }
+                  ]
+                }
+              ]
+            },
+            "item": {
+              "steps": [
+                {
+                  "relation": "CHILD",
+                  "predicates": [
+                    {
+                      "attribute": "className",
+                      "operator": "EQ",
+                      "inputKey": "itemClass"
+                    }
+                  ]
+                }
+              ]
+            },
+            "conditions": [
+              {
+                "steps": [
+                  {
+                    "relation": "DESCENDANT",
+                    "predicates": [
+                      {
+                        "attribute": "text",
+                        "operator": "CONTAINS",
+                        "inputKey": "title"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "target": {
+              "kind": "SELF"
+            },
+            "matchPolicy": "REQUIRE_UNIQUE",
+            "search": {
+              "direction": "DOWN",
+              "maxScrolls": 10,
+              "searchTimeoutMs": 60000,
+              "distancePercent": 65,
+              "durationMs": 300,
+              "settleMs": 500
+            }
+          },
+          "bindings": {
+            "listId": {
+              "kind": "LITERAL",
+              "value": "com.example.shop:id/products"
+            },
+            "itemClass": {
+              "kind": "LITERAL",
+              "value": "android.view.ViewGroup"
+            },
+            "title": {
+              "kind": "WORKFLOW_INPUT",
+              "inputName": "productTitle"
+            }
+          },
+          "errorPolicy": "STOP",
+          "editor": {
+            "x": 400,
+            "y": 0,
+            "name": "Find selected product"
+          }
+        },
+        {
+          "id": "end",
+          "type": "flow.end",
+          "config": {},
+          "bindings": {},
+          "errorPolicy": "STOP",
+          "editor": {}
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "sourceNodeId": "start",
+          "sourcePort": "success",
+          "targetNodeId": "producer"
+        },
+        {
+          "id": "e2",
+          "sourceNodeId": "producer",
+          "sourcePort": "success",
+          "targetNodeId": "find"
+        },
+        {
+          "id": "e3",
+          "sourceNodeId": "find",
+          "sourcePort": "success",
+          "targetNodeId": "end"
+        }
+      ]
+    }
+  },
+  "runtimeIr": {
+    "base": {
+      "formatVersion": 1,
+      "minimumRuntimeVersion": "0.4.0",
+      "metadata": {
+        "sourceGraphSchemaVersion": 1
+      },
+      "entryNodeId": "start",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "productTitle": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": ["productTitle"],
+        "additionalProperties": false
+      },
+      "nodes": [
+        {
+          "id": "start",
+          "type": "flow.start",
+          "runtimeHandler": "flow.start",
+          "config": {},
+          "inputs": {},
+          "timeoutMs": 1000,
+          "retryPolicy": {
+            "maxAttempts": 1,
+            "delayMs": 0
+          },
+          "errorPolicy": "STOP"
+        },
+        {
+          "id": "find",
+          "type": "android.find_element",
+          "runtimeHandler": "android.find_element",
+          "config": {
+            "container": {
+              "steps": [
+                {
+                  "relation": "DESCENDANT",
+                  "predicates": [
+                    {
+                      "attribute": "resourceId",
+                      "operator": "EQ",
+                      "inputKey": "listId"
+                    }
+                  ]
+                }
+              ]
+            },
+            "item": {
+              "steps": [
+                {
+                  "relation": "CHILD",
+                  "predicates": [
+                    {
+                      "attribute": "className",
+                      "operator": "EQ",
+                      "inputKey": "itemClass"
+                    }
+                  ]
+                }
+              ]
+            },
+            "conditions": [
+              {
+                "steps": [
+                  {
+                    "relation": "DESCENDANT",
+                    "predicates": [
+                      {
+                        "attribute": "text",
+                        "operator": "CONTAINS",
+                        "inputKey": "title"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "target": {
+              "kind": "SELF"
+            },
+            "matchPolicy": "REQUIRE_UNIQUE",
+            "search": {
+              "direction": "DOWN",
+              "maxScrolls": 10,
+              "searchTimeoutMs": 60000,
+              "distancePercent": 65,
+              "durationMs": 300,
+              "settleMs": 500
+            }
+          },
+          "inputs": {
+            "listId": {
+              "source": "LITERAL",
+              "value": "com.example.shop:id/products"
+            },
+            "itemClass": {
+              "source": "LITERAL",
+              "value": "android.view.ViewGroup"
+            },
+            "title": {
+              "source": "WORKFLOW_INPUT",
+              "inputName": "productTitle"
+            }
+          },
+          "timeoutMs": 330000,
+          "retryPolicy": {
+            "maxAttempts": 1,
+            "delayMs": 0
+          },
+          "errorPolicy": "STOP"
+        },
+        {
+          "id": "end",
+          "type": "flow.end",
+          "runtimeHandler": "flow.end",
+          "config": {},
+          "inputs": {},
+          "timeoutMs": 1000,
+          "retryPolicy": {
+            "maxAttempts": 1,
+            "delayMs": 0
+          },
+          "errorPolicy": "STOP"
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "sourceNodeId": "start",
+          "sourcePort": "success",
+          "targetNodeId": "find"
+        },
+        {
+          "id": "e2",
+          "sourceNodeId": "find",
+          "sourcePort": "success",
+          "targetNodeId": "end"
+        }
+      ],
+      "requiredCapabilities": ["android.device.control"]
+    },
+    "producer": {
+      "formatVersion": 1,
+      "minimumRuntimeVersion": "0.4.0",
+      "metadata": {
+        "sourceGraphSchemaVersion": 1
+      },
+      "entryNodeId": "start",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "productTitle": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": ["productTitle"],
+        "additionalProperties": false
+      },
+      "nodes": [
+        {
+          "id": "start",
+          "type": "flow.start",
+          "runtimeHandler": "flow.start",
+          "config": {},
+          "inputs": {},
+          "timeoutMs": 1000,
+          "retryPolicy": {
+            "maxAttempts": 1,
+            "delayMs": 0
+          },
+          "errorPolicy": "STOP"
+        },
+        {
+          "id": "producer",
+          "type": "android.read_text",
+          "runtimeHandler": "android.read_text",
+          "config": {},
+          "inputs": {
+            "selector_id": {
+              "source": "LITERAL",
+              "value": "com.example:id/title"
+            }
+          },
+          "timeoutMs": 30000,
+          "retryPolicy": {
+            "maxAttempts": 1,
+            "delayMs": 0
+          },
+          "errorPolicy": "STOP"
+        },
+        {
+          "id": "find",
+          "type": "android.find_element",
+          "runtimeHandler": "android.find_element",
+          "config": {
+            "container": {
+              "steps": [
+                {
+                  "relation": "DESCENDANT",
+                  "predicates": [
+                    {
+                      "attribute": "resourceId",
+                      "operator": "EQ",
+                      "inputKey": "listId"
+                    }
+                  ]
+                }
+              ]
+            },
+            "item": {
+              "steps": [
+                {
+                  "relation": "CHILD",
+                  "predicates": [
+                    {
+                      "attribute": "className",
+                      "operator": "EQ",
+                      "inputKey": "itemClass"
+                    }
+                  ]
+                }
+              ]
+            },
+            "conditions": [
+              {
+                "steps": [
+                  {
+                    "relation": "DESCENDANT",
+                    "predicates": [
+                      {
+                        "attribute": "text",
+                        "operator": "CONTAINS",
+                        "inputKey": "title"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "target": {
+              "kind": "SELF"
+            },
+            "matchPolicy": "REQUIRE_UNIQUE",
+            "search": {
+              "direction": "DOWN",
+              "maxScrolls": 10,
+              "searchTimeoutMs": 60000,
+              "distancePercent": 65,
+              "durationMs": 300,
+              "settleMs": 500
+            }
+          },
+          "inputs": {
+            "listId": {
+              "source": "LITERAL",
+              "value": "com.example.shop:id/products"
+            },
+            "itemClass": {
+              "source": "LITERAL",
+              "value": "android.view.ViewGroup"
+            },
+            "title": {
+              "source": "WORKFLOW_INPUT",
+              "inputName": "productTitle"
+            }
+          },
+          "timeoutMs": 330000,
+          "retryPolicy": {
+            "maxAttempts": 1,
+            "delayMs": 0
+          },
+          "errorPolicy": "STOP"
+        },
+        {
+          "id": "end",
+          "type": "flow.end",
+          "runtimeHandler": "flow.end",
+          "config": {},
+          "inputs": {},
+          "timeoutMs": 1000,
+          "retryPolicy": {
+            "maxAttempts": 1,
+            "delayMs": 0
+          },
+          "errorPolicy": "STOP"
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "sourceNodeId": "start",
+          "sourcePort": "success",
+          "targetNodeId": "producer"
+        },
+        {
+          "id": "e2",
+          "sourceNodeId": "producer",
+          "sourcePort": "success",
+          "targetNodeId": "find"
+        },
+        {
+          "id": "e3",
+          "sourceNodeId": "find",
+          "sourcePort": "success",
+          "targetNodeId": "end"
+        }
+      ],
+      "requiredCapabilities": ["android.device.control"]
+    }
+  },
+  "cases": [
+    {
+      "id": "valid-workflow-input",
+      "graph": "base"
+    },
+    {
+      "id": "valid-literal",
+      "graph": "base",
+      "patches": [
+        {
+          "path": ["nodes", 1, "bindings", "title"],
+          "value": {
+            "kind": "LITERAL",
+            "value": "Mũ lưỡi trai 🧢"
+          }
+        }
+      ]
+    },
+    {
+      "id": "valid-flow_variable",
+      "graph": "base",
+      "patches": [
+        {
+          "path": ["nodes", 1, "bindings", "title"],
+          "value": {
+            "kind": "FLOW_VARIABLE",
+            "name": "title"
+          }
+        }
+      ]
+    },
+    {
+      "id": "valid-global_variable",
+      "graph": "base",
+      "patches": [
+        {
+          "path": ["nodes", 1, "bindings", "title"],
+          "value": {
+            "kind": "GLOBAL_VARIABLE",
+            "name": "title"
+          }
+        }
+      ]
+    },
+    {
+      "id": "valid-node-output",
+      "graph": "producer",
+      "patches": [
+        {
+          "path": ["nodes", 2, "bindings", "title"],
+          "value": {
+            "kind": "NODE_OUTPUT",
+            "nodeId": "producer",
+            "field": "text"
+          }
+        }
+      ]
+    },
+    {
+      "id": "invalid-self-item",
+      "graph": "base",
+      "patches": [
+        {
+          "path": ["nodes", 1, "config", "item", "steps", 0, "relation"],
+          "value": "SELF"
+        }
+      ],
+      "expectedDiagnostics": [
+        {
+          "code": "NODE_CONFIG_INVALID",
+          "path": ["nodes", 1, "config", "item", "steps", 0, "relation"]
+        }
+      ]
+    },
+    {
+      "id": "invalid-operator",
+      "graph": "base",
+      "patches": [
+        {
+          "path": ["nodes", 1, "config", "item", "steps", 0, "predicates", 0, "operator"],
+          "value": "CONTAINS"
+        }
+      ],
+      "expectedDiagnostics": [
+        {
+          "code": "NODE_CONFIG_INVALID",
+          "path": ["nodes", 1, "config", "item", "steps", 0, "predicates", 0, "operator"]
+        }
+      ]
+    },
+    {
+      "id": "duplicate-input-key",
+      "graph": "base",
+      "patches": [
+        {
+          "path": ["nodes", 1, "config", "conditions", 0, "steps", 0, "predicates", 0, "inputKey"],
+          "value": "listId"
+        }
+      ],
+      "expectedDiagnostics": [
+        {
+          "code": "NODE_CONFIG_INVALID",
+          "path": ["nodes", 1, "config", "conditions", 0, "steps", 0, "predicates", 0, "inputKey"]
+        }
+      ]
+    },
+    {
+      "id": "unknown-config-property",
+      "graph": "base",
+      "patches": [
+        {
+          "path": ["nodes", 1, "config", "legacy"],
+          "value": true
+        }
+      ],
+      "expectedDiagnostics": [
+        {
+          "code": "NODE_CONFIG_INVALID",
+          "path": ["nodes", 1, "config"]
+        }
+      ]
+    },
+    {
+      "id": "invalid-gesture-area",
+      "graph": "base",
+      "patches": [
+        {
+          "path": ["nodes", 1, "config", "search", "gestureArea"],
+          "value": {
+            "startXPercent": 50,
+            "startYPercent": 0,
+            "endXPercent": 40,
+            "endYPercent": 100
+          }
+        }
+      ],
+      "expectedDiagnostics": [
+        {
+          "code": "NODE_CONFIG_INVALID",
+          "path": ["nodes", 1, "config", "search", "gestureArea", "endXPercent"]
+        }
+      ]
+    },
+    {
+      "id": "invalid-resource-id",
+      "graph": "base",
+      "patches": [
+        {
+          "path": ["nodes", 1, "bindings", "listId"],
+          "value": {
+            "kind": "LITERAL",
+            "value": "not-an-id"
+          }
+        }
+      ],
+      "expectedDiagnostics": [
+        {
+          "code": "NODE_VALUE_BINDING_INVALID",
+          "path": ["nodes", 1, "bindings", "listId"]
+        }
+      ]
+    },
+    {
+      "id": "empty-contains",
+      "graph": "base",
+      "patches": [
+        {
+          "path": ["nodes", 1, "bindings", "title"],
+          "value": {
+            "kind": "LITERAL",
+            "value": ""
+          }
+        }
+      ],
+      "expectedDiagnostics": [
+        {
+          "code": "NODE_VALUE_BINDING_INVALID",
+          "path": ["nodes", 1, "bindings", "title"]
+        }
+      ]
+    },
+    {
+      "id": "wrong-operand-type",
+      "graph": "base",
+      "patches": [
+        {
+          "path": ["nodes", 1, "bindings", "title"],
+          "value": {
+            "kind": "LITERAL",
+            "value": true
+          }
+        }
+      ],
+      "expectedDiagnostics": [
+        {
+          "code": "NODE_VALUE_BINDING_INVALID",
+          "path": ["nodes", 1, "bindings", "title"]
+        }
+      ]
+    },
+    {
+      "id": "extra-binding",
+      "graph": "base",
+      "patches": [
+        {
+          "path": ["nodes", 1, "bindings", "extra"],
+          "value": {
+            "kind": "LITERAL",
+            "value": "unexpected"
+          }
+        }
+      ],
+      "expectedDiagnostics": [
+        {
+          "code": "NODE_VALUE_BINDING_INVALID",
+          "path": ["nodes", 1, "bindings", "extra"]
+        }
+      ]
+    },
+    {
+      "id": "missing-binding",
+      "graph": "base",
+      "patches": [
+        {
+          "path": ["nodes", 1, "bindings", "title"],
+          "remove": true
+        }
+      ],
+      "expectedDiagnostics": [
+        {
+          "code": "NODE_VALUE_BINDING_INVALID",
+          "path": ["nodes", 1, "bindings", "title"]
+        }
+      ]
+    },
+    {
+      "id": "unavailable-producer",
+      "graph": "base",
+      "patches": [
+        {
+          "path": ["nodes", 1, "bindings", "title"],
+          "value": {
+            "kind": "NODE_OUTPUT",
+            "nodeId": "end",
+            "field": "text"
+          }
+        }
+      ],
+      "expectedDiagnostics": [
+        {
+          "code": "NODE_VALUE_BINDING_INVALID",
+          "path": ["nodes", 1, "bindings", "title"]
+        }
+      ]
+    },
+    {
+      "id": "wrong-workflow-input-type",
+      "graph": "base",
+      "patches": [
+        {
+          "path": ["nodes", 1, "bindings", "title"],
+          "value": {
+            "kind": "WORKFLOW_INPUT",
+            "inputName": "missing"
+          }
+        }
+      ],
+      "expectedDiagnostics": [
+        {
+          "code": "NODE_VALUE_BINDING_INVALID",
+          "path": ["nodes", 1, "bindings", "title"]
+        }
+      ]
+    }
+  ],
+  "matcherCases": [
+    {
+      "id": "id-less-card",
+      "scenario": "Unique container; direct ID-less card has a title descendant satisfying the condition",
+      "expected": "Return that card when target is SELF"
+    },
+    {
+      "id": "separate-cards",
+      "scenario": "Title exists only in card A; required seller exists only in card B",
+      "expected": "No matching item; do not combine descendants across cards"
+    },
+    {
+      "id": "same-node-predicates",
+      "scenario": "Text and description required in one step occur on different nodes of the same item",
+      "expected": "Condition does not match"
+    },
+    {
+      "id": "nested-items",
+      "scenario": "Item query selects a card and a nested descendant card",
+      "expected": "ELEMENT_AMBIGUOUS before business filtering"
+    },
+    {
+      "id": "duplicate-containers",
+      "scenario": "Two visible containers satisfy the query",
+      "expected": "ELEMENT_AMBIGUOUS without scrolling"
+    },
+    {
+      "id": "duplicate-titles",
+      "scenario": "Two disjoint visible items satisfy REQUIRE_UNIQUE",
+      "expected": "ELEMENT_AMBIGUOUS"
+    },
+    {
+      "id": "ambiguous-target",
+      "scenario": "One selected item has two visible QUERY targets",
+      "expected": "ELEMENT_AMBIGUOUS; never pick one silently"
+    },
+    {
+      "id": "hidden-title",
+      "scenario": "Only a hidden descendant title satisfies condition",
+      "expected": "No matching item"
+    },
+    {
+      "id": "first-order",
+      "scenario": "Two visible items satisfy FIRST from current position",
+      "expected": "Select first in XML document order, not by price or unseen pages"
+    }
+  ]
+}
