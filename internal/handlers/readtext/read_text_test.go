@@ -24,12 +24,12 @@ func invocation() registry.Invocation {
 }
 func TestReadTextResults(t *testing.T) {
 	for _, tc := range []struct {
-		name         string
+		name, id     string
 		matches      int
 		text, reason string
 	}{
-		{"exact", 1, " 1,250 & vàng ", ""}, {"empty", 1, "", ""},
-		{"missing", 0, "", "element_not_found"}, {"ambiguous", 2, "private text", "element_ambiguous"},
+		{"exact", "com.example:id/balance", 1, " 1,250 & vàng ", ""}, {"empty", "homeLazyColumn", 1, "", ""},
+		{"missing", "homeLazyColumn", 0, "", "element_not_found"}, {"ambiguous", "  Tiếng Việt 🐱  ", 2, "private text", "element_ambiguous"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), time.Second)
@@ -37,12 +37,14 @@ func TestReadTextResults(t *testing.T) {
 			calls := 0
 			h := NewReadText(queryFunc(func(got context.Context, serial, id string) (adb.ElementQueryResult, error) {
 				calls++
-				if got != ctx || serial != "emulator-5554" || id != "com.example:id/balance" {
+				if got != ctx || serial != "emulator-5554" || id != tc.id {
 					t.Fatal("incorrect query arguments")
 				}
 				return adb.ElementQueryResult{VisibleMatches: tc.matches, Text: tc.text}, nil
 			}))
-			out, err := h.Invoke(ctx, invocation())
+			call := invocation()
+			call.Inputs["selector_id"], _ = json.Marshal(tc.id)
+			out, err := h.Invoke(ctx, call)
 			if calls != 1 {
 				t.Fatal("must query once")
 			}
@@ -68,7 +70,7 @@ func TestReadTextGuardsAndCancellation(t *testing.T) {
 	}))
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 	defer cancel()
-	for _, raw := range []string{`null`, `true`, `{}`, `"balance"`, `"com.example:id/a b"`, `"com.example:id/a\u00a0b"`, `"com.example:id/a\ufeffb"`} {
+	for _, raw := range []string{`null`, `true`, `{}`, `""`, `"\ud800"`} {
 		call := invocation()
 		call.Inputs["selector_id"] = json.RawMessage(raw)
 		_, err := h.Invoke(ctx, call)

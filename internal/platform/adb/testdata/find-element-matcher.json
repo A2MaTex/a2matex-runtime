@@ -1,500 +1,616 @@
 {
-  "description": "Public T28 one-view fixtures. No capture, scrolling or Android execution. Coordinates are half-open.",
+  "description": "Simple Find 0.4.0 CPU matcher and Studio preview vectors. No device IO.",
   "cases": [
     {
-      "id": "id-less-card",
-      "xml": "<hierarchy><node resource-id=\"com.example:id/list\" bounds=\"[0,0][100,200]\"><node class=\"Card\" bounds=\"[0,0][100,90]\"><node text=\"Phiếu A\" bounds=\"[0,0][100,30]\" /><node content-desc=\"Shop One\" bounds=\"[0,30][100,60]\"/></node></node></hierarchy>",
-      "display": {"width": 100, "height": 200},
-      "selection": {
-        "container": {
-          "steps": [{"relation": "DESCENDANT", "predicates": [{"attribute": "resourceId", "operator": "EQ", "inputKey": "listId"}]}]
-        },
-        "item": {"steps": [{"relation": "CHILD", "predicates": [{"attribute": "className", "operator": "EQ", "inputKey": "itemClass"}]}]},
-        "conditions": [
-          {"steps": [{"relation": "DESCENDANT", "predicates": [{"attribute": "text", "operator": "EQ", "inputKey": "title"}]}]},
-          {
-            "steps": [
-              {
-                "relation": "DESCENDANT",
-                "predicates": [{"attribute": "contentDescription", "operator": "EQ", "inputKey": "seller"}]
-              }
-            ]
-          }
-        ],
-        "target": {"kind": "SELF"},
-        "matchPolicy": "REQUIRE_UNIQUE"
+      "id": "text-only",
+      "xml": "<hierarchy><node resource-id=\"com.example:id/list\" bounds=\"[0,0][100,200]\"><node text=\"Phiếu A\" bounds=\"[0,0][100,30]\"></node></node></hierarchy>",
+      "display": {
+        "width": 100,
+        "height": 200
       },
-      "operands": {"listId": "com.example:id/list", "itemClass": "Card", "title": "Phiếu A", "seller": "Shop One"},
+      "match": "EQ",
+      "inputs": {
+        "containerResourceId": "com.example:id/list",
+        "keyword": "Phiếu A"
+      },
       "expected": {
-        "container": [0, 0, 100, 200],
-        "target": {"bounds": [0, 0, 100, 90], "point": [50, 45], "text": "", "contentDescription": ""}
+        "container": [
+          0,
+          0,
+          100,
+          200
+        ],
+        "target": {
+          "bounds": [
+            0,
+            0,
+            100,
+            30
+          ],
+          "point": [
+            50,
+            15
+          ],
+          "text": "Phiếu A",
+          "contentDescription": ""
+        }
       }
     },
     {
-      "id": "separate-cards",
-      "xml": "<hierarchy><node resource-id=\"com.example:id/list\" bounds=\"[0,0][100,200]\"><node class=\"Card\" bounds=\"[0,0][100,90]\"><node text=\"Phiếu A\" bounds=\"[0,0][100,30]\" /><node content-desc=\"Shop Two\" bounds=\"[0,30][100,60]\"/></node><node class=\"Card\" bounds=\"[0,100][100,190]\"><node text=\"Phiếu B\" bounds=\"[0,100][100,130]\" /><node content-desc=\"Shop One\" bounds=\"[0,130][100,160]\"/></node></node></hierarchy>",
-      "display": {"width": 100, "height": 200},
-      "selection": {
-        "container": {
-          "steps": [{"relation": "DESCENDANT", "predicates": [{"attribute": "resourceId", "operator": "EQ", "inputKey": "listId"}]}]
-        },
-        "item": {"steps": [{"relation": "CHILD", "predicates": [{"attribute": "className", "operator": "EQ", "inputKey": "itemClass"}]}]},
-        "conditions": [
-          {"steps": [{"relation": "DESCENDANT", "predicates": [{"attribute": "text", "operator": "EQ", "inputKey": "title"}]}]},
-          {
-            "steps": [
-              {
-                "relation": "DESCENDANT",
-                "predicates": [{"attribute": "contentDescription", "operator": "EQ", "inputKey": "seller"}]
-              }
-            ]
-          }
-        ],
-        "target": {"kind": "SELF"},
-        "matchPolicy": "REQUIRE_UNIQUE"
+      "id": "description-only",
+      "xml": "<hierarchy><node resource-id=\"com.example:id/list\" bounds=\"[0,0][100,200]\"><node content-desc=\"Phiếu A\" bounds=\"[0,0][100,30]\"></node></node></hierarchy>",
+      "display": {
+        "width": 100,
+        "height": 200
       },
-      "operands": {"listId": "com.example:id/list", "itemClass": "Card", "title": "Phiếu A", "seller": "Shop One"},
-      "expected": {"container": [0, 0, 100, 200], "target": null}
-    },
-    {
-      "id": "same-node-predicates",
-      "xml": "<hierarchy><node resource-id=\"com.example:id/list\" bounds=\"[0,0][100,200]\"><node class=\"Card\" bounds=\"[0,0][100,90]\"><node text=\"Phiếu A\" bounds=\"[0,0][100,30]\" /><node content-desc=\"Shop One\" bounds=\"[0,30][100,60]\"/></node></node></hierarchy>",
-      "display": {"width": 100, "height": 200},
-      "selection": {
-        "container": {
-          "steps": [{"relation": "DESCENDANT", "predicates": [{"attribute": "resourceId", "operator": "EQ", "inputKey": "listId"}]}]
-        },
-        "item": {"steps": [{"relation": "CHILD", "predicates": [{"attribute": "className", "operator": "EQ", "inputKey": "itemClass"}]}]},
-        "conditions": [
-          {
-            "steps": [
-              {
-                "relation": "DESCENDANT",
-                "predicates": [
-                  {"attribute": "text", "operator": "EQ", "inputKey": "title"},
-                  {"attribute": "contentDescription", "operator": "EQ", "inputKey": "seller"}
-                ]
-              }
-            ]
-          }
-        ],
-        "target": {"kind": "SELF"},
-        "matchPolicy": "REQUIRE_UNIQUE"
+      "match": "EQ",
+      "inputs": {
+        "containerResourceId": "com.example:id/list",
+        "keyword": "Phiếu A"
       },
-      "operands": {"listId": "com.example:id/list", "itemClass": "Card", "title": "Phiếu A", "seller": "Shop One"},
-      "expected": {"container": [0, 0, 100, 200], "target": null}
-    },
-    {
-      "id": "nested-items",
-      "xml": "<hierarchy><node resource-id=\"com.example:id/list\" bounds=\"[0,0][100,200]\"><node class=\"Card\" bounds=\"[0,0][100,90]\"><node text=\"Phiếu A\" bounds=\"[0,0][100,30]\" /><node content-desc=\"Shop One\" bounds=\"[0,30][100,60]\"/><node class=\"Card\" bounds=\"[0,0][100,90]\"><node text=\"unrelated\" bounds=\"[0,0][100,30]\" /><node content-desc=\"Shop One\" bounds=\"[0,30][100,60]\"/></node></node></node></hierarchy>",
-      "display": {"width": 100, "height": 200},
-      "selection": {
-        "container": {
-          "steps": [{"relation": "DESCENDANT", "predicates": [{"attribute": "resourceId", "operator": "EQ", "inputKey": "listId"}]}]
-        },
-        "item": {
-          "steps": [{"relation": "DESCENDANT", "predicates": [{"attribute": "className", "operator": "EQ", "inputKey": "itemClass"}]}]
-        },
-        "conditions": [
-          {"steps": [{"relation": "DESCENDANT", "predicates": [{"attribute": "text", "operator": "EQ", "inputKey": "title"}]}]},
-          {
-            "steps": [
-              {
-                "relation": "DESCENDANT",
-                "predicates": [{"attribute": "contentDescription", "operator": "EQ", "inputKey": "seller"}]
-              }
-            ]
-          }
-        ],
-        "target": {"kind": "SELF"},
-        "matchPolicy": "REQUIRE_UNIQUE"
-      },
-      "operands": {"listId": "com.example:id/list", "itemClass": "Card", "title": "Phiếu A", "seller": "Shop One"},
-      "expected": {"error": {"code": "ELEMENT_AMBIGUOUS", "reason": "nested_items"}}
-    },
-    {
-      "id": "duplicate-containers",
-      "xml": "<hierarchy><node resource-id=\"com.example:id/list\" bounds=\"[0,0][100,90]\"/><node resource-id=\"com.example:id/list\" bounds=\"[0,100][100,190]\"/></hierarchy>",
-      "display": {"width": 100, "height": 200},
-      "selection": {
-        "container": {
-          "steps": [{"relation": "DESCENDANT", "predicates": [{"attribute": "resourceId", "operator": "EQ", "inputKey": "listId"}]}]
-        },
-        "item": {"steps": [{"relation": "CHILD", "predicates": [{"attribute": "className", "operator": "EQ", "inputKey": "itemClass"}]}]},
-        "conditions": [
-          {"steps": [{"relation": "DESCENDANT", "predicates": [{"attribute": "text", "operator": "EQ", "inputKey": "title"}]}]},
-          {
-            "steps": [
-              {
-                "relation": "DESCENDANT",
-                "predicates": [{"attribute": "contentDescription", "operator": "EQ", "inputKey": "seller"}]
-              }
-            ]
-          }
-        ],
-        "target": {"kind": "SELF"},
-        "matchPolicy": "REQUIRE_UNIQUE"
-      },
-      "operands": {"listId": "com.example:id/list", "itemClass": "Card", "title": "Phiếu A", "seller": "Shop One"},
-      "expected": {"error": {"code": "ELEMENT_AMBIGUOUS", "reason": "container_ambiguous"}}
-    },
-    {
-      "id": "duplicate-titles",
-      "xml": "<hierarchy><node resource-id=\"com.example:id/list\" bounds=\"[0,0][100,200]\"><node class=\"Card\" bounds=\"[0,0][100,90]\"><node text=\"Phiếu A\" bounds=\"[0,0][100,30]\" /><node content-desc=\"Shop One\" bounds=\"[0,30][100,60]\"/></node><node class=\"Card\" bounds=\"[0,100][100,190]\"><node text=\"Phiếu A\" bounds=\"[0,100][100,130]\" /><node content-desc=\"Shop One\" bounds=\"[0,130][100,160]\"/></node></node></hierarchy>",
-      "display": {"width": 100, "height": 200},
-      "selection": {
-        "container": {
-          "steps": [{"relation": "DESCENDANT", "predicates": [{"attribute": "resourceId", "operator": "EQ", "inputKey": "listId"}]}]
-        },
-        "item": {"steps": [{"relation": "CHILD", "predicates": [{"attribute": "className", "operator": "EQ", "inputKey": "itemClass"}]}]},
-        "conditions": [
-          {"steps": [{"relation": "DESCENDANT", "predicates": [{"attribute": "text", "operator": "EQ", "inputKey": "title"}]}]},
-          {
-            "steps": [
-              {
-                "relation": "DESCENDANT",
-                "predicates": [{"attribute": "contentDescription", "operator": "EQ", "inputKey": "seller"}]
-              }
-            ]
-          }
-        ],
-        "target": {"kind": "SELF"},
-        "matchPolicy": "REQUIRE_UNIQUE"
-      },
-      "operands": {"listId": "com.example:id/list", "itemClass": "Card", "title": "Phiếu A", "seller": "Shop One"},
-      "expected": {"error": {"code": "ELEMENT_AMBIGUOUS", "reason": "items_ambiguous"}}
-    },
-    {
-      "id": "ambiguous-target",
-      "xml": "<hierarchy><node resource-id=\"com.example:id/list\" bounds=\"[0,0][100,200]\"><node class=\"Card\" bounds=\"[0,0][100,90]\"><node text=\"Phiếu A\" bounds=\"[0,0][100,30]\" /><node content-desc=\"Shop One\" bounds=\"[0,30][100,60]\"/><node class=\"Button\" bounds=\"[10,20][30,40]\"/><node class=\"Button\" bounds=\"[40,20][60,40]\"/></node></node></hierarchy>",
-      "display": {"width": 100, "height": 200},
-      "selection": {
-        "container": {
-          "steps": [{"relation": "DESCENDANT", "predicates": [{"attribute": "resourceId", "operator": "EQ", "inputKey": "listId"}]}]
-        },
-        "item": {"steps": [{"relation": "CHILD", "predicates": [{"attribute": "className", "operator": "EQ", "inputKey": "itemClass"}]}]},
-        "conditions": [
-          {"steps": [{"relation": "DESCENDANT", "predicates": [{"attribute": "text", "operator": "EQ", "inputKey": "title"}]}]},
-          {
-            "steps": [
-              {
-                "relation": "DESCENDANT",
-                "predicates": [{"attribute": "contentDescription", "operator": "EQ", "inputKey": "seller"}]
-              }
-            ]
-          }
+      "expected": {
+        "container": [
+          0,
+          0,
+          100,
+          200
         ],
         "target": {
-          "kind": "QUERY",
-          "query": {
-            "steps": [{"relation": "DESCENDANT", "predicates": [{"attribute": "className", "operator": "EQ", "inputKey": "buttonClass"}]}]
-          }
-        },
-        "matchPolicy": "REQUIRE_UNIQUE"
-      },
-      "operands": {"listId": "com.example:id/list", "itemClass": "Card", "title": "Phiếu A", "seller": "Shop One", "buttonClass": "Button"},
-      "expected": {"error": {"code": "ELEMENT_AMBIGUOUS", "reason": "target_ambiguous"}}
+          "bounds": [
+            0,
+            0,
+            100,
+            30
+          ],
+          "point": [
+            50,
+            15
+          ],
+          "text": "",
+          "contentDescription": "Phiếu A"
+        }
+      }
     },
     {
-      "id": "hidden-title",
-      "xml": "<hierarchy><node resource-id=\"com.example:id/list\" bounds=\"[0,0][100,200]\"><node class=\"Card\" bounds=\"[0,0][100,90]\"><node text=\"Phiếu A\" bounds=\"[0,0][100,30]\" visible-to-user=\"false\"/><node content-desc=\"Shop One\" bounds=\"[0,30][100,60]\"/></node></node></hierarchy>",
-      "display": {"width": 100, "height": 200},
-      "selection": {
-        "container": {
-          "steps": [{"relation": "DESCENDANT", "predicates": [{"attribute": "resourceId", "operator": "EQ", "inputKey": "listId"}]}]
-        },
-        "item": {"steps": [{"relation": "CHILD", "predicates": [{"attribute": "className", "operator": "EQ", "inputKey": "itemClass"}]}]},
-        "conditions": [
-          {"steps": [{"relation": "DESCENDANT", "predicates": [{"attribute": "text", "operator": "EQ", "inputKey": "title"}]}]},
-          {
-            "steps": [
-              {
-                "relation": "DESCENDANT",
-                "predicates": [{"attribute": "contentDescription", "operator": "EQ", "inputKey": "seller"}]
-              }
-            ]
-          }
-        ],
-        "target": {"kind": "SELF"},
-        "matchPolicy": "REQUIRE_UNIQUE"
+      "id": "same-node-text-or-description",
+      "xml": "<hierarchy><node resource-id=\"com.example:id/list\" bounds=\"[0,0][100,200]\"><node text=\"Phiếu A\" content-desc=\"Phiếu A\" bounds=\"[0,0][100,30]\"></node></node></hierarchy>",
+      "display": {
+        "width": 100,
+        "height": 200
       },
-      "operands": {"listId": "com.example:id/list", "itemClass": "Card", "title": "Phiếu A", "seller": "Shop One"},
-      "expected": {"container": [0, 0, 100, 200], "target": null}
-    },
-    {
-      "id": "first-order",
-      "xml": "<hierarchy><node resource-id=\"com.example:id/list\" bounds=\"[0,0][100,200]\"><node class=\"Card\" bounds=\"[0,100][100,190]\"><node text=\"Phiếu A\" bounds=\"[0,100][100,130]\" /><node content-desc=\"Shop One\" bounds=\"[0,130][100,160]\"/></node><node class=\"Card\" bounds=\"[0,0][100,90]\"><node text=\"Phiếu A\" bounds=\"[0,0][100,30]\" /><node content-desc=\"Shop One\" bounds=\"[0,30][100,60]\"/></node></node></hierarchy>",
-      "display": {"width": 100, "height": 200},
-      "selection": {
-        "container": {
-          "steps": [{"relation": "DESCENDANT", "predicates": [{"attribute": "resourceId", "operator": "EQ", "inputKey": "listId"}]}]
-        },
-        "item": {"steps": [{"relation": "CHILD", "predicates": [{"attribute": "className", "operator": "EQ", "inputKey": "itemClass"}]}]},
-        "conditions": [
-          {"steps": [{"relation": "DESCENDANT", "predicates": [{"attribute": "text", "operator": "EQ", "inputKey": "title"}]}]},
-          {
-            "steps": [
-              {
-                "relation": "DESCENDANT",
-                "predicates": [{"attribute": "contentDescription", "operator": "EQ", "inputKey": "seller"}]
-              }
-            ]
-          }
-        ],
-        "target": {"kind": "SELF"},
-        "matchPolicy": "FIRST"
+      "match": "EQ",
+      "inputs": {
+        "containerResourceId": "com.example:id/list",
+        "keyword": "Phiếu A"
       },
-      "operands": {"listId": "com.example:id/list", "itemClass": "Card", "title": "Phiếu A", "seller": "Shop One"},
       "expected": {
-        "container": [0, 0, 100, 200],
-        "target": {"bounds": [0, 100, 100, 190], "point": [50, 145], "text": "", "contentDescription": ""}
+        "container": [
+          0,
+          0,
+          100,
+          200
+        ],
+        "target": {
+          "bounds": [
+            0,
+            0,
+            100,
+            30
+          ],
+          "point": [
+            50,
+            15
+          ],
+          "text": "Phiếu A",
+          "contentDescription": "Phiếu A"
+        }
+      }
+    },
+    {
+      "id": "unqualified-container",
+      "xml": "<hierarchy><node resource-id=\"homeLazyColumn\" bounds=\"[0,0][100,200]\"><node text=\"Phiếu A\" bounds=\"[0,0][100,30]\"></node></node></hierarchy>",
+      "display": {
+        "width": 100,
+        "height": 200
+      },
+      "match": "EQ",
+      "inputs": {
+        "containerResourceId": "homeLazyColumn",
+        "keyword": "Phiếu A"
+      },
+      "expected": {
+        "container": [
+          0,
+          0,
+          100,
+          200
+        ],
+        "target": {
+          "bounds": [
+            0,
+            0,
+            100,
+            30
+          ],
+          "point": [
+            50,
+            15
+          ],
+          "text": "Phiếu A",
+          "contentDescription": ""
+        }
+      }
+    },
+    {
+      "id": "contains-vietnamese",
+      "xml": "<hierarchy><node resource-id=\"com.example:id/list\" bounds=\"[0,0][100,200]\"><node text=\"  Phiếu A 🎟️  \" bounds=\"[0,0][100,30]\"></node></node></hierarchy>",
+      "display": {
+        "width": 100,
+        "height": 200
+      },
+      "match": "CONTAINS",
+      "inputs": {
+        "containerResourceId": "com.example:id/list",
+        "keyword": "Phiếu A"
+      },
+      "expected": {
+        "container": [
+          0,
+          0,
+          100,
+          200
+        ],
+        "target": {
+          "bounds": [
+            0,
+            0,
+            100,
+            30
+          ],
+          "point": [
+            50,
+            15
+          ],
+          "text": "  Phiếu A 🎟️  ",
+          "contentDescription": ""
+        }
+      }
+    },
+    {
+      "id": "case-sensitive",
+      "xml": "<hierarchy><node resource-id=\"com.example:id/list\" bounds=\"[0,0][100,200]\"><node text=\"phiếu a\" bounds=\"[0,0][100,30]\"></node></node></hierarchy>",
+      "display": {
+        "width": 100,
+        "height": 200
+      },
+      "match": "EQ",
+      "inputs": {
+        "containerResourceId": "com.example:id/list",
+        "keyword": "Phiếu A"
+      },
+      "expected": {
+        "container": [
+          0,
+          0,
+          100,
+          200
+        ],
+        "target": null
+      }
+    },
+    {
+      "id": "accent-sensitive",
+      "xml": "<hierarchy><node resource-id=\"com.example:id/list\" bounds=\"[0,0][100,200]\"><node text=\"Phieu A\" bounds=\"[0,0][100,30]\"></node></node></hierarchy>",
+      "display": {
+        "width": 100,
+        "height": 200
+      },
+      "match": "EQ",
+      "inputs": {
+        "containerResourceId": "com.example:id/list",
+        "keyword": "Phiếu A"
+      },
+      "expected": {
+        "container": [
+          0,
+          0,
+          100,
+          200
+        ],
+        "target": null
+      }
+    },
+    {
+      "id": "no-attribute-concatenation",
+      "xml": "<hierarchy><node resource-id=\"com.example:id/list\" bounds=\"[0,0][100,200]\"><node text=\"Phiếu\" content-desc=\" A\" bounds=\"[0,0][100,30]\"></node></node></hierarchy>",
+      "display": {
+        "width": 100,
+        "height": 200
+      },
+      "match": "EQ",
+      "inputs": {
+        "containerResourceId": "com.example:id/list",
+        "keyword": "Phiếu A"
+      },
+      "expected": {
+        "container": [
+          0,
+          0,
+          100,
+          200
+        ],
+        "target": null
+      }
+    },
+    {
+      "id": "no-sibling-concatenation",
+      "xml": "<hierarchy><node resource-id=\"com.example:id/list\" bounds=\"[0,0][100,200]\"><node text=\"Phiếu\" bounds=\"[0,0][100,30]\"></node><node text=\" A\" bounds=\"[0,0][100,30]\"></node></node></hierarchy>",
+      "display": {
+        "width": 100,
+        "height": 200
+      },
+      "match": "EQ",
+      "inputs": {
+        "containerResourceId": "com.example:id/list",
+        "keyword": "Phiếu A"
+      },
+      "expected": {
+        "container": [
+          0,
+          0,
+          100,
+          200
+        ],
+        "target": null
+      }
+    },
+    {
+      "id": "prefer-matching-descendant",
+      "xml": "<hierarchy><node resource-id=\"com.example:id/list\" bounds=\"[0,0][100,200]\"><node content-desc=\"Phiếu A\" bounds=\"[0,0][100,100]\"><node text=\"Phiếu A\" bounds=\"[10,10][90,25]\"></node></node></node></hierarchy>",
+      "display": {
+        "width": 100,
+        "height": 200
+      },
+      "match": "EQ",
+      "inputs": {
+        "containerResourceId": "com.example:id/list",
+        "keyword": "Phiếu A"
+      },
+      "expected": {
+        "container": [
+          0,
+          0,
+          100,
+          200
+        ],
+        "target": {
+          "bounds": [
+            10,
+            10,
+            90,
+            25
+          ],
+          "point": [
+            50,
+            17
+          ],
+          "text": "Phiếu A",
+          "contentDescription": ""
+        }
+      }
+    },
+    {
+      "id": "independent-preorder-not-global-depth",
+      "xml": "<hierarchy><node resource-id=\"com.example:id/list\" bounds=\"[0,0][100,200]\"><node text=\"Phiếu A\" bounds=\"[0,0][100,30]\"></node><node  bounds=\"[0,100][100,190]\"><node  bounds=\"[0,100][100,160]\"><node text=\"Phiếu A\" bounds=\"[0,100][100,130]\"></node></node></node></node></hierarchy>",
+      "display": {
+        "width": 100,
+        "height": 200
+      },
+      "match": "EQ",
+      "inputs": {
+        "containerResourceId": "com.example:id/list",
+        "keyword": "Phiếu A"
+      },
+      "expected": {
+        "container": [
+          0,
+          0,
+          100,
+          200
+        ],
+        "target": {
+          "bounds": [
+            0,
+            0,
+            100,
+            30
+          ],
+          "point": [
+            50,
+            15
+          ],
+          "text": "Phiếu A",
+          "contentDescription": ""
+        }
+      }
+    },
+    {
+      "id": "wrapper-only-match",
+      "xml": "<hierarchy><node resource-id=\"com.example:id/list\" bounds=\"[0,0][100,200]\"><node content-desc=\"Phiếu A\" bounds=\"[0,0][100,100]\"><node text=\"Other\" bounds=\"[0,0][100,30]\"></node></node></node></hierarchy>",
+      "display": {
+        "width": 100,
+        "height": 200
+      },
+      "match": "EQ",
+      "inputs": {
+        "containerResourceId": "com.example:id/list",
+        "keyword": "Phiếu A"
+      },
+      "expected": {
+        "container": [
+          0,
+          0,
+          100,
+          200
+        ],
+        "target": {
+          "bounds": [
+            0,
+            0,
+            100,
+            100
+          ],
+          "point": [
+            50,
+            50
+          ],
+          "text": "",
+          "contentDescription": "Phiếu A"
+        }
+      }
+    },
+    {
+      "id": "hidden-descendant-not-preferred",
+      "xml": "<hierarchy><node resource-id=\"com.example:id/list\" bounds=\"[0,0][100,200]\"><node text=\"Phiếu A\" bounds=\"[0,0][100,100]\"><node text=\"Phiếu A\" visible-to-user=\"false\" bounds=\"[10,10][90,25]\"></node></node></node></hierarchy>",
+      "display": {
+        "width": 100,
+        "height": 200
+      },
+      "match": "EQ",
+      "inputs": {
+        "containerResourceId": "com.example:id/list",
+        "keyword": "Phiếu A"
+      },
+      "expected": {
+        "container": [
+          0,
+          0,
+          100,
+          200
+        ],
+        "target": {
+          "bounds": [
+            0,
+            0,
+            100,
+            100
+          ],
+          "point": [
+            50,
+            50
+          ],
+          "text": "Phiếu A",
+          "contentDescription": ""
+        }
+      }
+    },
+    {
+      "id": "empty-ancestor",
+      "xml": "<hierarchy><node resource-id=\"com.example:id/list\" bounds=\"[0,0][100,200]\"><node  bounds=\"[0,0][0,0]\"><node text=\"Phiếu A\" bounds=\"[0,0][100,30]\"></node></node></node></hierarchy>",
+      "display": {
+        "width": 100,
+        "height": 200
+      },
+      "match": "EQ",
+      "inputs": {
+        "containerResourceId": "com.example:id/list",
+        "keyword": "Phiếu A"
+      },
+      "expected": {
+        "container": [
+          0,
+          0,
+          100,
+          200
+        ],
+        "target": null
+      }
+    },
+    {
+      "id": "hidden-ancestor",
+      "xml": "<hierarchy><node resource-id=\"com.example:id/list\" bounds=\"[0,0][100,200]\"><node visible-to-user=\"false\" bounds=\"[0,0][100,30]\"><node text=\"Phiếu A\" visible-to-user=\"true\" bounds=\"[0,0][100,30]\"></node></node></node></hierarchy>",
+      "display": {
+        "width": 100,
+        "height": 200
+      },
+      "match": "EQ",
+      "inputs": {
+        "containerResourceId": "com.example:id/list",
+        "keyword": "Phiếu A"
+      },
+      "expected": {
+        "container": [
+          0,
+          0,
+          100,
+          200
+        ],
+        "target": null
+      }
+    },
+    {
+      "id": "container-excluded",
+      "xml": "<hierarchy><node resource-id=\"com.example:id/list\" text=\"Phiếu A\" bounds=\"[0,0][100,200]\"></node></hierarchy>",
+      "display": {
+        "width": 100,
+        "height": 200
+      },
+      "match": "EQ",
+      "inputs": {
+        "containerResourceId": "com.example:id/list",
+        "keyword": "Phiếu A"
+      },
+      "expected": {
+        "container": [
+          0,
+          0,
+          100,
+          200
+        ],
+        "target": null
+      }
+    },
+    {
+      "id": "missing-bounds-wrapper",
+      "xml": "<hierarchy><node resource-id=\"com.example:id/list\" bounds=\"[0,0][100,200]\"><node><node text=\"Phiếu A\" bounds=\"[0,0][100,30]\"></node></node></node></hierarchy>",
+      "display": {
+        "width": 100,
+        "height": 200
+      },
+      "match": "EQ",
+      "inputs": {
+        "containerResourceId": "com.example:id/list",
+        "keyword": "Phiếu A"
+      },
+      "expected": {
+        "container": [
+          0,
+          0,
+          100,
+          200
+        ],
+        "target": {
+          "bounds": [
+            0,
+            0,
+            100,
+            30
+          ],
+          "point": [
+            50,
+            15
+          ],
+          "text": "Phiếu A",
+          "contentDescription": ""
+        }
+      }
+    },
+    {
+      "id": "ancestor-clipping",
+      "xml": "<hierarchy><node resource-id=\"com.example:id/list\" bounds=\"[5,5][95,195]\"><node text=\"Phiếu A\" bounds=\"[-10,10][120,100]\"></node></node></hierarchy>",
+      "display": {
+        "width": 100,
+        "height": 200
+      },
+      "match": "EQ",
+      "inputs": {
+        "containerResourceId": "com.example:id/list",
+        "keyword": "Phiếu A"
+      },
+      "expected": {
+        "container": [
+          5,
+          5,
+          95,
+          195
+        ],
+        "target": {
+          "bounds": [
+            5,
+            10,
+            95,
+            100
+          ],
+          "point": [
+            50,
+            55
+          ],
+          "text": "Phiếu A",
+          "contentDescription": ""
+        }
+      }
+    },
+    {
+      "id": "duplicate-container",
+      "xml": "<hierarchy><node resource-id=\"com.example:id/list\" bounds=\"[0,0][100,90]\"></node><node resource-id=\"com.example:id/list\" bounds=\"[0,100][100,190]\"></node></hierarchy>",
+      "display": {
+        "width": 100,
+        "height": 200
+      },
+      "match": "EQ",
+      "inputs": {
+        "containerResourceId": "com.example:id/list",
+        "keyword": "Phiếu A"
+      },
+      "expected": {
+        "error": {
+          "code": "ELEMENT_AMBIGUOUS",
+          "reason": "container_ambiguous"
+        }
       }
     },
     {
       "id": "missing-container",
       "xml": "<hierarchy/>",
-      "display": {"width": 100, "height": 200},
-      "selection": {
-        "container": {
-          "steps": [{"relation": "DESCENDANT", "predicates": [{"attribute": "resourceId", "operator": "EQ", "inputKey": "listId"}]}]
-        },
-        "item": {"steps": [{"relation": "CHILD", "predicates": [{"attribute": "className", "operator": "EQ", "inputKey": "itemClass"}]}]},
-        "conditions": [
-          {"steps": [{"relation": "DESCENDANT", "predicates": [{"attribute": "text", "operator": "EQ", "inputKey": "title"}]}]},
-          {
-            "steps": [
-              {
-                "relation": "DESCENDANT",
-                "predicates": [{"attribute": "contentDescription", "operator": "EQ", "inputKey": "seller"}]
-              }
-            ]
-          }
-        ],
-        "target": {"kind": "SELF"},
-        "matchPolicy": "REQUIRE_UNIQUE"
+      "display": {
+        "width": 100,
+        "height": 200
       },
-      "operands": {"listId": "com.example:id/list", "itemClass": "Card", "title": "Phiếu A", "seller": "Shop One"},
-      "expected": {"error": {"code": "ELEMENT_CONTAINER_NOT_FOUND", "reason": "container_missing"}}
+      "match": "EQ",
+      "inputs": {
+        "containerResourceId": "com.example:id/list",
+        "keyword": "Phiếu A"
+      },
+      "expected": {
+        "error": {
+          "code": "ELEMENT_CONTAINER_NOT_FOUND",
+          "reason": "container_missing"
+        }
+      }
     },
     {
-      "id": "target-missing-no-fallback",
-      "xml": "<hierarchy><node resource-id=\"com.example:id/list\" bounds=\"[0,0][100,200]\"><node class=\"Card\" bounds=\"[0,0][100,90]\"><node text=\"Phiếu A\" bounds=\"[0,0][100,30]\" /><node content-desc=\"Shop One\" bounds=\"[0,30][100,60]\"/></node><node class=\"Card\" bounds=\"[0,100][100,190]\"><node text=\"Phiếu B\" bounds=\"[0,100][100,130]\" /><node content-desc=\"Shop One\" bounds=\"[0,130][100,160]\"/><node class=\"Button\" bounds=\"[10,20][30,40]\"/><node class=\"Button\" bounds=\"[40,20][60,40]\"/></node></node></hierarchy>",
-      "display": {"width": 100, "height": 200},
-      "selection": {
-        "container": {
-          "steps": [{"relation": "DESCENDANT", "predicates": [{"attribute": "resourceId", "operator": "EQ", "inputKey": "listId"}]}]
-        },
-        "item": {"steps": [{"relation": "CHILD", "predicates": [{"attribute": "className", "operator": "EQ", "inputKey": "itemClass"}]}]},
-        "conditions": [
-          {"steps": [{"relation": "DESCENDANT", "predicates": [{"attribute": "text", "operator": "EQ", "inputKey": "title"}]}]},
-          {
-            "steps": [
-              {
-                "relation": "DESCENDANT",
-                "predicates": [{"attribute": "contentDescription", "operator": "EQ", "inputKey": "seller"}]
-              }
-            ]
-          }
+      "id": "hidden-duplicate-container",
+      "xml": "<hierarchy><node resource-id=\"com.example:id/list\" bounds=\"[0,0][100,200]\"><node text=\"Phiếu A\" bounds=\"[0,0][100,30]\"></node></node><node resource-id=\"com.example:id/list\" visible-to-user=\"false\" bounds=\"[0,0][100,200]\"></node></hierarchy>",
+      "display": {
+        "width": 100,
+        "height": 200
+      },
+      "match": "EQ",
+      "inputs": {
+        "containerResourceId": "com.example:id/list",
+        "keyword": "Phiếu A"
+      },
+      "expected": {
+        "container": [
+          0,
+          0,
+          100,
+          200
         ],
         "target": {
-          "kind": "QUERY",
-          "query": {
-            "steps": [{"relation": "DESCENDANT", "predicates": [{"attribute": "className", "operator": "EQ", "inputKey": "buttonClass"}]}]
-          }
-        },
-        "matchPolicy": "REQUIRE_UNIQUE"
-      },
-      "operands": {"listId": "com.example:id/list", "itemClass": "Card", "title": "Phiếu A", "seller": "Shop One", "buttonClass": "Button"},
-      "expected": {"error": {"code": "ELEMENT_TARGET_NOT_FOUND", "reason": "target_missing"}}
-    },
-    {
-      "id": "missing-bound-wrapper",
-      "xml": "<hierarchy><node resource-id=\"com.example:id/list\" bounds=\"[0,0][100,200]\"><node class=\"Wrapper\"><node class=\"Card\" bounds=\"[0,0][100,90]\"><node text=\"Phiếu A\" bounds=\"[0,0][100,30]\" /><node content-desc=\"Shop One\" bounds=\"[0,30][100,60]\"/></node></node></node></hierarchy>",
-      "display": {"width": 100, "height": 200},
-      "selection": {
-        "container": {
-          "steps": [{"relation": "DESCENDANT", "predicates": [{"attribute": "resourceId", "operator": "EQ", "inputKey": "listId"}]}]
-        },
-        "item": {
-          "steps": [
-            {"relation": "CHILD", "predicates": [{"attribute": "className", "operator": "EQ", "inputKey": "wrapperClass"}]},
-            {"relation": "CHILD", "predicates": [{"attribute": "className", "operator": "EQ", "inputKey": "itemClass"}]}
-          ]
-        },
-        "conditions": [
-          {"steps": [{"relation": "DESCENDANT", "predicates": [{"attribute": "text", "operator": "EQ", "inputKey": "title"}]}]},
-          {
-            "steps": [
-              {
-                "relation": "DESCENDANT",
-                "predicates": [{"attribute": "contentDescription", "operator": "EQ", "inputKey": "seller"}]
-              }
-            ]
-          }
-        ],
-        "target": {"kind": "SELF"},
-        "matchPolicy": "REQUIRE_UNIQUE"
-      },
-      "operands": {"listId": "com.example:id/list", "itemClass": "Card", "title": "Phiếu A", "seller": "Shop One", "wrapperClass": "Wrapper"},
-      "expected": {
-        "container": [0, 0, 100, 200],
-        "target": {"bounds": [0, 0, 100, 90], "point": [50, 45], "text": "", "contentDescription": ""}
-      }
-    },
-    {
-      "id": "deduplicated-paths",
-      "xml": "<hierarchy><node resource-id=\"com.example:id/list\" bounds=\"[0,0][100,200]\"><node class=\"Card\" bounds=\"[0,0][100,90]\"><node text=\"Phiếu A\" bounds=\"[0,0][100,30]\" /><node content-desc=\"Shop One\" bounds=\"[0,30][100,60]\"/><node class=\"Box\" bounds=\"[0,0][100,90]\"><node class=\"Box\" bounds=\"[0,0][100,90]\"><node class=\"Button\" text=\"Go\" bounds=\"[10,20][30,40]\"/></node></node></node></node></hierarchy>",
-      "display": {"width": 100, "height": 200},
-      "selection": {
-        "container": {
-          "steps": [{"relation": "DESCENDANT", "predicates": [{"attribute": "resourceId", "operator": "EQ", "inputKey": "listId"}]}]
-        },
-        "item": {"steps": [{"relation": "CHILD", "predicates": [{"attribute": "className", "operator": "EQ", "inputKey": "itemClass"}]}]},
-        "conditions": [
-          {"steps": [{"relation": "DESCENDANT", "predicates": [{"attribute": "text", "operator": "EQ", "inputKey": "title"}]}]},
-          {
-            "steps": [
-              {
-                "relation": "DESCENDANT",
-                "predicates": [{"attribute": "contentDescription", "operator": "EQ", "inputKey": "seller"}]
-              }
-            ]
-          }
-        ],
-        "target": {
-          "kind": "QUERY",
-          "query": {
-            "steps": [
-              {"relation": "DESCENDANT", "predicates": [{"attribute": "className", "operator": "EQ", "inputKey": "boxClass"}]},
-              {"relation": "DESCENDANT", "predicates": [{"attribute": "className", "operator": "EQ", "inputKey": "buttonClass"}]}
-            ]
-          }
-        },
-        "matchPolicy": "REQUIRE_UNIQUE"
-      },
-      "operands": {
-        "listId": "com.example:id/list",
-        "itemClass": "Card",
-        "title": "Phiếu A",
-        "seller": "Shop One",
-        "buttonClass": "Button",
-        "boxClass": "Box"
-      },
-      "expected": {
-        "container": [0, 0, 100, 200],
-        "target": {"bounds": [10, 20, 30, 40], "point": [20, 30], "text": "Go", "contentDescription": ""}
-      }
-    },
-    {
-      "id": "ancestor-clipping",
-      "xml": "<hierarchy><node resource-id=\"com.example:id/list\" bounds=\"[5,5][95,195]\"><node class=\"Card\" bounds=\"[-10,10][120,100]\"><node text=\"Phiếu A\" bounds=\"[0,10][100,30]\"/><node content-desc=\"Shop One\" bounds=\"[0,30][100,60]\"/></node></node></hierarchy>",
-      "display": {"width": 100, "height": 200},
-      "selection": {
-        "container": {
-          "steps": [{"relation": "DESCENDANT", "predicates": [{"attribute": "resourceId", "operator": "EQ", "inputKey": "listId"}]}]
-        },
-        "item": {"steps": [{"relation": "CHILD", "predicates": [{"attribute": "className", "operator": "EQ", "inputKey": "itemClass"}]}]},
-        "conditions": [
-          {"steps": [{"relation": "DESCENDANT", "predicates": [{"attribute": "text", "operator": "EQ", "inputKey": "title"}]}]},
-          {
-            "steps": [
-              {
-                "relation": "DESCENDANT",
-                "predicates": [{"attribute": "contentDescription", "operator": "EQ", "inputKey": "seller"}]
-              }
-            ]
-          }
-        ],
-        "target": {"kind": "SELF"},
-        "matchPolicy": "REQUIRE_UNIQUE"
-      },
-      "operands": {"listId": "com.example:id/list", "itemClass": "Card", "title": "Phiếu A", "seller": "Shop One"},
-      "expected": {
-        "container": [5, 5, 95, 195],
-        "target": {"bounds": [5, 10, 95, 100], "point": [50, 55], "text": "", "contentDescription": ""}
-      }
-    },
-    {
-      "id": "empty-ancestor",
-      "xml": "<hierarchy><node resource-id=\"com.example:id/list\" bounds=\"[0,0][100,200]\"><node bounds=\"[0,0][0,0]\"><node class=\"Card\" bounds=\"[0,0][100,90]\"><node text=\"Phiếu A\" bounds=\"[0,0][100,30]\" /><node content-desc=\"Shop One\" bounds=\"[0,30][100,60]\"/></node></node></node></hierarchy>",
-      "display": {"width": 100, "height": 200},
-      "selection": {
-        "container": {
-          "steps": [{"relation": "DESCENDANT", "predicates": [{"attribute": "resourceId", "operator": "EQ", "inputKey": "listId"}]}]
-        },
-        "item": {"steps": [{"relation": "DESCENDANT", "predicates": [{"attribute": "className", "operator": "EQ", "inputKey": "itemClass"}]}]},
-        "conditions": [
-          {"steps": [{"relation": "DESCENDANT", "predicates": [{"attribute": "text", "operator": "EQ", "inputKey": "title"}]}]},
-          {
-            "steps": [
-              {
-                "relation": "DESCENDANT",
-                "predicates": [{"attribute": "contentDescription", "operator": "EQ", "inputKey": "seller"}]
-              }
-            ]
-          }
-        ],
-        "target": {"kind": "SELF"},
-        "matchPolicy": "REQUIRE_UNIQUE"
-      },
-      "operands": {"listId": "com.example:id/list", "itemClass": "Card", "title": "Phiếu A", "seller": "Shop One"},
-      "expected": {"container": [0, 0, 100, 200], "target": null}
-    },
-    {
-      "id": "hidden-ancestor",
-      "xml": "<hierarchy><node resource-id=\"com.example:id/list\" bounds=\"[0,0][100,200]\"><node visible-to-user=\"false\"><node class=\"Card\" bounds=\"[0,0][100,90]\"><node text=\"Phiếu A\" bounds=\"[0,0][100,30]\" visible-to-user=\"true\"/><node content-desc=\"Shop One\" bounds=\"[0,30][100,60]\"/></node></node></node></hierarchy>",
-      "display": {"width": 100, "height": 200},
-      "selection": {
-        "container": {
-          "steps": [{"relation": "DESCENDANT", "predicates": [{"attribute": "resourceId", "operator": "EQ", "inputKey": "listId"}]}]
-        },
-        "item": {"steps": [{"relation": "DESCENDANT", "predicates": [{"attribute": "className", "operator": "EQ", "inputKey": "itemClass"}]}]},
-        "conditions": [
-          {"steps": [{"relation": "DESCENDANT", "predicates": [{"attribute": "text", "operator": "EQ", "inputKey": "title"}]}]},
-          {
-            "steps": [
-              {
-                "relation": "DESCENDANT",
-                "predicates": [{"attribute": "contentDescription", "operator": "EQ", "inputKey": "seller"}]
-              }
-            ]
-          }
-        ],
-        "target": {"kind": "SELF"},
-        "matchPolicy": "REQUIRE_UNIQUE"
-      },
-      "operands": {"listId": "com.example:id/list", "itemClass": "Card", "title": "Phiếu A", "seller": "Shop One"},
-      "expected": {"container": [0, 0, 100, 200], "target": null}
-    },
-    {
-      "id": "unicode-text-operators",
-      "xml": "<hierarchy><node resource-id=\"com.example:id/list\" bounds=\"[0,0][100,200]\"><node class=\"Card\" bounds=\"[0,0][100,90]\"><node text=\"Phiếu A\" bounds=\"[0,0][100,30]\" /><node content-desc=\"Shop One\" bounds=\"[0,30][100,60]\"/></node></node></hierarchy>",
-      "display": {"width": 100, "height": 200},
-      "selection": {
-        "container": {
-          "steps": [{"relation": "DESCENDANT", "predicates": [{"attribute": "resourceId", "operator": "EQ", "inputKey": "listId"}]}]
-        },
-        "item": {"steps": [{"relation": "CHILD", "predicates": [{"attribute": "className", "operator": "EQ", "inputKey": "itemClass"}]}]},
-        "conditions": [
-          {
-            "steps": [{"relation": "DESCENDANT", "predicates": [{"attribute": "text", "operator": "STARTS_WITH", "inputKey": "title"}, {"attribute": "text", "operator": "CONTAINS", "inputKey": "middle"}]}]
-          },
-          {
-            "steps": [
-              {
-                "relation": "DESCENDANT",
-                "predicates": [{"attribute": "contentDescription", "operator": "ENDS_WITH", "inputKey": "seller"}]
-              }
-            ]
-          }
-        ],
-        "target": {"kind": "SELF"},
-        "matchPolicy": "REQUIRE_UNIQUE"
-      },
-      "operands": {"listId": "com.example:id/list", "itemClass": "Card", "title": "Phiếu", "seller": "One", "middle": "ếu"},
-      "expected": {
-        "container": [0, 0, 100, 200],
-        "target": {"bounds": [0, 0, 100, 90], "point": [50, 45], "text": "", "contentDescription": ""}
+          "bounds": [
+            0,
+            0,
+            100,
+            30
+          ],
+          "point": [
+            50,
+            15
+          ],
+          "text": "Phiếu A",
+          "contentDescription": ""
+        }
       }
     }
   ]

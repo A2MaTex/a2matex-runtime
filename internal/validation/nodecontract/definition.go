@@ -1,7 +1,6 @@
 package nodecontract
 
 import (
-	"context"
 	"encoding/json"
 	"slices"
 
@@ -21,11 +20,6 @@ func (r *Registry) inputField(nodeType string, config ir.Object, name string) (c
 	definition, known := r.catalog[nodeType]
 	if !known {
 		return compiledField{}, false
-	}
-	if nodeType == constants.FindElementNodeType {
-		config, valid := findConfig(context.Background(), config)
-		predicate, known := config.Operands[name]
-		return findInput(predicate), valid && known
 	}
 	if modes := targetingInputs[nodeType]; modes != nil {
 		field, ok := modes[bindingString(config[targetModeField])][name]
@@ -62,7 +56,7 @@ func (r *Registry) Input(nodeType string, config ir.Object, name string) (InputC
 		return InputContract{}, false
 	}
 	required := slices.Contains(r.catalog[nodeType].InputSchema.Required, name)
-	if nodeType == constants.FindElementNodeType || targetingInputs[nodeType] != nil || (nodeType == switchType && name != "value") {
+	if targetingInputs[nodeType] != nil || (nodeType == switchType && name != "value") {
 		required = true
 	}
 	return InputContract{Schema: cloneFieldSchema(field.FieldSchema), Required: required,
@@ -70,11 +64,6 @@ func (r *Registry) Input(nodeType string, config ir.Object, name string) (InputC
 }
 
 func (r *Registry) ValidInputValue(nodeType string, config ir.Object, name string, value json.RawMessage) bool {
-	if nodeType == constants.FindElementNodeType {
-		parsed, valid := findConfig(context.Background(), config)
-		predicate, known := parsed.Operands[name]
-		return valid && known && elementquery.ValidOperand(predicate, value)
-	}
 	field, known := r.inputField(nodeType, config, name)
-	return known && validValue(value, field)
+	return known && validValue(value, field) && (nodeType != constants.FindElementNodeType || elementquery.ValidFindInput(value))
 }

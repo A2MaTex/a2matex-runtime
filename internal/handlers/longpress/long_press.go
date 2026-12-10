@@ -4,8 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"regexp"
 
+	"github.com/A2MaTex/a2matex-runtime/internal/execution/ir"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/registry"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/targeting"
 	"github.com/A2MaTex/a2matex-runtime/internal/platform/adb"
@@ -28,8 +28,6 @@ type target struct {
 	selectorID string
 	command    adb.LongPressCommand
 }
-
-var selectorIDPattern = regexp.MustCompile(constants.AndroidSelectorIDPattern)
 
 func NewLongPress(device LongPressDevice) *LongPress {
 	return &LongPress{device: device}
@@ -84,9 +82,10 @@ func readTarget(call registry.Invocation) (target, error) {
 		xKey, yKey = "xPercent", "yPercent"
 		limit = constants.MaxAndroidScreenPercent
 	case constants.AndroidTargetSelector:
-		if len(call.Inputs) != 2 || json.Unmarshal(call.Inputs["selector_id"], &value.selectorID) != nil ||
-			!selectorIDPattern.MatchString(value.selectorID) {
-			return target{}, invalidInput("SELECTOR_ID requires only selector_id as a full Android resource ID and durationMs")
+		var valid bool
+		value.selectorID, valid = ir.DecodeScalarString(call.Inputs["selector_id"])
+		if len(call.Inputs) != 2 || !valid || value.selectorID == "" {
+			return target{}, invalidInput("SELECTOR_ID requires only selector_id as a nonempty Android resource ID and durationMs")
 		}
 		return value, nil
 	default:

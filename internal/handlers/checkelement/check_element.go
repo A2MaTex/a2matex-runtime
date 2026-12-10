@@ -6,9 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
-	"regexp"
 	"time"
 
+	"github.com/A2MaTex/a2matex-runtime/internal/execution/ir"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/registry"
 	"github.com/A2MaTex/a2matex-runtime/internal/platform/adb"
 	"github.com/A2MaTex/a2matex-runtime/pkg/constants"
@@ -22,8 +22,6 @@ type Querier interface {
 type CheckElement struct{ querier Querier }
 
 func NewCheckElement(querier Querier) *CheckElement { return &CheckElement{querier: querier} }
-
-var selectorID = regexp.MustCompile(constants.AndroidSelectorIDPattern)
 
 func (h *CheckElement) Invoke(ctx context.Context, call registry.Invocation) (map[string]any, error) {
 	enteredAt := time.Now()
@@ -111,19 +109,19 @@ func parseInputs(call registry.Invocation) (string, time.Duration, error) {
 			return invalid("unexpected_input_fields", "Check Element accepts only selector_id and optional waitMs")
 		}
 	}
-	var selector *string
-	if json.Unmarshal(call.Inputs["selector_id"], &selector) != nil || selector == nil || !selectorID.MatchString(*selector) {
-		return invalid("invalid_selector_id", "Provide a full Android resource ID for Check Element")
+	selector, valid := ir.DecodeScalarString(call.Inputs["selector_id"])
+	if !valid || selector == "" {
+		return invalid("invalid_selector_id", "Provide a nonempty Android resource ID for Check Element")
 	}
 	raw, present := call.Inputs["waitMs"]
 	if !present {
-		return *selector, 0, nil
+		return selector, 0, nil
 	}
 	var wait *float64
 	if json.Unmarshal(raw, &wait) != nil || wait == nil || *wait < 0 || *wait > constants.MaxAndroidElementWaitMS || math.Trunc(*wait) != *wait {
 		return invalid("invalid_wait_duration", "Check Element requires waitMs to be an integer from 0 to 300000")
 	}
-	return *selector, time.Duration(*wait) * time.Millisecond, nil
+	return selector, time.Duration(*wait) * time.Millisecond, nil
 }
 
 func attemptError(ctx context.Context) error {

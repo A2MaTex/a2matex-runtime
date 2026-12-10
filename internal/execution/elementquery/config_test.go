@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/ir"
-	"github.com/A2MaTex/a2matex-runtime/pkg/constants"
 )
 
 func TestFindConfigStrictShapeAndSharedLimits(t *testing.T) {
@@ -51,15 +50,5 @@ func TestFindConfigStrictShapeAndSharedLimits(t *testing.T) {
 	cancel()
 	if _, _, err := DecodeConfig(ctx, nil); err != context.Canceled {
 		t.Fatal(err)
-	}
-	// Key spelling is independent of ordinary workflow-input names.
-	raw := fixture.RuntimeIR["base"].Nodes[1].Config
-	var container Query
-	json.Unmarshal(raw["container"], &container)
-	container.Steps[0].Predicates[0].InputKey = "list_id"
-	raw["container"], _ = json.Marshal(container)
-	parsed, issues, err := DecodeConfig(t.Context(), raw)
-	if err != nil || len(issues) > 0 || parsed.Operands["list_id"].Attribute != constants.ElementResourceID {
-		t.Fatal(parsed, issues, err)
 	}
 }

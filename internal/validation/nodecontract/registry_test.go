@@ -211,8 +211,8 @@ func TestElementQueryInstalledContracts(t *testing.T) {
 		t.Fatalf("Check Element metadata: %+v", check)
 	}
 	node := r.catalog["android.read_text"]
-	if len(node.BindingKinds) != 5 || node.InputSchema.Properties["selector_id"].Pattern != constants.AndroidSelectorIDCatalogPattern {
-		t.Fatal("Backend binding/pattern metadata changed")
+	if len(node.BindingKinds) != 5 || node.InputSchema.Properties["selector_id"].Pattern != "" || node.InputSchema.Properties["selector_id"].MinLength == nil || *node.InputSchema.Properties["selector_id"].MinLength != 1 {
+		t.Fatal("Backend resource-ID metadata changed")
 	}
 	for _, tc := range []struct {
 		id    string
@@ -220,8 +220,8 @@ func TestElementQueryInstalledContracts(t *testing.T) {
 	}{
 		{"com.example:id/balance", true}, {"ứng.dụng:id/tiền", true},
 		{"com.example:id/a\u0085b", true}, // NEL is not ECMAScript whitespace.
-		{"com.example:id/a b", false}, {"com.example:id/a\u00a0b", false},
-		{"com.example:id/a\ufeffb", false}, {"com.example:id/a\u2028b", false},
+		{"homeLazyColumn", true}, {"com.example:id/a b", true}, {"com.example:id/a\u00a0b", true},
+		{"com.example:id/a\ufeffb", true}, {"com.example:id/a\u2028b", true}, {"", false},
 	} {
 		raw, _ := json.Marshal(tc.id)
 		for _, kind := range []string{"android.read_text", "android.check_element"} {
@@ -232,21 +232,34 @@ func TestElementQueryInstalledContracts(t *testing.T) {
 	}
 }
 
-func TestInstalledFindMarkerAndDynamicFields(t *testing.T) {
+func TestInstalledFindStaticInputs(t *testing.T) {
 	r, err := NewDefaultRegistry()
 	if err != nil {
 		t.Fatal(err)
 	}
 	node := r.catalog[constants.FindElementNodeType]
 	if !validFindDefinition(node) {
-		t.Fatal("Backend marker rejected")
+		t.Fatal("Backend static input definition rejected")
 	}
-	for _, raw := range []string{`null`, `{}`, `{"selectorOperand":{"bindingKeyFrom":[],"valueTypeFrom":"predicate.attribute","bindingKinds":[]}}`} {
-		copy := node
-		copy.InputSchema.DynamicInputs = nil
-		json.Unmarshal([]byte(raw), &copy.InputSchema.DynamicInputs)
-		if validFindDefinition(copy) {
-			t.Fatal("corrupt system marker accepted")
+	for _, name := range []string{"containerResourceId", "keyword"} {
+		field, known := r.Input(constants.FindElementNodeType, nil, name)
+		if !known || !field.Required || field.Schema.Type != FieldTypeString || len(field.Sources) != 5 {
+			t.Fatal(name, field)
 		}
+		for _, value := range []string{`"homeLazyColumn"`, `"Việt 😀"`} {
+			if !r.ValidInputValue(constants.FindElementNodeType, nil, name, json.RawMessage(value)) {
+				t.Fatal(name, value)
+			}
+		}
+		for _, value := range []string{`""`, `"\ud800"`, `null`, `true`} {
+			if r.ValidInputValue(constants.FindElementNodeType, nil, name, json.RawMessage(value)) {
+				t.Fatal("invalid input accepted", name, value)
+			}
+		}
+	}
+	copy := node
+	copy.InputSchema.DynamicInputs = map[string]json.RawMessage{"selectorOperand": json.RawMessage(`{}`)}
+	if validFindDefinition(copy) {
+		t.Fatal("old dynamic marker accepted")
 	}
 }

@@ -147,18 +147,18 @@
     "paths": [["bindings", "x", "value"]]
   },
   {
-    "name": "invalid selector",
+    "name": "unqualified selector",
     "type": "android.tap",
     "config": { "targetMode": "SELECTOR_ID" },
-    "bindings": { "selector_id": { "kind": "LITERAL", "value": "login" } },
-    "paths": [["bindings", "selector_id", "value"]]
+    "bindings": { "selector_id": { "kind": "LITERAL", "value": "homeLazyColumn" } },
+    "paths": []
   },
   {
-    "name": "invalid selector whitespace",
+    "name": "exact resource ID preserves whitespace",
     "type": "android.tap",
     "config": { "targetMode": "SELECTOR_ID" },
     "bindings": { "selector_id": { "kind": "LITERAL", "value": "com.example:id/log in" } },
-    "paths": [["bindings", "selector_id", "value"]]
+    "paths": []
   },
   {
     "name": "malformed output selector",
@@ -230,5 +230,13 @@
   {"name": "Screenshot rejects selector mode", "type": "android.screenshot", "config": {"targetMode": "SELECTOR_ID"}, "bindings": {}, "paths": [["config", "targetMode"]]},
   {"name": "android.tap rejects FULL_SCREEN", "type": "android.tap", "config": {"targetMode": "FULL_SCREEN"}, "bindings": {}, "paths": [["config", "targetMode"]]},
   {"name": "android.swipe rejects FULL_SCREEN", "type": "android.swipe", "config": {"targetMode": "FULL_SCREEN"}, "bindings": {}, "paths": [["config", "targetMode"]]},
-  {"name": "android.long_press rejects FULL_SCREEN", "type": "android.long_press", "config": {"targetMode": "FULL_SCREEN"}, "bindings": {}, "paths": [["config", "targetMode"]]}
+  {"name": "android.long_press rejects FULL_SCREEN", "type": "android.long_press", "config": {"targetMode": "FULL_SCREEN"}, "bindings": {}, "paths": [["config", "targetMode"]]},
+  {"name": "android.tap unqualified resource ID", "type": "android.tap", "config": {"targetMode": "SELECTOR_ID"}, "bindings": {"selector_id": {"kind": "LITERAL", "value": "homeLazyColumn"}}, "paths": []},
+  {"name": "android.tap raw Unicode resource ID", "type": "android.tap", "config": {"targetMode": "SELECTOR_ID"}, "bindings": {"selector_id": {"kind": "LITERAL", "value": "  Tiếng Việt 🐱  "}}, "paths": []},
+  {"name": "android.tap empty resource ID", "type": "android.tap", "config": {"targetMode": "SELECTOR_ID"}, "bindings": {"selector_id": {"kind": "LITERAL", "value": ""}}, "paths": [["bindings", "selector_id", "value"]]},
+  {"name": "android.tap wrong type resource ID", "type": "android.tap", "config": {"targetMode": "SELECTOR_ID"}, "bindings": {"selector_id": {"kind": "LITERAL", "value": false}}, "paths": [["bindings", "selector_id", "value"]]},
+  {"name": "android.long_press unqualified resource ID", "type": "android.long_press", "config": {"targetMode": "SELECTOR_ID"}, "bindings": {"selector_id": {"kind": "LITERAL", "value": "homeLazyColumn"}, "durationMs": {"kind": "LITERAL", "value": 500}}, "paths": []},
+  {"name": "android.long_press raw Unicode resource ID", "type": "android.long_press", "config": {"targetMode": "SELECTOR_ID"}, "bindings": {"selector_id": {"kind": "LITERAL", "value": "  Tiếng Việt 🐱  "}, "durationMs": {"kind": "LITERAL", "value": 500}}, "paths": []},
+  {"name": "android.long_press empty resource ID", "type": "android.long_press", "config": {"targetMode": "SELECTOR_ID"}, "bindings": {"selector_id": {"kind": "LITERAL", "value": ""}, "durationMs": {"kind": "LITERAL", "value": 500}}, "paths": [["bindings", "selector_id", "value"]]},
+  {"name": "android.long_press wrong type resource ID", "type": "android.long_press", "config": {"targetMode": "SELECTOR_ID"}, "bindings": {"selector_id": {"kind": "LITERAL", "value": false}, "durationMs": {"kind": "LITERAL", "value": 500}}, "paths": [["bindings", "selector_id", "value"]]}
 ]

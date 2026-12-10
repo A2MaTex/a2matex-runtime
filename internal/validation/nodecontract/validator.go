@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"unicode/utf16"
 
+	"github.com/A2MaTex/a2matex-runtime/internal/execution/ir"
 	"github.com/A2MaTex/a2matex-runtime/internal/validation"
 	"github.com/A2MaTex/a2matex-runtime/pkg/constants"
 )
@@ -119,8 +120,8 @@ func validValue(raw json.RawMessage, schema compiledField) bool {
 	}
 	switch schema.Type {
 	case FieldTypeString:
-		var value string
-		if json.Unmarshal(raw, &value) != nil {
+		value, ok := ir.DecodeScalarString(raw)
+		if !ok {
 			return false
 		}
 		length := len(utf16.Encode([]rune(value)))

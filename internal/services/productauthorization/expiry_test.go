@@ -475,7 +475,7 @@ func TestHardExpiryCancelsActiveFindSearch(t *testing.T) {
 		if err := json.Unmarshal(data, &fixture); err != nil {
 			t.Fatal(err)
 		}
-		call := registry.Invocation{ADBSerial: "device-a", Config: fixture.RuntimeIR["base"].Nodes[1].Config, Inputs: map[string]json.RawMessage{"listId": json.RawMessage(`"example:id/list"`), "itemClass": json.RawMessage(`"Card"`), "title": json.RawMessage(`"A"`)}}
+		call := registry.Invocation{ADBSerial: "device-a", Config: fixture.RuntimeIR["base"].Nodes[1].Config, Inputs: map[string]json.RawMessage{"containerResourceId": json.RawMessage(`"example:id/list"`), "keyword": json.RawMessage(`"A"`)}}
 		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 		defer cancel()
 		entered, finished := make(chan struct{}), make(chan error, 1)

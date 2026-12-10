@@ -25,7 +25,7 @@ func TestFindElementBackendParity(t *testing.T) {
 			ID, Graph string
 			Patches   []struct {
 				Path   []any
-				Value  any
+				Value  json.RawMessage
 				Remove bool
 			}
 			ExpectedDiagnostics []struct {
@@ -75,7 +75,10 @@ func TestFindElementBackendParity(t *testing.T) {
 						path[i] = "inputs"
 					}
 				}
-				value := patch.Value
+				var value any
+				if err := json.Unmarshal(patch.Value, &value); err != nil && !patch.Remove {
+					t.Fatal(err)
+				}
 				if binding, ok := value.(map[string]any); ok && binding["kind"] != nil {
 					copy := make(map[string]any)
 					for k, v := range binding {
@@ -159,7 +162,7 @@ func TestFindAdmissionVersionAndRuntimeInfoInventory(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		checked, err := validator.Validate(t.Context(), compiled.RuntimeIR, []json.RawMessage{json.RawMessage(`{"productTitle":"Coupon A","listId":"example:id/list","itemClass":"Card"}`)})
+		checked, err := validator.Validate(t.Context(), compiled.RuntimeIR, []json.RawMessage{json.RawMessage(`{"productTitle":"Coupon A","containerResourceId":"example:id/list"}`)})
 		if err != nil || (checked.Validation.Status == validation.StatusValid) != (version == "0.4.0") {
 			t.Fatal(version, checked.Validation, err)
 		}

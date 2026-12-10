@@ -18,11 +18,11 @@ import (
 )
 
 type matchVector struct {
-	ID, XML   string
-	Display   struct{ Width, Height int }
-	Selection elementquery.Selection
-	Operands  map[string]json.RawMessage
-	Expected  struct {
+	ID, XML  string
+	Display  struct{ Width, Height int }
+	Match    string
+	Inputs   map[string]json.RawMessage
+	Expected struct {
 		Container [4]int
 		Target    *struct {
 			Bounds                   [4]int
@@ -56,7 +56,7 @@ func TestHierarchyMatcherPortableVectors(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			matcher, err := elementquery.NewMatcher(t.Context(), tc.Selection, tc.Operands)
+			matcher, err := elementquery.NewMatcher(t.Context(), tc.Match, tc.Inputs)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -142,57 +142,6 @@ func TestSnapshotAttributesAndCompatibility(t *testing.T) {
 	}
 }
 
-func TestMatcherBooleanAndMissingAttributeSemantics(t *testing.T) {
-	base := matchVectors(t)[0]
-	for _, attribute := range []string{constants.ElementEnabled, constants.ElementClickable, constants.ElementLongClickable, constants.ElementCheckable, constants.ElementChecked, constants.ElementSelected, constants.ElementScrollable, constants.ElementClassName, constants.ElementPackageName, constants.ElementResourceID, constants.ElementText, constants.ElementContentDescription} {
-		t.Run(attribute, func(t *testing.T) {
-			selection := base.Selection
-			selection.Conditions = []elementquery.Query{{Steps: []elementquery.Step{{Relation: constants.ElementRelationSelf, Predicates: []elementquery.Predicate{{Attribute: attribute, Operator: constants.ElementOperatorEqual, InputKey: "state"}}}}}}
-			operands := map[string]json.RawMessage{"listId": base.Operands["listId"], "itemClass": base.Operands["itemClass"]}
-			xmlAttribute := map[string]string{constants.ElementLongClickable: "long-clickable", constants.ElementClassName: "class", constants.ElementPackageName: "package", constants.ElementResourceID: "resource-id", constants.ElementContentDescription: "content-desc"}[attribute]
-			if xmlAttribute == "" {
-				xmlAttribute = attribute
-			}
-			boolean := attribute != constants.ElementClassName && attribute != constants.ElementPackageName && attribute != constants.ElementResourceID && attribute != constants.ElementText && attribute != constants.ElementContentDescription
-			operands["state"] = json.RawMessage(`""`)
-			value := ""
-			if boolean {
-				operands["state"] = json.RawMessage(`false`)
-				value = "false"
-			}
-			// Use resource ID, not class, to identify the item, so class presence can be tested.
-			selection.Item.Steps[0].Predicates[0].Attribute = constants.ElementResourceID
-			operands["itemClass"] = json.RawMessage(`"example:id/item"`)
-			if attribute == constants.ElementResourceID {
-				operands["state"] = json.RawMessage(`"example:id/item"`)
-			}
-			matcher, err := elementquery.NewMatcher(t.Context(), selection, operands)
-			if err != nil {
-				t.Fatal(err)
-			}
-			for _, present := range []bool{false, true} {
-				extra := ""
-				if present && attribute != constants.ElementResourceID {
-					extra = fmt.Sprintf(` %s="%s"`, xmlAttribute, value)
-				}
-				data := `<hierarchy><node resource-id="com.example:id/list" bounds="[0,0][100,200]"><node resource-id="example:id/item" bounds="[0,0][100,90]"` + extra + `/></node></hierarchy>`
-				view, err := ParseHierarchySnapshot(t.Context(), []byte(data))
-				if err != nil {
-					t.Fatal(err)
-				}
-				got, err := matcher.Match(t.Context(), view, image.Rect(0, 0, 100, 200))
-				if err != nil {
-					t.Fatal(err)
-				}
-				want := present || (!boolean && attribute != constants.ElementClassName && attribute != constants.ElementPackageName)
-				if (got.Target != nil) != want {
-					t.Fatalf("present=%v target=%+v", present, got.Target)
-				}
-			}
-		})
-	}
-}
-
 // Cancel a real context at a deterministic CPU checkpoint, without timer races.
 type checkedContext struct {
 	context.Context
@@ -220,12 +169,11 @@ func TestMatcherIsolationCancellationAndGeometry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	matcher, err := elementquery.NewMatcher(t.Context(), tc.Selection, tc.Operands)
+	matcher, err := elementquery.NewMatcher(t.Context(), tc.Match, tc.Inputs)
 	if err != nil {
 		t.Fatal(err)
 	}
-	tc.Operands["title"][1] = 'X'
-	tc.Selection.Conditions[0].Steps[0].Predicates[0].Attribute = "not-an-attribute"
+	tc.Inputs["keyword"][1] = 'X'
 	var wg sync.WaitGroup
 	for i := range 8 {
 		wg.Go(func() {
@@ -251,7 +199,7 @@ func TestMatcherIsolationCancellationAndGeometry(t *testing.T) {
 	if snapshot, err := ParseHierarchySnapshot(cancelledAfter(t, 3), []byte(tc.XML)); snapshot != nil || !errors.Is(err, context.Canceled) {
 		t.Fatal(snapshot, err)
 	}
-	if got, err := matcher.Match(cancelledAfter(t, 8), view, image.Rect(0, 0, 100, 200)); got != (elementquery.Result{}) || !errors.Is(err, context.Canceled) {
+	if got, err := matcher.Match(cancelledAfter(t, 4), view, image.Rect(0, 0, 100, 200)); got != (elementquery.Result{}) || !errors.Is(err, context.Canceled) {
 		t.Fatal(got, err)
 	}
 	expired, cancel := context.WithDeadline(t.Context(), time.Unix(0, 0))
@@ -286,20 +234,15 @@ func TestMatcherIsolationCancellationAndGeometry(t *testing.T) {
 
 func deepMatcherView(t testing.TB, depth int) (*elementquery.Matcher, *elementquery.Snapshot) {
 	t.Helper()
-	tc := matchVectors(t)[0]
-	tc.Selection.Target = elementquery.TargetSelection{Kind: constants.ElementTargetQuery, Query: &elementquery.Query{Steps: []elementquery.Step{
-		{Relation: constants.ElementRelationDescendant, Predicates: []elementquery.Predicate{{Attribute: constants.ElementClassName, Operator: constants.ElementOperatorEqual, InputKey: "box"}}},
-		{Relation: constants.ElementRelationDescendant, Predicates: []elementquery.Predicate{{Attribute: constants.ElementClassName, Operator: constants.ElementOperatorEqual, InputKey: "button"}}},
-	}}}
-	tc.Operands["box"] = json.RawMessage(`"Box"`)
-	tc.Operands["button"] = json.RawMessage(`"Button"`)
-	nested := strings.Repeat(`<node class="Box" bounds="[0,0][100,90]">`, depth) + `<node class="Button" bounds="[10,20][30,40]"/>` + strings.Repeat(`</node>`, depth)
-	data := strings.Replace(tc.XML, `</node></node></hierarchy>`, nested+`</node></node></hierarchy>`, 1)
+	data := `<hierarchy><node resource-id="homeLazyColumn" bounds="[0,0][100,200]">` +
+		strings.Repeat(`<node text="Phiếu A" bounds="[0,0][100,90]">`, depth) +
+		`<node text="Phiếu A" bounds="[10,20][30,40]"/>` + strings.Repeat(`</node>`, depth) + `</node></hierarchy>`
 	view, err := ParseHierarchySnapshot(context.Background(), []byte(data))
 	if err != nil {
 		t.Fatal(err)
 	}
-	matcher, err := elementquery.NewMatcher(context.Background(), tc.Selection, tc.Operands)
+	matcher, err := elementquery.NewMatcher(context.Background(), constants.ElementOperatorEqual,
+		map[string]json.RawMessage{"containerResourceId": json.RawMessage(`"homeLazyColumn"`), "keyword": json.RawMessage(`"Phiếu A"`)})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -47,6 +47,8 @@ func TestTapModes(t *testing.T) {
 		{"percentage rounding", constants.AndroidTargetPercent, `{"xPercent":50.0,"yPercent":25}`, adb.TapCommand{X: 540, Y: 480}, []string{"display " + serial, "tap " + serial}},
 		{"percentage endpoints", constants.AndroidTargetPercent, `{"xPercent":0,"yPercent":100}`, adb.TapCommand{X: 0, Y: 1919}, []string{"display " + serial, "tap " + serial}},
 		{"selector", constants.AndroidTargetSelector, `{"selector_id":"example:id/view"}`, adb.TapCommand{X: 42, Y: 23}, []string{"selector " + serial + " example:id/view", "tap " + serial}},
+		{"unqualified selector", constants.AndroidTargetSelector, `{"selector_id":"homeLazyColumn"}`, adb.TapCommand{X: 42, Y: 23}, []string{"selector " + serial + " homeLazyColumn", "tap " + serial}},
+		{"exact Unicode selector", constants.AndroidTargetSelector, `{"selector_id":"  Tiếng Việt 🐱  "}`, adb.TapCommand{X: 42, Y: 23}, []string{"selector " + serial + "   Tiếng Việt 🐱  ", "tap " + serial}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			device := tapDevice{size: adb.DisplaySize{Width: 1080, Height: 1920}}
@@ -68,8 +70,8 @@ func TestTapRejectsInvalidTargetsWithoutDeviceCalls(t *testing.T) {
 		{"numeric string", constants.AndroidTargetPixels, `{"x":"1","y":2}`},
 		{"null", constants.AndroidTargetPixels, `{"x":null,"y":2}`},
 		{"out of range", constants.AndroidTargetPercent, `{"xPercent":101,"yPercent":0}`},
-		{"selector whitespace", constants.AndroidTargetSelector, `{"selector_id":" example:id/view"}`},
-		{"selector path", constants.AndroidTargetSelector, `{"selector_id":"example:id/view/other"}`},
+		{"empty selector", constants.AndroidTargetSelector, `{"selector_id":""}`},
+		{"invalid Unicode selector", constants.AndroidTargetSelector, `{"selector_id":"\ud800"}`},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			var device tapDevice

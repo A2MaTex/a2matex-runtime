@@ -45,12 +45,15 @@ esac
 	var lastPath string
 	for _, test := range []struct {
 		name, xml, errorCode string
+		resourceID           string
 		want                 ElementQueryResult
 	}{
-		{"fresh read beyond normal stdout limit", strings.Repeat(" ", constants.ProcessOutputLimitBytes+1) + value, "", ElementQueryResult{1, "A"}},
-		{"absent in next fresh read", `<hierarchy/>`, "", ElementQueryResult{}},
-		{"malformed", `<hierarchy>`, constants.CommandFailed, ElementQueryResult{}},
-		{"oversized", value + strings.Repeat(" ", constants.AndroidHierarchyMaxBytes), constants.CommandFailed, ElementQueryResult{}},
+		{"fresh read beyond normal stdout limit", strings.Repeat(" ", constants.ProcessOutputLimitBytes+1) + value, "", "com.example:id/value", ElementQueryResult{1, "A"}},
+		{"absent in next fresh read", `<hierarchy/>`, "", "homeLazyColumn", ElementQueryResult{}},
+		{"malformed", `<hierarchy>`, constants.CommandFailed, "homeLazyColumn", ElementQueryResult{}},
+		{"oversized", value + strings.Repeat(" ", constants.AndroidHierarchyMaxBytes), constants.CommandFailed, "homeLazyColumn", ElementQueryResult{}},
+		{"unqualified ID", strings.ReplaceAll(value, "com.example:id/value", "homeLazyColumn"), "", "homeLazyColumn", ElementQueryResult{1, "A"}},
+		{"exact Unicode ID", strings.ReplaceAll(value, "com.example:id/value", "  Tiếng Việt 🐱  "), "", "  Tiếng Việt 🐱  ", ElementQueryResult{1, "A"}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			for name, data := range map[string]string{binary + ".xml-" + serial: test.xml, binary + ".calls": ""} {
@@ -60,7 +63,7 @@ esac
 			}
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 			defer cancel()
-			got, err := device.QueryElement(ctx, serial, "com.example:id/value")
+			got, err := device.QueryElement(ctx, serial, test.resourceID)
 			if got != test.want {
 				t.Fatalf("result = %#v, want %#v", got, test.want)
 			}

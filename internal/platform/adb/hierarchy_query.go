@@ -2,7 +2,7 @@ package adb
 
 import (
 	"context"
-	"regexp"
+	"unicode/utf8"
 
 	"github.com/A2MaTex/a2matex-runtime/pkg/constants"
 	xerror "github.com/A2MaTex/a2matex-runtime/pkg/x-error"
@@ -16,8 +16,6 @@ type ElementQueryResult struct {
 	Text string
 }
 
-var hierarchyResourceID = regexp.MustCompile(constants.AndroidSelectorIDPattern)
-
 // QueryElement captures and queries once, without reading display size or dispatching an action.
 func (d *Dispatcher) QueryElement(ctx context.Context, serial, resourceID string) (ElementQueryResult, error) {
 	const operation = "query_element"
@@ -27,9 +25,9 @@ func (d *Dispatcher) QueryElement(ctx context.Context, serial, resourceID string
 	if _, err := checkDispatchContext(ctx, serial); err != nil {
 		return ElementQueryResult{}, xerror.WithOperation(operation, err)
 	}
-	if !hierarchyResourceID.MatchString(resourceID) {
+	if resourceID == "" || !utf8.ValidString(resourceID) {
 		return ElementQueryResult{}, xerror.WithOperation(operation, xerror.CommandError{
-			Code: constants.CommandInputUnsupported, Message: "Provide a full Android resource ID for the element query",
+			Code: constants.CommandInputUnsupported, Message: "Provide a nonempty Android resource ID for the element query",
 		})
 	}
 	data, err := d.readHierarchy(ctx, serial)
