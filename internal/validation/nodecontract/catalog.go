@@ -77,8 +77,8 @@ func (r *Registry) installCatalog() error {
 			}
 			node.dynamicOperand = compiled
 		}
-		if node.Type == constants.FindElementNodeType && !validFindDefinition(node) {
-			return fmt.Errorf("invalid installed Find Element operand definition")
+		if node.Type == constants.FindItemNodeType && !validFindDefinition(node) {
+			return fmt.Errorf("invalid installed Find Item operand definition")
 		}
 		r.catalog[node.Type] = node
 	}

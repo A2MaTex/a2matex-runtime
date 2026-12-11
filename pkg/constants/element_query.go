@@ -27,12 +27,15 @@ const (
 )
 
 const (
-	FindElementNodeType              = "android.find_element"
-	FindElementMinimumRuntimeVersion = "0.4.0"
-	ElementNotFound                  = "ELEMENT_NOT_FOUND"
-	ElementDirectionDown             = "DOWN"
-	ElementDirectionUp               = "UP"
-	ElementDirectionLeft             = "LEFT"
-	ElementDirectionRight            = "RIGHT"
-	ElementGestureInsetPercent       = 5
+	FindItemNodeType              = "android.find_item"
+	FindItemMinimumRuntimeVersion = "0.4.0"
+	ElementNotFound               = "ELEMENT_NOT_FOUND"
+	ElementDirectionDown          = "DOWN"
+	ElementDirectionUp            = "UP"
+	ElementDirectionLeft          = "LEFT"
+	ElementDirectionRight         = "RIGHT"
+	ElementGestureInsetPercent    = 5
+	FindItemGeometryRecaptures    = 1
+	ElementContainerBoundsInvalid = "container_bounds_invalid"
+	ElementTargetBoundsInvalid    = "target_bounds_invalid"
 )

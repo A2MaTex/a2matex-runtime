@@ -1,9 +1,10 @@
-package findelement
+package finditem
 
 import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"image"
 	"os"
 	"sync"
@@ -32,7 +33,7 @@ func (d deviceStub) Dispatch(ctx context.Context, serial string, command adb.Dev
 
 func findCall(t *testing.T, search string) registry.Invocation {
 	t.Helper()
-	data, err := os.ReadFile("../../validation/testdata/find-element-parity.json")
+	data, err := os.ReadFile("../../validation/testdata/find-item-parity.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,7 +97,7 @@ func TestFindSearchAndGeometry(t *testing.T) {
 			call := findCall(t, searchConfig)
 			changeSearch(t, &call, "maxScrolls", tc.scrolls)
 			captures, gestures := 0, 0
-			h := NewFindElement(deviceStub{
+			h := NewFindItem(deviceStub{
 				capture: func(ctx context.Context, serial string) (adb.HierarchyCapture, error) {
 					captures++
 					if serial != call.ADBSerial {
@@ -191,7 +192,7 @@ func TestFindDeadlineAndFailurePrecedence(t *testing.T) {
 				changeSearch(t, &call, "searchTimeoutMs", tc.searchMS)
 				changeSearch(t, &call, "settleMs", tc.settleMS)
 				captures, gestures := 0, 0
-				h := NewFindElement(deviceStub{
+				h := NewFindItem(deviceStub{
 					capture: func(context.Context, string) (adb.HierarchyCapture, error) {
 						captures++
 						time.Sleep(tc.captureDelay)
@@ -224,7 +225,7 @@ func TestFindDeadlineAndFailurePrecedence(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 			defer cancel()
 			failure := xerror.CommandError{Code: constants.CommandStartFailed, Message: "controlled start failure", Retryable: true}
-			h := NewFindElement(deviceStub{
+			h := NewFindItem(deviceStub{
 				capture: func(context.Context, string) (adb.HierarchyCapture, error) {
 					if stage == "cancel capture" {
 						cancel()
@@ -268,7 +269,7 @@ func TestFindInputsAndConcurrentDevices(t *testing.T) {
 		call := findCall(t, searchConfig)
 		edit(&call)
 		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
-		h := NewFindElement(deviceStub{capture: func(context.Context, string) (adb.HierarchyCapture, error) {
+		h := NewFindItem(deviceStub{capture: func(context.Context, string) (adb.HierarchyCapture, error) {
 			t.Fatal("invalid input performed IO")
 			return adb.HierarchyCapture{}, nil
 		}})
@@ -279,7 +280,7 @@ func TestFindInputsAndConcurrentDevices(t *testing.T) {
 			t.Fatal(out)
 		}
 	}
-	h := NewFindElement(deviceStub{capture: func(_ context.Context, serial string) (adb.HierarchyCapture, error) {
+	h := NewFindItem(deviceStub{capture: func(_ context.Context, serial string) (adb.HierarchyCapture, error) {
 		width := 100
 		if serial == "device-b" {
 			width = 50
@@ -304,4 +305,100 @@ func TestFindInputsAndConcurrentDevices(t *testing.T) {
 		})
 	}
 	wg.Wait()
+}
+
+func TestFindGeometryRecapture(t *testing.T) {
+	for _, geometry := range []string{"target", "container", "ancestor"} {
+		for _, recovered := range []bool{false, true} {
+			t.Run(geometry+" recovered="+fmt.Sprint(recovered), func(t *testing.T) {
+				captures := 0
+				h := NewFindItem(deviceStub{capture: func(context.Context, string) (adb.HierarchyCapture, error) {
+					captures++
+					capture := view(t, true, 100)
+					if captures == 1 || !recovered {
+						index := 3
+						if geometry == "container" {
+							index = 1
+						}
+						if geometry == "ancestor" {
+							index = 2
+						}
+						capture.Snapshot.Nodes[index].InvalidBounds = true
+					}
+					return capture, nil
+				}, dispatch: func(context.Context, string, adb.DeviceCommand) error {
+					t.Fatal("unresolved geometry dispatched a gesture")
+					return nil
+				}})
+				call := findCall(t, searchConfig)
+				changeSearch(t, &call, "maxScrolls", 0)
+				ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+				defer cancel()
+				out, err := h.Invoke(ctx, call)
+				if captures != 2 {
+					t.Fatal("geometry recovery is not bounded", captures)
+				}
+				if recovered {
+					if err != nil || out["x"] != 50 {
+						t.Fatal(out, err)
+					}
+				} else {
+					requireError(t, err, constants.CommandFailed)
+					var operation *xerror.OperationError
+					want := constants.ElementTargetBoundsInvalid
+					if geometry == "container" {
+						want = constants.ElementContainerBoundsInvalid
+					}
+					if out != nil || !errors.As(err, &operation) || operation.Detail != want {
+						t.Fatal(out, err)
+					}
+				}
+			})
+		}
+	}
+	for _, stop := range []string{"cancel", "search timeout", "attempt timeout"} {
+		t.Run(stop, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+				defer cancel()
+				captures := 0
+				h := NewFindItem(deviceStub{capture: func(context.Context, string) (adb.HierarchyCapture, error) {
+					captures++
+					capture := view(t, true, 100)
+					if captures == 1 {
+						capture.Snapshot.Nodes[3].InvalidBounds = true
+					} else {
+						if stop == "cancel" {
+							cancel()
+						} else if stop == "search timeout" {
+							time.Sleep(100 * time.Millisecond)
+						} else {
+							time.Sleep(time.Second)
+						}
+					}
+					return capture, nil
+				}, dispatch: func(context.Context, string, adb.DeviceCommand) error {
+					t.Fatal("recovery dispatched after stop")
+					return nil
+				}})
+				call := findCall(t, searchConfig)
+				if stop == "search timeout" {
+					changeSearch(t, &call, "searchTimeoutMs", 100)
+				}
+				out, err := h.Invoke(ctx, call)
+				if out != nil || captures != 2 {
+					t.Fatal(out, err, captures)
+				}
+				if stop == "search timeout" {
+					requireError(t, err, constants.CommandTimedOut)
+				} else if stop == "cancel" {
+					if !errors.Is(err, context.Canceled) {
+						t.Fatal(err)
+					}
+				} else if !errors.Is(err, context.DeadlineExceeded) {
+					t.Fatal(err)
+				}
+			})
+		})
+	}
 }

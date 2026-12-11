@@ -54,10 +54,8 @@ func snapshotNode(attributes []xml.Attr) (elementquery.Node, error) {
 		switch attribute.Name.Local {
 		case "bounds":
 			node.Bounds, err = parseNodeBounds(attribute.Value)
-			if err != nil {
-				return elementquery.Node{}, err
-			}
 			node.HasBounds = true
+			node.InvalidBounds = err != nil
 		case "class":
 			if node.HasClassName {
 				return invalid()

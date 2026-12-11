@@ -16,7 +16,7 @@
       },
       {
         "id": "33a70e40-ccc0-4bd3-b080-96554fa415c1",
-        "type": "android.find_element",
+        "type": "android.find_item",
         "config": {
           "match": "CONTAINS",
           "search": {

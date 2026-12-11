@@ -70,7 +70,7 @@ func TestDefaultRegistryContainsApprovedContracts(t *testing.T) {
 		"android.input_text":    {"success", "error"},
 		"android.read_text":     {"success", "error"},
 		"android.check_element": {"success", "error"},
-		"android.find_element":  {"success", "error"},
+		"android.find_item":     {"success", "error"},
 		"android.key_event":     {"success", "error"},
 		"android.press_back":    {"success", "error"},
 		"android.press_home":    {"success", "error"},
@@ -98,7 +98,7 @@ func TestDefaultRegistryContainsApprovedContracts(t *testing.T) {
 		}
 
 		// Nested contracts are covered by Find parity tests.
-		if nodeType == constants.FindElementNodeType {
+		if nodeType == constants.FindItemNodeType {
 			continue
 		}
 		empty := &editorgraph.Graph{Nodes: []editorgraph.Node{testContractNode("node", nodeType, map[string]any{})}}
@@ -237,22 +237,22 @@ func TestInstalledFindStaticInputs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	node := r.catalog[constants.FindElementNodeType]
+	node := r.catalog[constants.FindItemNodeType]
 	if !validFindDefinition(node) {
 		t.Fatal("Backend static input definition rejected")
 	}
 	for _, name := range []string{"containerResourceId", "keyword"} {
-		field, known := r.Input(constants.FindElementNodeType, nil, name)
+		field, known := r.Input(constants.FindItemNodeType, nil, name)
 		if !known || !field.Required || field.Schema.Type != FieldTypeString || len(field.Sources) != 5 {
 			t.Fatal(name, field)
 		}
 		for _, value := range []string{`"homeLazyColumn"`, `"Việt 😀"`} {
-			if !r.ValidInputValue(constants.FindElementNodeType, nil, name, json.RawMessage(value)) {
+			if !r.ValidInputValue(constants.FindItemNodeType, nil, name, json.RawMessage(value)) {
 				t.Fatal(name, value)
 			}
 		}
 		for _, value := range []string{`""`, `"\ud800"`, `null`, `true`} {
-			if r.ValidInputValue(constants.FindElementNodeType, nil, name, json.RawMessage(value)) {
+			if r.ValidInputValue(constants.FindItemNodeType, nil, name, json.RawMessage(value)) {
 				t.Fatal("invalid input accepted", name, value)
 			}
 		}

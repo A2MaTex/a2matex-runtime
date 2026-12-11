@@ -28,7 +28,7 @@ func validateView(graph *graphView, registry *Registry, inputs *WorkflowInputs, 
 				report(validation.NewDiagnostic(validation.CodeNodeErrorPolicyInvalid, node.path(index, "errorPolicy"), node.ID, ""))
 			}
 		}
-		if node.Type == constants.FindElementNodeType {
+		if node.Type == constants.FindItemNodeType {
 			if err := validateFindConfig(graph.ctx, node, index, report); err != nil {
 				return err
 			}

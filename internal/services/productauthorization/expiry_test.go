@@ -15,7 +15,7 @@ import (
 
 	"github.com/A2MaTex/a2matex-runtime/internal/execution"
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/ir"
-	"github.com/A2MaTex/a2matex-runtime/internal/handlers/findelement"
+	"github.com/A2MaTex/a2matex-runtime/internal/handlers/finditem"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/registry"
 	"github.com/A2MaTex/a2matex-runtime/internal/platform/adb"
 	"github.com/A2MaTex/a2matex-runtime/internal/services/productworkflow"
@@ -465,7 +465,7 @@ func TestIgnoredSettlementCancellationFencesButJoinsOriginalBorrower(t *testing.
 func TestHardExpiryCancelsActiveFindSearch(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		c, clock, owner := setup(t)
-		data, err := os.ReadFile("../../validation/testdata/find-element-parity.json")
+		data, err := os.ReadFile("../../validation/testdata/find-item-parity.json")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -484,7 +484,7 @@ func TestHardExpiryCancelsActiveFindSearch(t *testing.T) {
 			<-ctx.Done()
 			return adb.HierarchyCapture{}, ctx.Err()
 		}}
-		handler := findelement.NewFindElement(device)
+		handler := finditem.NewFindItem(device)
 		decision(t, c, 10000, constants.ProductAttemptAllow)
 		go func() {
 			out, err := handler.Invoke(ctx, call)

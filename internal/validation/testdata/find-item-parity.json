@@ -1,5 +1,5 @@
 {
-  "description": "Simple Find Element 0.4.0 Backend compiler/admission parity. Matcher scenarios are handoff requirements for Runtime, not Backend execution evidence.",
+  "description": "Simple Find Item 0.4.0 Backend compiler/admission parity. Matcher scenarios are handoff requirements for Runtime, not Backend execution evidence.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -26,7 +26,7 @@
         },
         {
           "id": "find",
-          "type": "android.find_element",
+          "type": "android.find_item",
           "config": {
             "match": "CONTAINS",
             "search": {
@@ -106,7 +106,7 @@
         },
         {
           "id": "find",
-          "type": "android.find_element",
+          "type": "android.find_item",
           "config": {
             "match": "CONTAINS",
             "search": {
@@ -201,8 +201,8 @@
         },
         {
           "id": "find",
-          "type": "android.find_element",
-          "runtimeHandler": "android.find_element",
+          "type": "android.find_item",
+          "runtimeHandler": "android.find_item",
           "config": {
             "match": "CONTAINS",
             "search": {
@@ -313,8 +313,8 @@
         },
         {
           "id": "find",
-          "type": "android.find_element",
-          "runtimeHandler": "android.find_element",
+          "type": "android.find_item",
+          "runtimeHandler": "android.find_item",
           "config": {
             "match": "CONTAINS",
             "search": {

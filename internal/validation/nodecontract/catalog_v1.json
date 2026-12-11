@@ -638,8 +638,8 @@
     ]
   },
   {
-    "type": "android.find_element",
-    "runtimeHandler": "android.find_element",
+    "type": "android.find_item",
+    "runtimeHandler": "android.find_item",
     "defaultTimeoutMs": 330000,
     "minimumRuntimeVersion": "0.4.0",
     "capabilities": [
