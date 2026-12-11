@@ -55,7 +55,7 @@ func validateBindings(graph *graphView, registry *Registry, nodes map[string]nod
 		if targeting && targetingInputs[node.Type][bindingString(node.Config[targetModeField])] == nil {
 			continue
 		}
-		isFind := node.Type == constants.FindElementNodeType
+		isFind := node.Type == constants.FindItemNodeType
 		set := node.Type == setVariableType
 		isSwitch := node.Type == switchType
 		var rules map[string]string

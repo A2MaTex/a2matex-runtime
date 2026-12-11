@@ -35,7 +35,7 @@ type matchVector struct {
 
 func matchVectors(t testing.TB) []matchVector {
 	t.Helper()
-	data, err := os.ReadFile("testdata/find-element-matcher.json")
+	data, err := os.ReadFile("testdata/find-item-matcher.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,8 +99,9 @@ func TestSnapshotAttributesAndCompatibility(t *testing.T) {
 		{"duplicate description", "content-desc=\"one\" content-desc=\"two\"", true},
 		{"duplicate class", "class=\"A\" class=\"B\"", true},
 		{"duplicate package", "package=\"A\" package=\"B\"", true},
-		{"overflow bounds", "bounds=\"[0,0][2147483648,10]\"", true},
-		{"reversed bounds", "bounds=\"[5,0][1,10]\"", true},
+		{"overflow bounds", "bounds=\"[0,0][2147483648,10]\"", false},
+		{"reversed bounds", "bounds=\"[5,0][1,10]\"", false},
+		{"malformed bounds", "bounds=\"invalid\"", false},
 		{"empty bounds", "bounds=\"[0,0][0,10]\"", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -119,6 +120,11 @@ func TestSnapshotAttributesAndCompatibility(t *testing.T) {
 			}
 			if err != nil || view.Nodes[0].SubtreeEnd != 2 || view.Nodes[1].Parent != 0 || view.Nodes[1].SubtreeEnd != 2 {
 				t.Fatal(view, err)
+			}
+			if tc.name == "overflow bounds" || tc.name == "reversed bounds" || tc.name == "malformed bounds" {
+				if !view.Nodes[1].HasBounds || !view.Nodes[1].InvalidBounds || view.Nodes[1].ResourceID != "com.example:id/value" {
+					t.Fatal("invalid geometry lost its metadata", view.Nodes[1])
+				}
 			}
 			if tc.name == "known false" {
 				n := view.Nodes[1]

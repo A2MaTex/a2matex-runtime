@@ -4,7 +4,7 @@ import (
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/checkelement"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/delay"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/end"
-	"github.com/A2MaTex/a2matex-runtime/internal/handlers/findelement"
+	"github.com/A2MaTex/a2matex-runtime/internal/handlers/finditem"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/inputtext"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/keyevent"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/launchapp"
@@ -39,7 +39,7 @@ func newHandlerRegistry(catalog *nodecontract.Registry, dispatcher *adb.Dispatch
 		{Type: "android.launch_app", RuntimeHandler: "android.launch_app", Run: launchapp.NewLaunchApp(dispatcher).Invoke},
 		{Type: "android.input_text", RuntimeHandler: "android.input_text", Run: inputtext.NewInputText(dispatcher).Invoke},
 		{Type: "android.read_text", RuntimeHandler: "android.read_text", Run: readtext.NewReadText(dispatcher).Invoke},
-		{Type: constants.FindElementNodeType, RuntimeHandler: constants.FindElementNodeType, Run: findelement.NewFindElement(dispatcher).Invoke},
+		{Type: constants.FindItemNodeType, RuntimeHandler: constants.FindItemNodeType, Run: finditem.NewFindItem(dispatcher).Invoke},
 		{Type: "android.check_element", RuntimeHandler: "android.check_element", Run: checkelement.NewCheckElement(dispatcher).Invoke},
 		{Type: "android.screenshot", RuntimeHandler: "android.screenshot", Run: screenshot.NewScreenshot(dispatcher).Invoke},
 	})

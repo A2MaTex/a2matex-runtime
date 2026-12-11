@@ -10,7 +10,7 @@ import (
 )
 
 func TestFindConfigStrictShapeAndSharedLimits(t *testing.T) {
-	data, err := os.ReadFile("../../validation/testdata/find-element-parity.json")
+	data, err := os.ReadFile("../../validation/testdata/find-item-parity.json")
 	if err != nil {
 		t.Fatal(err)
 	}

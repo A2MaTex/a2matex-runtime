@@ -10,7 +10,7 @@ import (
 
 	"github.com/A2MaTex/a2matex-runtime/internal/execution"
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/ir"
-	"github.com/A2MaTex/a2matex-runtime/internal/handlers/findelement"
+	"github.com/A2MaTex/a2matex-runtime/internal/handlers/finditem"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/registry"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/tap"
 	"github.com/A2MaTex/a2matex-runtime/internal/platform/adb"
@@ -46,7 +46,7 @@ func TestFindCommittedOutputAndSearchAttemptIsolation(t *testing.T) {
 		{"text-only", constants.NodeOutputInvalid, false, true, false},
 	} {
 		t.Run(tc.id+tc.code, func(t *testing.T) {
-			data, err := os.ReadFile("../../platform/adb/testdata/find-element-matcher.json")
+			data, err := os.ReadFile("../../platform/adb/testdata/find-item-matcher.json")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -78,7 +78,7 @@ func TestFindCommittedOutputAndSearchAttemptIsolation(t *testing.T) {
 			doc.RequiredCapabilities = []string{"android.device.control"}
 			find := doc.Nodes[1]
 			find.ID = "find"
-			find.Type = constants.FindElementNodeType
+			find.Type = constants.FindItemNodeType
 			find.RuntimeHandler = find.Type
 			find.Config = config
 			find.Inputs = make(ir.Object)
@@ -135,7 +135,7 @@ func TestFindCommittedOutputAndSearchAttemptIsolation(t *testing.T) {
 				},
 			}
 			f = integrationFixture(t, doc, []string{"1"}, nil, nil,
-				registry.Registration{Type: find.Type, RuntimeHandler: find.Type, Run: findelement.NewFindElement(device).Invoke},
+				registry.Registration{Type: find.Type, RuntimeHandler: find.Type, Run: finditem.NewFindItem(device).Invoke},
 				registry.Registration{Type: consumer.Type, RuntimeHandler: consumer.Type, Run: tap.NewTap(device).Invoke})
 			req := f.requests[0]
 			req.State = &Continuation{}

@@ -43,6 +43,6 @@ func validFindDefinition(node catalogNode) bool {
 			return false
 		}
 	}
-	comparison, valid := ir.CompareVersions(node.MinimumRuntimeVersion, constants.FindElementMinimumRuntimeVersion)
-	return node.RuntimeHandler == constants.FindElementNodeType && valid && comparison >= 0
+	comparison, valid := ir.CompareVersions(node.MinimumRuntimeVersion, constants.FindItemMinimumRuntimeVersion)
+	return node.RuntimeHandler == constants.FindItemNodeType && valid && comparison >= 0
 }

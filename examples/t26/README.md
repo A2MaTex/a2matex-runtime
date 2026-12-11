@@ -44,4 +44,4 @@ A dynamic Screenshot region is checked after resolution, before capture;
 reversed corners fail the node even if admission accepted each coordinate.
 
 Studio's targeting source-picker UI is T27. Runtime 0.4.0 does not yet advertise
-Find Element; its matcher and handler belong to T28–T29.
+Find Item; its matcher and handler belong to T28–T29.

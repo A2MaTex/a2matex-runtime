@@ -119,7 +119,7 @@ func NewDefaultRegistry() (*Registry, error) {
 		empty("android.input_text", "success", "error"),
 		empty("android.read_text", "success", "error"),
 		empty("android.check_element", "success", "error"),
-		empty(constants.FindElementNodeType, "success", "error"),
+		empty(constants.FindItemNodeType, "success", "error"),
 		{
 			Type: "android.key_event",
 			Config: ConfigSchema{

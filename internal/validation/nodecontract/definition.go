@@ -65,5 +65,5 @@ func (r *Registry) Input(nodeType string, config ir.Object, name string) (InputC
 
 func (r *Registry) ValidInputValue(nodeType string, config ir.Object, name string, value json.RawMessage) bool {
 	field, known := r.inputField(nodeType, config, name)
-	return known && validValue(value, field) && (nodeType != constants.FindElementNodeType || elementquery.ValidFindInput(value))
+	return known && validValue(value, field) && (nodeType != constants.FindItemNodeType || elementquery.ValidFindInput(value))
 }

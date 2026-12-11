@@ -10,8 +10,9 @@ import (
 )
 
 type workspace struct {
-	nodes []Node
-	clips []image.Rectangle
+	nodes     []Node
+	clips     []image.Rectangle
+	uncertain []bool
 }
 
 // Matcher owns the two resolved inputs and searches an immutable view.
@@ -44,7 +45,14 @@ func (m *Matcher) Match(ctx context.Context, view *Snapshot, display image.Recta
 			return Result{}, xerror.WithOperation("find_container", err)
 		}
 		n := w.nodes[i]
-		if n.ResourceID != m.containerID || !n.HasBounds || w.clips[i].Empty() {
+		if n.ResourceID != m.containerID || w.clips[i].Empty() {
+			continue
+		}
+		if w.uncertain[i] {
+			return Result{}, queryError("match_element", constants.ElementContainerBoundsInvalid, constants.CommandFailed,
+				"The selected container has invalid screen coordinates and cannot be searched or scrolled reliably.")
+		}
+		if !n.HasBounds {
 			continue
 		}
 		if container >= 0 {
@@ -61,10 +69,17 @@ func (m *Matcher) Match(ctx context.Context, view *Snapshot, display image.Recta
 	// that matching node has a matching descendant. No nested subtree rescans.
 	for i := w.nodes[container].SubtreeEnd - 1; i > container; i-- {
 		if err := ctx.Err(); err != nil {
-			return Result{}, xerror.WithOperation("find_keyword", err)
+			return Result{}, xerror.WithOperation("find_item", err)
 		}
 		n := w.nodes[i]
-		if !n.HasBounds || w.clips[i].Empty() || !(m.matches(n.Text) || m.matches(n.ContentDescription)) {
+		if w.clips[i].Empty() || !(m.matches(n.Text) || m.matches(n.ContentDescription)) {
+			continue
+		}
+		if w.uncertain[i] {
+			return Result{}, queryError("match_element", constants.ElementTargetBoundsInvalid, constants.CommandFailed,
+				"A matching element has invalid screen coordinates. Retry after the screen updates.")
+		}
+		if !n.HasBounds {
 			continue
 		}
 		hasMatchingDescendant := lastMatch > i && lastMatch < n.SubtreeEnd
@@ -99,7 +114,10 @@ func newWorkspace(ctx context.Context, view *Snapshot, display image.Rectangle) 
 	if view == nil || len(view.Nodes) == 0 || view.Nodes[0].Parent != -1 || view.Nodes[0].SubtreeEnd != len(view.Nodes) {
 		return nil, invalid()
 	}
-	w := &workspace{nodes: view.Nodes, clips: make([]image.Rectangle, len(view.Nodes))}
+	w := &workspace{
+		nodes: view.Nodes, clips: make([]image.Rectangle, len(view.Nodes)),
+		uncertain: make([]bool, len(view.Nodes)),
+	}
 	w.clips[0] = display
 	for index := 1; index < len(view.Nodes); index++ {
 		if err := ctx.Err(); err != nil {
@@ -113,10 +131,11 @@ func newWorkspace(ctx context.Context, view *Snapshot, display image.Rectangle) 
 		if !node.Visible {
 			continue
 		}
-		if node.HasBounds {
-			if node.Bounds.Min.X > node.Bounds.Max.X || node.Bounds.Min.Y > node.Bounds.Max.Y {
-				return nil, invalid()
-			}
+		invalidBounds := node.InvalidBounds ||
+			(node.HasBounds && (node.Bounds.Min.X > node.Bounds.Max.X || node.Bounds.Min.Y > node.Bounds.Max.Y))
+		w.uncertain[index] = w.uncertain[node.Parent] || invalidBounds
+		// Keep a conservative parent clip for matching metadata, never for action coordinates.
+		if node.HasBounds && !invalidBounds {
 			clip = clip.Intersect(node.Bounds)
 		}
 		w.clips[index] = clip

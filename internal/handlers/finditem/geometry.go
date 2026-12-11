@@ -1,4 +1,4 @@
-package findelement
+package finditem
 
 import (
 	"image"

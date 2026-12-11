@@ -15,6 +15,7 @@ type Node struct {
 	SubtreeEnd         int
 	Bounds             image.Rectangle
 	HasBounds          bool
+	InvalidBounds      bool // Retain metadata when Android exposes unusable coordinates.
 	Visible            bool
 	ResourceID         string
 	ClassName          string

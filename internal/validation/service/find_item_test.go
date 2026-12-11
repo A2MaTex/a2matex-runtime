@@ -13,8 +13,8 @@ import (
 	"github.com/A2MaTex/a2matex-runtime/internal/validation/runtimeir"
 )
 
-func TestFindElementBackendParity(t *testing.T) {
-	data, err := os.ReadFile("../testdata/find-element-parity.json")
+func TestFindItemBackendParity(t *testing.T) {
+	data, err := os.ReadFile("../testdata/find-item-parity.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,7 +147,7 @@ func TestFindAdmissionVersionAndRuntimeInfoInventory(t *testing.T) {
 		t.Fatal(err)
 	}
 	var registrations []handlerregistry.Registration
-	for _, kind := range []string{"flow.start", "android.find_element", "android.tap", "flow.end"} {
+	for _, kind := range []string{"flow.start", "android.find_item", "android.tap", "flow.end"} {
 		registrations = append(registrations, handlerregistry.Registration{Type: kind, RuntimeHandler: kind, Run: func(context.Context, handlerregistry.Invocation) (map[string]any, error) {
 			t.Fatal("admission performed IO")
 			return nil, nil

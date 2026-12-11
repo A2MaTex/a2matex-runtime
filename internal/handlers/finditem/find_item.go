@@ -1,5 +1,5 @@
-// Package findelement searches one Android list without retaining probe history.
-package findelement
+// Package finditem searches one Android list without retaining probe history.
+package finditem
 
 import (
 	"context"
@@ -18,12 +18,12 @@ type Device interface {
 	Dispatch(context.Context, string, adb.DeviceCommand) error
 }
 
-type FindElement struct{ device Device }
+type FindItem struct{ device Device }
 
-func NewFindElement(device Device) *FindElement { return &FindElement{device: device} }
+func NewFindItem(device Device) *FindItem { return &FindItem{device: device} }
 
 // Invoke owns one bounded search. Internal gestures are never retried independently.
-func (h *FindElement) Invoke(ctx context.Context, call registry.Invocation) (map[string]any, error) {
+func (h *FindItem) Invoke(ctx context.Context, call registry.Invocation) (map[string]any, error) {
 	enteredAt := time.Now()
 	if err := attemptError(ctx); err != nil {
 		return nil, err
@@ -37,7 +37,7 @@ func (h *FindElement) Invoke(ctx context.Context, call registry.Invocation) (map
 		return nil, xerror.WithOperation("validate_find_config", err)
 	}
 	if len(issues) > 0 {
-		return nil, failure("validate_find_config", "config_invalid", constants.CommandInputUnsupported, "Find Element config does not match its contract")
+		return nil, failure("validate_find_config", "config_invalid", constants.CommandInputUnsupported, "Find Item config does not match its contract")
 	}
 	matcher, err := elementquery.NewMatcher(ctx, config.Match, call.Inputs)
 	if err != nil {
@@ -46,6 +46,7 @@ func (h *FindElement) Invoke(ctx context.Context, call registry.Invocation) (map
 	// Cap before conversion: publisher milliseconds may exceed time.Duration's range.
 	searchDeadline := enteredAt.Add(boundedWait(config.Search.SearchTimeoutMS, attemptDeadline.Sub(enteredAt)))
 	completedScrolls := int64(0)
+	geometryRecaptures := 0
 	confirmedAbsent := false
 	for {
 		if err := attemptError(ctx); err != nil {
@@ -67,6 +68,17 @@ func (h *FindElement) Invoke(ctx context.Context, call registry.Invocation) (map
 		// Do not carry a snapshot into the following gesture/wait/next capture.
 		capture = adb.HierarchyCapture{}
 		if err := operationError(ctx, captureErr, probeErr, deadline, completedAt, !searchDeadline.After(deadline), "capture_timed_out"); err != nil {
+			var operation *xerror.OperationError
+			if errors.As(err, &operation) && (operation.Detail == constants.ElementContainerBoundsInvalid || operation.Detail == constants.ElementTargetBoundsInvalid) {
+				if !completedAt.Before(searchDeadline) {
+					return nil, timedOut("search_operation_timed_out")
+				}
+				if geometryRecaptures < constants.FindItemGeometryRecaptures {
+					geometryRecaptures++
+					confirmedAbsent = false
+					continue // Fresh observation of the same view; no gesture or independent attempt.
+				}
+			}
 			return nil, err
 		}
 		if result.Target != nil {
@@ -177,9 +189,9 @@ func operationError(ctx context.Context, err, childErr error, deadline, complete
 		if errors.As(err, &operation) {
 			return &xerror.OperationError{Operation: operation.Operation, Detail: operation.Detail, Err: command}
 		}
-		return xerror.WithOperation("find_element", command)
+		return xerror.WithOperation("find_item", command)
 	}
-	return xerror.WithOperation("find_element", err)
+	return xerror.WithOperation("find_item", err)
 }
 func searchEnded(confirmedAbsent bool) (map[string]any, error) {
 	if confirmedAbsent {
@@ -188,10 +200,10 @@ func searchEnded(confirmedAbsent bool) (map[string]any, error) {
 	return nil, timedOut("search_observation_timed_out")
 }
 func notFound(reason string) error {
-	return failure("find_element", reason, constants.ElementNotFound, "No matching Android element was found within the configured search budget.")
+	return failure("find_item", reason, constants.ElementNotFound, "No matching Android element was found within the configured search budget.")
 }
 func timedOut(reason string) error {
-	return failure("find_element", reason, constants.CommandTimedOut, "The Android list search took too long. Increase the search time or verify device responsiveness.")
+	return failure("find_item", reason, constants.CommandTimedOut, "The Android list search took too long. Increase the search time or verify device responsiveness.")
 }
 func failure(operation, reason, code, message string) error {
 	return &xerror.OperationError{Operation: operation, Detail: reason, Err: xerror.CommandError{Code: code, Message: message}}

@@ -11,7 +11,7 @@ import (
 
 func NewMatcher(ctx context.Context, operation string, inputs map[string]json.RawMessage) (*Matcher, error) {
 	if err := ctx.Err(); err != nil {
-		return nil, xerror.WithOperation("prepare_find_element", err)
+		return nil, xerror.WithOperation("prepare_find_item", err)
 	}
 	if operation != constants.ElementOperatorEqual && operation != constants.ElementOperatorContains {
 		return nil, invalidSelection()
@@ -31,10 +31,10 @@ func ValidFindInput(raw json.RawMessage) bool {
 }
 
 func invalidSelection() error {
-	return queryError("prepare_find_element", "selection_invalid", constants.CommandInputUnsupported, "Android element search does not match its contract")
+	return queryError("prepare_find_item", "selection_invalid", constants.CommandInputUnsupported, "Android element search does not match its contract")
 }
 func invalidOperand() error {
-	return queryError("prepare_find_element", "input_invalid", constants.CommandInputUnsupported, "Find Element needs a nonempty container resource ID and keyword")
+	return queryError("prepare_find_item", "input_invalid", constants.CommandInputUnsupported, "Find Item needs a nonempty container resource ID and keyword")
 }
 func queryError(operation, reason, code, message string) error {
 	return &xerror.OperationError{Operation: operation, Detail: reason, Err: xerror.CommandError{Code: code, Message: message}}
