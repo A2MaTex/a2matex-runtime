@@ -4,8 +4,8 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"io"
 
+	"github.com/A2MaTex/a2matex-runtime/internal/execution/callapi"
 	"github.com/A2MaTex/a2matex-runtime/pkg/constants"
 )
 
@@ -56,11 +56,7 @@ func (s ArtifactScope) Valid() bool {
 	return ValidID(s.RunGroupID) && ValidID(s.DeviceExecutionID)
 }
 
-type UploadArtifact struct {
-	ID, Filename, MediaType string
-	ByteLength              int64
-	Reader                  io.ReadCloser
-}
+type UploadArtifact = callapi.UploadPart
 
 type ArtifactUpload interface {
 	Parts() []UploadArtifact

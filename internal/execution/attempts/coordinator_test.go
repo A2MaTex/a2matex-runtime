@@ -24,6 +24,7 @@ import (
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/swipe"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/tap"
 	"github.com/A2MaTex/a2matex-runtime/internal/platform/adb"
+	"github.com/A2MaTex/a2matex-runtime/internal/platform/callapihttp"
 	"github.com/A2MaTex/a2matex-runtime/internal/validation/nodecontract"
 	"github.com/A2MaTex/a2matex-runtime/pkg/constants"
 	xerror "github.com/A2MaTex/a2matex-runtime/pkg/x-error"
@@ -106,7 +107,9 @@ func dependencies(t *testing.T, r Request, handler registry.Handler, checkpoints
 	if err != nil {
 		t.Fatal(err)
 	}
-	return Dependencies{Bindings: b, Invoker: i, Outputs: o, Routes: routes, Checkpoints: checkpoints}
+	return Dependencies{Bindings: b, Invoker: i, Outputs: o, Routes: routes, Checkpoints: checkpoints, HTTP: httpTransportFunc(func(context.Context, callapihttp.Request) (callapihttp.Result, error) {
+		return callapihttp.Result{StatusCode: 200, RemoteOutcome: constants.CallAPIRemoteResponseReceived, RequestComplete: true}, nil
+	})}
 }
 func coordinator(t *testing.T, d Dependencies) *Coordinator {
 	t.Helper()

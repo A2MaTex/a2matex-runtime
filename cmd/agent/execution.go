@@ -7,6 +7,7 @@ import (
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/outputs"
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/runner"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/registry"
+	"github.com/A2MaTex/a2matex-runtime/internal/platform/callapihttp"
 	"github.com/A2MaTex/a2matex-runtime/internal/repositories"
 	"github.com/A2MaTex/a2matex-runtime/internal/services"
 	"github.com/A2MaTex/a2matex-runtime/internal/services/executionlifecycle"
@@ -17,7 +18,7 @@ import (
 
 func newRunAdmission(catalog *nodecontract.Registry, handlers *registry.Registry, info buildinfo.Info,
 	preflight *services.DevicePreflight, repository *repositories.ExecutionRepository,
-	lifecycle *executionlifecycle.Service, checkpoints *services.CheckpointService, artifacts *services.ArtifactService,
+	lifecycle *executionlifecycle.Service, checkpoints *services.CheckpointService, artifacts *services.ArtifactService, httpClient *callapihttp.Client,
 ) (*runadmission.Service, error) {
 	validator, err := runtimeir.New(catalog, handlers, info.Version)
 	if err != nil {
@@ -43,5 +44,7 @@ func newRunAdmission(catalog *nodecontract.Registry, handlers *registry.Registry
 			Outputs:     output,
 			Checkpoints: checkpoints,
 			Artifacts:   artifacts,
+			HTTP:        httpClient,
+			Uploader:    artifacts,
 		}})
 }

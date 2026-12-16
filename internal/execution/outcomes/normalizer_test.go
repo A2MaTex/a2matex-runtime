@@ -26,7 +26,7 @@ import (
 
 func TestHTTPFixedErrorsAndControlPrecedence(t *testing.T) {
 	for _, code := range []string{constants.HTTPDestinationBlocked, constants.HTTPTransportFailed, constants.HTTPOutcomeUnknown,
-		constants.HTTPResponseUnsupported, constants.HTTPStatusRejected, constants.ArtifactUnavailable} {
+		constants.HTTPResponseUnsupported, constants.HTTPStatusRejected, constants.HTTPResponseExtractionFailed, constants.ArtifactUnavailable} {
 		command := xerror.CommandError{Code: code, Message: strings.Repeat("private token", 500), Retryable: true}
 		got := outcomes.Normalize(t.Context(), invocation.Observation{HandlerError: command}, nil, nil)
 		if got.Status != constants.ExecutionFailed || got.Stop || got.Error == nil || got.Error.Message != execution.HTTPErrorMessage(code) || got.Error.Retryable {

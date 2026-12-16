@@ -4,6 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/A2MaTex/a2matex-runtime/internal/validation/runtimeir"
+	validationservice "github.com/A2MaTex/a2matex-runtime/internal/validation/service"
+	"os"
 	"path/filepath"
 	"reflect"
 	"testing"
@@ -45,6 +48,7 @@ func TestBuiltInHandlers(t *testing.T) {
 		{Type: "flow.set_variable", RuntimeHandler: "flow.set_variable"},
 		{Type: "flow.start", RuntimeHandler: "flow.start"},
 		{Type: "flow.switch", RuntimeHandler: "flow.switch"},
+		{Type: constants.CallAPINodeType, RuntimeHandler: constants.CallAPINodeType},
 	}
 	if got := handlers.SupportedNodes(); !reflect.DeepEqual(got, wantSupported) {
 		t.Fatalf("supported nodes = %v, want %v", got, wantSupported)
@@ -79,6 +83,46 @@ func TestBuiltInHandlers(t *testing.T) {
 			defer expire()
 			if output, err := run(expired, call); output != nil || !errors.Is(err, context.DeadlineExceeded) {
 				t.Fatalf("output = %#v, error = %v, want deadline exceeded", output, err)
+			}
+		})
+	}
+}
+
+func TestCallAPIExamplesCompileAndAdmit(t *testing.T) {
+	catalog, err := nodecontract.NewDefaultRegistry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	resolver := adb.NewResolver(config.ADBConfig{ExecutablePath: filepath.Join(t.TempDir(), "unavailable-adb.exe")})
+	handlers, err := newHandlerRegistry(catalog, adb.NewDispatcher(resolver))
+	if err != nil {
+		t.Fatal(err)
+	}
+	compiler := validationservice.New(catalog)
+	validator, err := runtimeir.New(catalog, handlers, "0.4.0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, mode := range []string{"json", "form", "multipart"} {
+		t.Run(mode, func(t *testing.T) {
+			raw, err := os.ReadFile(filepath.Join("..", "..", "examples", "call-api", "compile-"+mode+".json"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var request struct {
+				EditorGraph json.RawMessage
+				InputSchema json.RawMessage
+			}
+			if err := json.Unmarshal(raw, &request); err != nil {
+				t.Fatal(err)
+			}
+			compiled, err := compiler.Compile(request.EditorGraph, request.InputSchema)
+			if err != nil || compiled.Validation.Status != "VALID" {
+				t.Fatal(compiled.Validation, err)
+			}
+			admitted, err := validator.Validate(t.Context(), compiled.RuntimeIR, []json.RawMessage{json.RawMessage(`{"note":"Ảnh kiểm tra 📷"}`)})
+			if err != nil || admitted.Validation.Status != "VALID" {
+				t.Fatal(admitted.Validation, err)
 			}
 		})
 	}

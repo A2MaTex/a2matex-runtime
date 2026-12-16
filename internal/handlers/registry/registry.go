@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/callapi"
@@ -23,7 +24,9 @@ type Invocation struct {
 	ResolveInput func(context.Context, string) (json.RawMessage, error)
 	SelectPort   func(context.Context, string) error
 	// ObserveHTTP is invoker-owned, synchronous and single-use for Call API only.
-	ObserveHTTP func(callapi.AttemptSummary) error
+	ObserveHTTP          func(callapi.AttemptSummary) error
+	AcquireHTTPArtifacts func(context.Context, []string) ([]callapi.UploadPart, error)
+	SendHTTP             func(context.Context, *http.Request) (callapi.Result, error)
 }
 
 type Handler func(context.Context, Invocation) (map[string]any, error)

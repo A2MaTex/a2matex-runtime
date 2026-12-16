@@ -8,7 +8,11 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/json"
 	"errors"
+	contract "github.com/A2MaTex/a2matex-runtime/internal/execution/callapi"
+	httphandler "github.com/A2MaTex/a2matex-runtime/internal/handlers/callapi"
+	"github.com/A2MaTex/a2matex-runtime/internal/handlers/registry"
 	"io"
 	"log"
 	"math/big"
@@ -424,4 +428,64 @@ func TestCancellationAndCleanup(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
+}
+
+// Exercise the registered handler's body/response path through the real TLS client.
+func TestCallAPIHandlerTLSComposition(t *testing.T) {
+	for _, mode := range []string{"JSON", "FORM", "MULTIPART"} {
+		t.Run(mode, func(t *testing.T) {
+			f := receiver(t, func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != "POST" || r.Header.Get("Authorization") != "Bearer private-token" {
+					t.Error("request/auth mismatch")
+				}
+				data, err := io.ReadAll(r.Body)
+				if err != nil || int64(len(data)) != r.ContentLength || len(data) == 0 {
+					t.Error("incomplete body", err)
+				}
+				if mode == "MULTIPART" && !strings.Contains(string(data), "png-test-payload") {
+					t.Error("missing streamed evidence")
+				}
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = io.WriteString(w, `{"data":{"accessToken":"private-result"}}`)
+			})
+			var config map[string]json.RawMessage
+			body := `{"type":"JSON","template":{"name":"Sách"},"slots":[]}`
+			inputs := map[string]json.RawMessage{"requestPath": json.RawMessage(`"/test"`), "token": json.RawMessage(`"private-token"`)}
+			if mode == "FORM" {
+				body = `{"type":"FORM","fields":[{"name":"name","inputKey":"name"}]}`
+				inputs["name"] = json.RawMessage(`"Sách"`)
+			}
+			const id = "b4c35cce-a51a-49a5-a2cb-4ad1f561b2ac"
+			if mode == "MULTIPART" {
+				body = `{"type":"MULTIPART","fields":[{"name":"evidence","inputKey":"file","type":"ARTIFACT"}],"artifactRetention":"KEEP"}`
+				inputs["file"] = json.RawMessage(`"` + id + `"`)
+			}
+			raw := `{"method":"POST","origin":"https://api.example.com","query":[],"headers":[],"authorization":{"type":"BEARER","inputKey":"token"},"body":` + body + `,"responseMode":"REQUIRE_2XX","responseFields":[{"name":"accessToken","pointer":"/data/accessToken","type":"string","required":true}]}`
+			if err := json.Unmarshal([]byte(raw), &config); err != nil {
+				t.Fatal(err)
+			}
+			guard, observed := 0, 0
+			ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+			defer cancel()
+			call := registry.Invocation{Config: config, Inputs: inputs,
+				AcquireHTTPArtifacts: func(context.Context, []string) ([]contract.UploadPart, error) {
+					return []contract.UploadPart{{ID: id, Filename: id + ".png", MediaType: "image/png", ByteLength: int64(len("png-test-payload")), Reader: io.NopCloser(strings.NewReader("png-test-payload"))}}, nil
+				},
+				SendHTTP: func(ctx context.Context, r *http.Request) (contract.Result, error) {
+					return f.client.Do(ctx, Request{Origin: testOrigin, HTTP: r, ReadResponseJSON: true, BeforeSend: func(context.Context) error { guard++; return nil }})
+				},
+				ObserveHTTP: func(s contract.AttemptSummary) error {
+					observed++
+					if !s.Successful() {
+						t.Error(s)
+					}
+					return nil
+				},
+			}
+			output, err := httphandler.Invoke(ctx, call)
+			if err != nil || output["accessToken"] != "private-result" || f.seen.Load() != 1 || guard != 1 || observed != 1 {
+				t.Fatal(output, err, f.seen.Load(), guard, observed)
+			}
+		})
+	}
 }

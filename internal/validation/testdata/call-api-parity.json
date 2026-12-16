@@ -148,6 +148,35 @@
         "responseMode": {
           "type": "string",
           "enum": ["REQUIRE_2XX", "RETURN_STATUS"]
+        },
+        "responseFields": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "maxLength": 100,
+                "pattern": "^[a-z][a-zA-Z0-9]*$"
+              },
+              "pointer": {
+                "type": "string",
+                "minLength": 1
+              },
+              "type": {
+                "type": "string",
+                "enum": ["string", "integer", "number", "boolean"]
+              },
+              "required": {
+                "type": "boolean"
+              },
+              "defaultValue": {
+                "type": ["string", "number", "boolean"]
+              }
+            },
+            "required": ["name", "pointer", "type", "required"],
+            "additionalProperties": false
+          }
         }
       },
       "required": ["method", "origin", "query", "headers", "authorization", "body", "responseMode"],
@@ -1437,6 +1466,432 @@
         "networkRequirements": null,
         "canonicalRuntimeIrHash": "a236ab55d963cf2a6a61b03ef56a5c7794d0009ed8868e3129e8d6f4569d26a4"
       }
+    },
+    {
+      "id": "response-fields-token-chain",
+      "patches": [
+        {
+          "path": ["nodes", 2, "config", "responseFields"],
+          "value": [
+            {
+              "name": "accessToken",
+              "pointer": "/data/accessToken",
+              "type": "string",
+              "required": true
+            },
+            {
+              "name": "productName",
+              "pointer": "/data/product/name",
+              "type": "string",
+              "required": false,
+              "defaultValue": ""
+            },
+            {
+              "name": "errorMessage",
+              "pointer": "/data/message/error/message",
+              "type": "string",
+              "required": false,
+              "defaultValue": ""
+            }
+          ]
+        },
+        {
+          "path": ["nodes", 3],
+          "value": {
+            "id": "main",
+            "type": "network.http.request",
+            "config": {
+              "method": "GET",
+              "origin": "https://api.example.com",
+              "query": [],
+              "headers": [],
+              "authorization": {
+                "type": "BEARER",
+                "inputKey": "token"
+              },
+              "body": {
+                "type": "NONE"
+              },
+              "responseMode": "RETURN_STATUS"
+            },
+            "bindings": {
+              "requestPath": {
+                "kind": "LITERAL",
+                "value": "/products"
+              },
+              "token": {
+                "kind": "NODE_OUTPUT",
+                "nodeId": "request",
+                "field": "accessToken"
+              }
+            },
+            "errorPolicy": "STOP",
+            "editor": {}
+          }
+        },
+        {
+          "path": ["nodes", 4],
+          "value": {
+            "id": "end",
+            "type": "flow.end",
+            "config": {},
+            "bindings": {},
+            "errorPolicy": "STOP",
+            "editor": {}
+          }
+        },
+        {
+          "path": ["edges", 2, "targetNodeId"],
+          "value": "main"
+        },
+        {
+          "path": ["edges", 3],
+          "value": {
+            "id": "e4",
+            "sourceNodeId": "main",
+            "sourcePort": "success",
+            "targetNodeId": "end"
+          }
+        }
+      ],
+      "expected": {
+        "minimumRuntimeVersion": "0.4.0",
+        "requiredCapabilities": ["android.screen.capture", "network.http.request"],
+        "networkRequirements": {
+          "schemaVersion": 1,
+          "destinations": [
+            {
+              "origin": "https://api.example.com",
+              "uploadsArtifacts": false
+            }
+          ]
+        },
+        "inputs": {
+          "requestPath": {
+            "source": "LITERAL",
+            "value": "/v1/evidence"
+          },
+          "tagOne": {
+            "source": "WORKFLOW_INPUT",
+            "inputName": "quantity"
+          },
+          "tagTwo": {
+            "source": "LITERAL",
+            "value": "Tiếng Việt & emoji 📷"
+          },
+          "batch": {
+            "source": "GLOBAL_VARIABLE",
+            "name": "batchId"
+          },
+          "token": {
+            "source": "WORKFLOW_INPUT",
+            "inputName": "apiToken"
+          },
+          "device": {
+            "source": "WORKFLOW_INPUT",
+            "inputName": "deviceName"
+          },
+          "score": {
+            "source": "FLOW_VARIABLE",
+            "name": "score"
+          },
+          "approved": {
+            "source": "LITERAL",
+            "value": true
+          }
+        },
+        "canonicalRuntimeIrHash": "4ea99813b72a2f50f4a601f6249e92b4c9312c69532418cacde64ad580a684a7"
+      }
+    },
+    {
+      "id": "response-fields-wrong-output-type",
+      "patches": [
+        {
+          "path": ["nodes", 2, "config", "responseFields"],
+          "value": [
+            {
+              "name": "accessToken",
+              "pointer": "/data/accessToken",
+              "type": "boolean",
+              "required": true
+            },
+            {
+              "name": "productName",
+              "pointer": "/data/product/name",
+              "type": "string",
+              "required": false,
+              "defaultValue": ""
+            },
+            {
+              "name": "errorMessage",
+              "pointer": "/data/message/error/message",
+              "type": "string",
+              "required": false,
+              "defaultValue": ""
+            }
+          ]
+        },
+        {
+          "path": ["nodes", 3],
+          "value": {
+            "id": "main",
+            "type": "network.http.request",
+            "config": {
+              "method": "GET",
+              "origin": "https://api.example.com",
+              "query": [],
+              "headers": [],
+              "authorization": {
+                "type": "BEARER",
+                "inputKey": "token"
+              },
+              "body": {
+                "type": "NONE"
+              },
+              "responseMode": "RETURN_STATUS"
+            },
+            "bindings": {
+              "requestPath": {
+                "kind": "LITERAL",
+                "value": "/products"
+              },
+              "token": {
+                "kind": "NODE_OUTPUT",
+                "nodeId": "request",
+                "field": "accessToken"
+              }
+            },
+            "errorPolicy": "STOP",
+            "editor": {}
+          }
+        },
+        {
+          "path": ["nodes", 4],
+          "value": {
+            "id": "end",
+            "type": "flow.end",
+            "config": {},
+            "bindings": {},
+            "errorPolicy": "STOP",
+            "editor": {}
+          }
+        },
+        {
+          "path": ["edges", 2, "targetNodeId"],
+          "value": "main"
+        },
+        {
+          "path": ["edges", 3],
+          "value": {
+            "id": "e4",
+            "sourceNodeId": "main",
+            "sourcePort": "success",
+            "targetNodeId": "end"
+          }
+        }
+      ],
+      "expectedDiagnostics": [
+        {
+          "code": "NODE_VALUE_BINDING_INVALID",
+          "path": ["nodes", 3, "bindings", "token"]
+        }
+      ]
+    },
+    {
+      "id": "response-fields-reserved-name",
+      "patches": [
+        {
+          "path": ["nodes", 2, "config", "responseFields"],
+          "value": [
+            {
+              "name": "statusCode",
+              "pointer": "/data/accessToken",
+              "type": "string",
+              "required": true
+            },
+            {
+              "name": "productName",
+              "pointer": "/data/product/name",
+              "type": "string",
+              "required": false,
+              "defaultValue": ""
+            },
+            {
+              "name": "errorMessage",
+              "pointer": "/data/message/error/message",
+              "type": "string",
+              "required": false,
+              "defaultValue": ""
+            }
+          ]
+        },
+        {
+          "path": ["nodes", 3],
+          "value": {
+            "id": "main",
+            "type": "network.http.request",
+            "config": {
+              "method": "GET",
+              "origin": "https://api.example.com",
+              "query": [],
+              "headers": [],
+              "authorization": {
+                "type": "BEARER",
+                "inputKey": "token"
+              },
+              "body": {
+                "type": "NONE"
+              },
+              "responseMode": "RETURN_STATUS"
+            },
+            "bindings": {
+              "requestPath": {
+                "kind": "LITERAL",
+                "value": "/products"
+              },
+              "token": {
+                "kind": "NODE_OUTPUT",
+                "nodeId": "request",
+                "field": "accessToken"
+              }
+            },
+            "errorPolicy": "STOP",
+            "editor": {}
+          }
+        },
+        {
+          "path": ["nodes", 4],
+          "value": {
+            "id": "end",
+            "type": "flow.end",
+            "config": {},
+            "bindings": {},
+            "errorPolicy": "STOP",
+            "editor": {}
+          }
+        },
+        {
+          "path": ["edges", 2, "targetNodeId"],
+          "value": "main"
+        },
+        {
+          "path": ["edges", 3],
+          "value": {
+            "id": "e4",
+            "sourceNodeId": "main",
+            "sourcePort": "success",
+            "targetNodeId": "end"
+          }
+        }
+      ],
+      "expectedDiagnostics": [
+        {
+          "code": "NODE_CONFIG_INVALID",
+          "path": ["nodes", 2, "config", "responseFields", 0, "name"]
+        },
+        {
+          "code": "NODE_VALUE_BINDING_INVALID",
+          "path": ["nodes", 3, "bindings", "token"]
+        }
+      ]
+    },
+    {
+      "id": "response-fields-wrong-default",
+      "patches": [
+        {
+          "path": ["nodes", 2, "config", "responseFields"],
+          "value": [
+            {
+              "name": "accessToken",
+              "pointer": "/data/accessToken",
+              "type": "string",
+              "required": true
+            },
+            {
+              "name": "productName",
+              "pointer": "/data/product/name",
+              "type": "string",
+              "required": false,
+              "defaultValue": false
+            },
+            {
+              "name": "errorMessage",
+              "pointer": "/data/message/error/message",
+              "type": "string",
+              "required": false,
+              "defaultValue": ""
+            }
+          ]
+        },
+        {
+          "path": ["nodes", 3],
+          "value": {
+            "id": "main",
+            "type": "network.http.request",
+            "config": {
+              "method": "GET",
+              "origin": "https://api.example.com",
+              "query": [],
+              "headers": [],
+              "authorization": {
+                "type": "BEARER",
+                "inputKey": "token"
+              },
+              "body": {
+                "type": "NONE"
+              },
+              "responseMode": "RETURN_STATUS"
+            },
+            "bindings": {
+              "requestPath": {
+                "kind": "LITERAL",
+                "value": "/products"
+              },
+              "token": {
+                "kind": "NODE_OUTPUT",
+                "nodeId": "request",
+                "field": "accessToken"
+              }
+            },
+            "errorPolicy": "STOP",
+            "editor": {}
+          }
+        },
+        {
+          "path": ["nodes", 4],
+          "value": {
+            "id": "end",
+            "type": "flow.end",
+            "config": {},
+            "bindings": {},
+            "errorPolicy": "STOP",
+            "editor": {}
+          }
+        },
+        {
+          "path": ["edges", 2, "targetNodeId"],
+          "value": "main"
+        },
+        {
+          "path": ["edges", 3],
+          "value": {
+            "id": "e4",
+            "sourceNodeId": "main",
+            "sourcePort": "success",
+            "targetNodeId": "end"
+          }
+        }
+      ],
+      "expectedDiagnostics": [
+        {
+          "code": "NODE_CONFIG_INVALID",
+          "path": ["nodes", 2, "config", "responseFields", 1, "defaultValue"]
+        },
+        {
+          "code": "NODE_VALUE_BINDING_INVALID",
+          "path": ["nodes", 3, "bindings", "token"]
+        }
+      ]
     }
   ],
   "requirementsTamperCases": [
@@ -1469,5 +1924,5 @@
       }
     }
   ],
-  "canonicalDefinitionHash": "00e8065e3f522c19068d2450161821837a767ac742536843b5292b04afb6d5f5"
+  "canonicalDefinitionHash": "cac4f156136fe4213abdb36447643f0e955f809db8b6160c3730609158635427"
 }

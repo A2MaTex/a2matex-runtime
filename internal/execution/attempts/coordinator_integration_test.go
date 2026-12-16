@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -68,6 +69,9 @@ func httpOutput() map[string]any {
 
 func observeHTTP(t *testing.T, call registry.Invocation, output map[string]any) {
 	t.Helper()
+	if _, err := call.SendHTTP(t.Context(), &http.Request{}); err != nil {
+		t.Fatal(err)
+	}
 	raw, _ := json.Marshal(output)
 	summary, ok := execution.HTTPOutputSummary(raw)
 	if !ok || call.ObserveHTTP(summary) != nil {

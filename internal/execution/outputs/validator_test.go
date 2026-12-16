@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/A2MaTex/a2matex-runtime/internal/execution/ir"
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/outputs"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/delay"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/end"
@@ -20,6 +21,35 @@ import (
 	"github.com/A2MaTex/a2matex-runtime/pkg/constants"
 	xerror "github.com/A2MaTex/a2matex-runtime/pkg/x-error"
 )
+
+func TestConfiguredHTTPResponseOutputs(t *testing.T) {
+	catalog, err := nodecontract.NewDefaultRegistry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := outputs.New(catalog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	node := ir.Node{Type: constants.CallAPINodeType}
+	if err := json.Unmarshal([]byte(`{"method":"GET","origin":"https://api.example.com","query":[],"headers":[],"authorization":{"type":"NONE"},"body":{"type":"NONE"},"responseMode":"RETURN_STATUS","responseFields":[{"name":"productName","pointer":"/data/product/name","type":"string","required":false,"defaultValue":""}]}`), &node.Config); err != nil {
+		t.Fatal(err)
+	}
+	value := map[string]any{"statusCode": 404, "httpOk": false, "responseText": "public", "responseTruncated": false, "uploadedBytes": 0, "productName": ""}
+	if _, err := v.ValidateNode(t.Context(), node, value); err != nil {
+		t.Fatal(err)
+	}
+	for _, wrong := range []any{nil, false, map[string]any{"name": "secret"}} {
+		value["productName"] = wrong
+		if output, err := v.ValidateNode(t.Context(), node, value); output != nil || err == nil {
+			t.Fatal("wrong mapped output accepted", output, err)
+		}
+	}
+	delete(value, "productName")
+	if _, err := v.ValidateNode(t.Context(), node, value); err == nil {
+		t.Fatal("defaulted field must still appear in successful output")
+	}
+}
 
 func validator(t *testing.T) *outputs.Validator {
 	t.Helper()

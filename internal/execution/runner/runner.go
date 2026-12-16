@@ -27,6 +27,8 @@ type Dependencies struct {
 	Outputs     *outputs.Validator
 	Checkpoints attempts.Checkpoints
 	Artifacts   attempts.ScreenshotArtifacts
+	HTTP        attempts.HTTPTransport
+	Uploader    execution.ArtifactUploader
 	Now         func() time.Time
 }
 
@@ -110,6 +112,8 @@ func New(ctx context.Context, document *ir.Document, dependencies Dependencies) 
 		Routes:      routes,
 		Checkpoints: dependencies.Checkpoints,
 		Artifacts:   dependencies.Artifacts,
+		HTTP:        dependencies.HTTP,
+		Uploader:    dependencies.Uploader,
 		Now:         dependencies.Now,
 	})
 	if err != nil {
