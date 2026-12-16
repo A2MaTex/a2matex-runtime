@@ -11,4 +11,5 @@ const (
 	ArtifactCapacityBytes  = 256 * 1024 * 1024
 	ArtifactCapacityFiles  = 1024
 	ArtifactEvictionBatch  = 16
+	ArtifactUnavailable    = "ARTIFACT_UNAVAILABLE"
 )
