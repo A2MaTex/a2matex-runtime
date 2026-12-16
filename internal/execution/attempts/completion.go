@@ -22,16 +22,20 @@ func (c *Coordinator) completion(ctx context.Context, request Request, observati
 	if stageError == nil && observation.HandlerError == nil && observation.AttemptError == nil && observation.ParentError == nil {
 		checked, stageError = c.dependencies.Outputs.Validate(ctx, request.Node.Type, observation.Output)
 	}
+	persisted := checked
+	if request.Node.Type == constants.CallAPINodeType {
+		persisted, stageError = prepareHTTP(&observation, checked, stageError)
+	}
 	now := c.dependencies.Now().UTC()
 	if now.Before(started) {
 		now = started
 	}
 	control := snapshot(request)
-	outcome := normalize(ctx, observation, checked, stageError, control)
-	if outcome.Status == constants.ExecutionSucceeded && !successFits(request, now, outcome.Output) {
+	outcome := normalize(ctx, observation, checked, stageError, control, request.Node.Type)
+	if outcome.Status == constants.ExecutionSucceeded && !successFits(request, now, persisted) {
 		checked = nil
 		stageError = xerror.CommandError{Code: constants.NodeOutputInvalid, Message: "Node output exceeds the execution event limit"}
-		outcome = normalize(ctx, observation, nil, stageError, control)
+		outcome = normalize(ctx, observation, nil, stageError, control, request.Node.Type)
 	}
 	var next string
 	var decision *execution.RetryDecision
@@ -53,12 +57,12 @@ func (c *Coordinator) completion(ctx context.Context, request Request, observati
 		}
 		if err != nil && !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
 			// A new guard failure must not be combined with an old handler failure.
-			observation, checked, stageError = invocation.Observation{}, nil, err
+			observation, checked, stageError = invocation.Observation{HTTPSummary: observation.HTTPSummary}, nil, err
 		}
 	}
 	// Freeze only after sampling the latest authority and parent stop signal.
 	control = snapshot(request)
-	outcome = normalize(ctx, observation, checked, stageError, control)
+	outcome = normalize(ctx, observation, checked, stageError, control, request.Node.Type)
 	if outcome.Stop {
 		next, decision = "", nil
 	}
@@ -71,6 +75,13 @@ func (c *Coordinator) completion(ctx context.Context, request Request, observati
 	finish := execution.FinishAttemptRequest{AttemptRef: request.Ref, NodeType: request.Node.Type,
 		Status: outcome.Status, Output: outcome.Output, NextNodeID: next, Retry: decision,
 		GroupCancellation: control.GroupCancellation, Now: now, ShutdownDeadline: control.ShutdownDeadline}
+	if request.Node.Type == constants.CallAPINodeType {
+		if outcome.Status == constants.ExecutionSucceeded {
+			finish.Output = persisted
+		} else {
+			finish.HTTPSummary = observation.HTTPSummary
+		}
+	}
 	if outcome.Error != nil {
 		finish.Error, err = json.Marshal(outcome.Error)
 		if err != nil {
@@ -110,8 +121,17 @@ func selectPublisherMessage(ctx context.Context, request Request, observation in
 	return &message
 }
 
-func normalize(ctx context.Context, observation invocation.Observation, checked json.RawMessage, stageError error, control Control) outcomes.Result {
+func normalize(ctx context.Context, observation invocation.Observation, checked json.RawMessage, stageError error, control Control, nodeType string) outcomes.Result {
 	outcome := outcomes.Normalize(ctx, observation, checked, stageError)
+	if nodeType == constants.CallAPINodeType && outcome.Error != nil {
+		message := execution.CallAPIErrorMessage(outcome.Error.Code)
+		if message == "" {
+			outcome = outcomes.Result{Status: constants.ExecutionFailed, Stop: true,
+				Error: &xerror.CommandError{Code: constants.InternalError, Message: constants.OutcomeInternalErrorMessage}}
+		} else {
+			outcome.Error.Message, outcome.Error.Retryable = message, false
+		}
+	}
 	infrastructure := outcome.Error != nil && (outcome.Error.Code == constants.InternalError || outcome.Error.Code == constants.PersistenceFailed)
 	if control.GroupCancellation && !infrastructure {
 		return outcomes.Result{Status: constants.ExecutionCancelled, Stop: true}

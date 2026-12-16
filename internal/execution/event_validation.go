@@ -54,13 +54,19 @@ func ValidEvent(event PendingEvent) bool {
 	case constants.EventAttemptStateChanged:
 		number := integerField(fields["attemptNumber"])
 		valid = fields["status"] != nil && number >= 1 && number <= constants.MaxNodeAttemptNumber
+		summaryFields := 0
+		if raw, exists := fields["httpSummary"]; exists {
+			_, ok := DecodeHTTPSummary(raw)
+			valid = valid && ok && oneOf(status, "FAILED", "TIMED_OUT", "CANCELLED", "INTERRUPTED")
+			summaryFields = 1
+		}
 		switch status {
 		case "RUNNING", "CANCELLED":
-			valid = valid && len(fields) == 2
+			valid = valid && len(fields) == 2+summaryFields
 		case "SUCCEEDED":
 			valid = valid && len(fields) == 3 && objectJSON(fields["output"])
 		case "FAILED", "TIMED_OUT", "INTERRUPTED":
-			valid = valid && len(fields) == 3 && validEventError(fields["error"])
+			valid = valid && len(fields) == 3+summaryFields && validEventError(fields["error"])
 		default:
 			valid = false
 		}
@@ -141,6 +147,9 @@ func validEventError(raw json.RawMessage) bool {
 	message := stringField(fields["message"])
 	length := utf8.RuneCountInString(message)
 	retryable := bytes.TrimSpace(fields["retryable"])
+	if canonical := HTTPErrorMessage(stringField(fields["code"])); canonical != "" {
+		return message == canonical && bytes.Equal(retryable, []byte("false"))
+	}
 	return length >= 1 && length <= constants.MaxRuntimeErrorMessageChars &&
 		(bytes.Equal(retryable, []byte("true")) || bytes.Equal(retryable, []byte("false"))) &&
 		oneOf(stringField(fields["code"]), "RUNTIME_BUSY", "RUNTIME_INCOMPATIBLE", "VALIDATION_FAILED",

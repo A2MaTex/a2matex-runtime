@@ -10,10 +10,11 @@ import (
 )
 
 type attemptEventPayload struct {
-	Status        string          `json:"status"`
-	AttemptNumber int             `json:"attemptNumber"`
-	Output        json.RawMessage `json:"output,omitempty"`
-	Error         json.RawMessage `json:"error,omitempty"`
+	Status        string                        `json:"status"`
+	AttemptNumber int                           `json:"attemptNumber"`
+	Output        json.RawMessage               `json:"output,omitempty"`
+	Error         json.RawMessage               `json:"error,omitempty"`
+	HTTPSummary   *execution.HTTPAttemptSummary `json:"httpSummary,omitempty"`
 }
 
 func attemptCheckpointEvent(ref execution.AttemptRef, now time.Time, payload attemptEventPayload) (execution.PendingEvent, error) {
@@ -64,8 +65,13 @@ func checkpointEvent(event execution.PendingEvent, payload any) (execution.Pendi
 func finishEvents(request execution.FinishAttemptRequest, number int, device execution.DeviceCheckpoint,
 	deviceChanged bool, groupStatus string, groupChanged bool,
 ) ([]execution.PendingEvent, error) {
+	var httpSummary *execution.HTTPAttemptSummary
+	if request.Status != constants.ExecutionSucceeded {
+		httpSummary = request.HTTPSummary
+	}
 	attempt, err := attemptCheckpointEvent(request.AttemptRef, request.Now, attemptEventPayload{
 		Status: request.Status, AttemptNumber: number, Output: request.Output, Error: request.Error,
+		HTTPSummary: httpSummary,
 	})
 	if err != nil {
 		return nil, err

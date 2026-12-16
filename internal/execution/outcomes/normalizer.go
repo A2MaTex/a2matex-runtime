@@ -9,6 +9,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/A2MaTex/a2matex-runtime/internal/execution"
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/invocation"
 	"github.com/A2MaTex/a2matex-runtime/pkg/constants"
 	xerror "github.com/A2MaTex/a2matex-runtime/pkg/x-error"
@@ -127,6 +128,10 @@ func classify(err error) (xerror.CommandError, bool) {
 			return command, false
 		}
 		command = *pointer
+	}
+	if message := execution.HTTPErrorMessage(command.Code); message != "" {
+		command.Message, command.Retryable = message, false
+		return command, true
 	}
 	message := command.Message
 	if message == "" || len(message) > constants.MaxRuntimeErrorMessageChars*utf8.UTFMax ||

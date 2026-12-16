@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/A2MaTex/a2matex-runtime/internal/execution/callapi"
 	"github.com/A2MaTex/a2matex-runtime/internal/validation/nodecontract"
 )
 
@@ -21,6 +22,8 @@ type Invocation struct {
 	// Handlers must not retain these callbacks or call them from another goroutine.
 	ResolveInput func(context.Context, string) (json.RawMessage, error)
 	SelectPort   func(context.Context, string) error
+	// ObserveHTTP is invoker-owned, synchronous and single-use for Call API only.
+	ObserveHTTP func(callapi.AttemptSummary) error
 }
 
 type Handler func(context.Context, Invocation) (map[string]any, error)

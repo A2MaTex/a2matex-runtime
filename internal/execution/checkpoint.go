@@ -38,8 +38,9 @@ type FinishAttemptRequest struct {
 	DiscardArtifactID string    // An unpublished stage to settle after an unsuccessful Screenshot.
 	Status            string
 	NextNodeID        string
-	Output            json.RawMessage // Already validated against the node contract by the engine.
-	Error             json.RawMessage // Sanitized A6 error from the engine.
+	Output            json.RawMessage     // Already validated against the node contract by the engine.
+	HTTPSummary       *HTTPAttemptSummary // Safe failure/control evidence; never the full HTTP response.
+	Error             json.RawMessage     // Sanitized A6 error from the engine.
 	Retry             *RetryDecision
 	GroupCancellation bool // Set after the scheduler accepts group cancellation.
 	Now               time.Time

@@ -20,6 +20,16 @@ const (
 	HTTPTransportFailed     = "HTTP_TRANSPORT_FAILED"
 	HTTPOutcomeUnknown      = "HTTP_OUTCOME_UNKNOWN"
 	HTTPResponseUnsupported = "HTTP_RESPONSE_UNSUPPORTED"
+	HTTPStatusRejected      = "HTTP_STATUS_REJECTED"
+
+	HTTPDestinationBlockedMessage  = "HTTP destination is blocked or its TLS identity could not be verified"
+	HTTPTransportFailedMessage     = "HTTP connection or transfer failed"
+	HTTPOutcomeUnknownMessage      = "HTTP request outcome is unknown; the request was not retried"
+	HTTPResponseUnsupportedMessage = "HTTP response protocol or encoding is unsupported"
+	HTTPStatusRejectedMessage      = "HTTP response status was rejected by the node configuration"
+	HTTPArtifactUnavailableMessage = "Artifact is unavailable for this execution"
+	HTTPInputUnsupportedMessage    = "HTTP request configuration is unsupported"
+	HTTPOutputInvalidMessage       = "HTTP node output is invalid"
 
 	CallAPIRemoteNotSent          = "NOT_SENT"
 	CallAPIRemoteUnknown          = "UNKNOWN"

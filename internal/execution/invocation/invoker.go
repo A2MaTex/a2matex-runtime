@@ -5,6 +5,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/A2MaTex/a2matex-runtime/internal/execution"
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/ir"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/registry"
 	"github.com/A2MaTex/a2matex-runtime/internal/validation"
@@ -20,6 +21,7 @@ type Observation struct {
 	HandlerError error
 	AttemptError error
 	ParentError  error
+	HTTPSummary  *execution.HTTPAttemptSummary
 }
 
 type Invoker struct {
@@ -91,7 +93,30 @@ func (i *Invoker) Invoke(ctx context.Context, node ir.Node, call registry.Invoca
 	} else {
 		call.ResolveInput = nil
 	}
+	var httpSummary *execution.HTTPAttemptSummary
+	var httpError error
+	closed := false
+	call.ObserveHTTP = nil
+	if node.Type == constants.CallAPINodeType {
+		call.ObserveHTTP = func(summary execution.HTTPAttemptSummary) error {
+			if closed || httpSummary != nil || httpError != nil || !summary.Valid() {
+				httpError = &xerror.OperationError{Operation: operation, Detail: "invocation_http_evidence_invalid", Err: xerror.ErrInvocationInvalid}
+				return httpError
+			}
+			owned := summary.Clone()
+			httpSummary = &owned
+			return nil
+		}
+	}
 	output, handlerError := run(attemptCtx, call)
+	closed = true
+	if node.Type == constants.CallAPINodeType && httpSummary == nil {
+		httpSummary = &execution.HTTPAttemptSummary{RemoteOutcome: constants.CallAPIRemoteUnknown}
+		httpError = &xerror.OperationError{Operation: operation, Detail: "invocation_http_evidence_missing", Err: xerror.ErrInvocationInvalid}
+	}
+	if httpError != nil {
+		handlerError = httpError
+	}
 	if selectionError != nil {
 		handlerError = selectionError
 	} else if node.Type == constants.SwitchNodeType && handlerError == nil && selected == "" &&
@@ -102,6 +127,7 @@ func (i *Invoker) Invoke(ctx context.Context, node ir.Node, call registry.Invoca
 		HandlerError: xerror.WithOperation(operation, handlerError),
 		ParentError:  contextError(ctx),
 		AttemptError: contextError(attemptCtx),
+		HTTPSummary:  httpSummary,
 	}
 	if observation.HandlerError == nil && observation.AttemptError == nil && observation.ParentError == nil {
 		observation.Output = output
