@@ -54,6 +54,192 @@ func storeFixture(t *testing.T, r Request) (*repositories.ExecutionRepository, *
 	})
 	return repo, checkpoints, store
 }
+
+func httpRequest() Request {
+	r := requestFor(constants.CallAPINodeType)
+	_ = json.Unmarshal([]byte(`{"method":"GET","origin":"https://api.example.com","query":[],"headers":[],"authorization":{"type":"NONE"},"body":{"type":"NONE"},"responseMode":"REQUIRE_2XX"}`), &r.Node.Config)
+	r.Node.Inputs = ir.Object{"requestPath": json.RawMessage(`{"source":"LITERAL","value":"/private"}`)}
+	return r
+}
+
+func httpOutput() map[string]any {
+	return map[string]any{"statusCode": 200, "httpOk": true, "responseText": "private-response-👋", "responseTruncated": false, "uploadedBytes": 0}
+}
+
+func observeHTTP(t *testing.T, call registry.Invocation, output map[string]any) {
+	t.Helper()
+	raw, _ := json.Marshal(output)
+	summary, ok := execution.HTTPOutputSummary(raw)
+	if !ok || call.ObserveHTTP(summary) != nil {
+		t.Fatal("invalid controlled observation")
+	}
+}
+
+func TestHTTPCheckpointPrivacyAndFailureEvidence(t *testing.T) {
+	for _, scenario := range []string{"success", "body failure", "cancel", "timeout", "binding", "mismatch", "output invalid", "missing"} {
+		t.Run(scenario, func(t *testing.T) {
+			r := httpRequest()
+			r.Node.ErrorPolicy = constants.ErrorPolicyErrorBranch
+			if scenario == "timeout" {
+				r.Node.TimeoutMS = 1
+			}
+			if scenario == "binding" {
+				r.Node.Inputs["requestPath"] = json.RawMessage(`{"source":"WORKFLOW_INPUT","inputName":"missing"}`)
+			}
+			repo, checkpoint, store := storeFixture(t, r)
+			cancelled := false
+			r.Control = func() Control { return Control{GroupCancellation: cancelled} }
+			calls := 0
+			handler := func(attempt context.Context, call registry.Invocation) (map[string]any, error) {
+				calls++
+				output := httpOutput()
+				if scenario == "body failure" {
+					status, ok := 200, true
+					if err := call.ObserveHTTP(execution.HTTPAttemptSummary{RemoteOutcome: constants.CallAPIRemoteResponseReceived, StatusCode: &status, HTTPOk: &ok}); err != nil {
+						t.Fatal(err)
+					}
+				} else if scenario != "missing" {
+					observeHTTP(t, call, output)
+				}
+				switch scenario {
+				case "body failure":
+					return output, xerror.CommandError{Code: constants.HTTPTransportFailed, Message: "private-request-token", Retryable: true}
+				case "cancel":
+					cancelled = true
+				case "timeout":
+					<-attempt.Done()
+				case "mismatch":
+					output["statusCode"], output["httpOk"] = 404, false
+				case "output invalid":
+					output["responseText"] = strings.Repeat("x", constants.CallAPIMaxResponseTextBytes+1)
+				}
+				return output, nil
+			}
+			got, err := coordinator(t, dependencies(t, r, handler, checkpoint)).Run(t.Context(), r)
+			if err != nil || !got.Finished {
+				t.Fatal(got, err)
+			}
+			var storedOutput, storedError []byte
+			if err := store.DB().QueryRowContext(t.Context(), "SELECT output_json, error_json FROM node_attempts WHERE id = ?", r.Ref.AttemptID).Scan(&storedOutput, &storedError); err != nil {
+				t.Fatal(err)
+			}
+			page, err := repo.ReplayEvents(t.Context(), 0, 100)
+			if err != nil {
+				t.Fatal(err)
+			}
+			wire, _ := json.Marshal(page)
+			if strings.Contains(string(wire)+string(storedOutput)+string(storedError), "private-") || strings.Contains(string(storedOutput), "responseText") {
+				t.Fatal("sensitive data entered history")
+			}
+			if scenario == "success" {
+				if !strings.Contains(string(got.Outcome.Output), "private-response") || len(storedOutput) == 0 || got.NextNodeID != "end" {
+					t.Fatal("full RAM output lost", got, string(storedOutput))
+				}
+				summary, ok := execution.DecodeHTTPSummary(storedOutput)
+				if !ok || !summary.Successful() {
+					t.Fatal("unsafe stored projection", string(storedOutput))
+				}
+			} else if storedOutput != nil || got.Outcome.Output != nil {
+				t.Fatal("failed visit retained successful output")
+			}
+			if scenario == "binding" && calls != 0 {
+				t.Fatal("binding error dispatched HTTP")
+			}
+			if scenario == "body failure" && (got.Outcome.Error.Code != constants.HTTPTransportFailed || got.NextNodeID != "end" || got.Retry != nil) {
+				t.Fatal("HTTP error routing/retry", got)
+			}
+			terminal := 0
+			for _, event := range page.Events {
+				if event.Type != constants.EventAttemptStateChanged {
+					continue
+				}
+				var payload map[string]json.RawMessage
+				_ = json.Unmarshal(event.Payload, &payload)
+				if string(payload["status"]) == `"RUNNING"` {
+					continue
+				}
+				terminal++
+				if scenario != "success" {
+					summary, ok := execution.DecodeHTTPSummary(payload["httpSummary"])
+					want := constants.CallAPIRemoteResponseReceived
+					if scenario == "binding" {
+						want = constants.CallAPIRemoteNotSent
+					}
+					if scenario == "missing" {
+						want = constants.CallAPIRemoteUnknown
+					}
+					if !ok || summary.RemoteOutcome != want {
+						t.Fatal("lost terminal evidence", string(event.Payload))
+					}
+				}
+			}
+			if terminal != 1 {
+				t.Fatal("extra/missing terminal event", terminal)
+			}
+		})
+	}
+}
+
+func TestHTTPUncertainCheckpointAndDirectGuards(t *testing.T) {
+	for _, commit := range []bool{false, true} {
+		t.Run(map[bool]string{true: "committed", false: "rolled back"}[commit], func(t *testing.T) {
+			r := httpRequest()
+			repo, _, _ := storeFixture(t, r)
+			uncertain := &uncertainRepository{ExecutionRepository: repo, at: 2, commit: commit}
+			checkpoint := services.NewCheckpointService(uncertain, nil)
+			t.Cleanup(func() { _ = checkpoint.Shutdown(context.Background()) })
+			got, err := coordinator(t, dependencies(t, r, func(_ context.Context, call registry.Invocation) (map[string]any, error) {
+				output := httpOutput()
+				observeHTTP(t, call, output)
+				return output, nil
+			}, checkpoint)).Run(t.Context(), r)
+			if commit {
+				if err != nil || !got.Finished || !strings.Contains(string(got.Outcome.Output), "private-response") || uncertain.readbacks != 1 {
+					t.Fatal(got, err)
+				}
+			} else {
+				if err == nil {
+					t.Fatal("unconfirmed finish accepted")
+				}
+				assertUnreleased(t, got, true)
+			}
+			stored := storedAttempts(t, repo, r)[0]
+			if strings.Contains(string(stored.Output), "responseText") || (!commit && stored.Output != nil) {
+				t.Fatal("unsafe read-back", stored)
+			}
+		})
+	}
+	r := httpRequest()
+	repo, checkpoint, _ := storeFixture(t, r)
+	begin := execution.BeginAttemptRequest{AttemptRef: r.Ref, ExpectedDeviceStatus: constants.ExecutionQueued, AttemptNumber: 1, MaxAttempts: 1, Now: time.Now()}
+	if _, err := checkpoint.BeginAttempt(t.Context(), begin); err != nil {
+		t.Fatal(err)
+	}
+	full, _ := json.Marshal(httpOutput())
+	summary, _ := execution.HTTPOutputSummary(full)
+	safe, _ := json.Marshal(summary)
+	for _, bad := range []execution.FinishAttemptRequest{
+		{NodeType: constants.CallAPINodeType, Status: constants.ExecutionSucceeded, Output: full},
+		{NodeType: constants.CallAPINodeType, Status: constants.ExecutionSucceeded, Output: json.RawMessage(`{"remoteOutcome":"UNKNOWN"}`)},
+		{NodeType: constants.CallAPINodeType, Status: constants.ExecutionFailed, Output: safe, HTTPSummary: &summary},
+		{NodeType: "flow.start", Status: constants.ExecutionSucceeded, Output: json.RawMessage(`{}`), HTTPSummary: &summary},
+	} {
+		bad.AttemptRef, bad.Now = r.Ref, time.Now()
+		if _, err := checkpoint.FinishAttempt(t.Context(), bad); !errors.Is(err, xerror.ErrExecutionInvalidInput) {
+			t.Fatal("unsafe direct finish accepted", err)
+		}
+	}
+	if got := storedAttempts(t, repo, r); got[0].Status != constants.ExecutionRunning {
+		t.Fatal("guard wrote a checkpoint", got)
+	}
+	finish := execution.FinishAttemptRequest{AttemptRef: r.Ref, NodeType: constants.CallAPINodeType, Status: constants.ExecutionSucceeded, Output: safe, HTTPSummary: &summary, Now: time.Now()}
+	if _, err := checkpoint.FinishAttempt(t.Context(), finish); err != nil {
+		t.Fatal(err)
+	}
+	if result, err := checkpoint.FinishAttempt(t.Context(), finish); err != nil || result.Disposition != constants.CheckpointAlreadyFinalized {
+		t.Fatal(result, err)
+	}
+}
 func storedAttempts(t *testing.T, repo *repositories.ExecutionRepository, r Request) []execution.NodeAttempt {
 	t.Helper()
 	page, err := repo.Attempts(t.Context(), r.Ref.DeviceExecutionID, 0, constants.MaxAttemptPageSize)

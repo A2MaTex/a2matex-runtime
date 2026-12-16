@@ -473,7 +473,7 @@ func TestArtifactUploadSettlementAndMaintenance(t *testing.T) {
 		if result, err := f.checkpoint.BeginAttempt(t.Context(), execution.BeginAttemptRequest{AttemptRef: ref, ExpectedDeviceStatus: constants.ExecutionRunning, ExpectedSequence: f.sequence, AttemptNumber: 1, MaxAttempts: 1, Now: time.Now()}); err != nil || result.Disposition != constants.CheckpointCommitted {
 			t.Fatal(result, err)
 		}
-		checkpoint, err := f.checkpoint.FinishAttempt(t.Context(), execution.FinishAttemptRequest{AttemptRef: ref, NodeType: constants.CallAPINodeType, Status: constants.ExecutionSucceeded, Output: json.RawMessage(`{}`), NextNodeID: "end", Now: time.Now()})
+		checkpoint, err := f.checkpoint.FinishAttempt(t.Context(), execution.FinishAttemptRequest{AttemptRef: ref, NodeType: "flow.delay", Status: constants.ExecutionSucceeded, Output: json.RawMessage(`{}`), NextNodeID: "end", Now: time.Now()})
 		if err != nil || checkpoint.Disposition != constants.CheckpointCommitted {
 			t.Fatal(checkpoint, err)
 		}

@@ -11,6 +11,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/A2MaTex/a2matex-runtime/internal/execution"
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/invocation"
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/ir"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/delay"
@@ -21,6 +22,65 @@ import (
 	"github.com/A2MaTex/a2matex-runtime/pkg/constants"
 	xerror "github.com/A2MaTex/a2matex-runtime/pkg/x-error"
 )
+
+func TestHTTPObservationOwnershipAndLifecycle(t *testing.T) {
+	for _, scenario := range []string{"success", "failure", "duplicate", "invalid", "missing", "cancel", "timeout"} {
+		t.Run(scenario, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				status, ok := 200, true
+				i := invoker(t, constants.CallAPINodeType, func(attempt context.Context, call registry.Invocation) (map[string]any, error) {
+					if scenario == "cancel" {
+						cancel()
+					}
+					if scenario == "timeout" {
+						<-attempt.Done()
+					}
+					if scenario != "missing" {
+						summary := execution.HTTPAttemptSummary{RemoteOutcome: constants.CallAPIRemoteResponseReceived, StatusCode: &status, HTTPOk: &ok}
+						if scenario == "invalid" {
+							summary.RemoteOutcome = "PRIVATE"
+						}
+						_ = call.ObserveHTTP(summary)
+						if scenario == "duplicate" {
+							_ = call.ObserveHTTP(summary)
+						}
+						status = 404 // The callback must have taken an owned copy.
+					}
+					if scenario == "failure" {
+						return map[string]any{"responseText": "private"}, xerror.CommandError{Code: constants.HTTPTransportFailed, Message: "private"}
+					}
+					return map[string]any{}, nil
+				})
+				got, err := i.Invoke(ctx, node(constants.CallAPINodeType, 1), registry.Invocation{
+					ObserveHTTP: func(execution.HTTPAttemptSummary) error { t.Fatal("caller capability forwarded"); return nil },
+				})
+				if err != nil || got.HTTPSummary == nil {
+					t.Fatal(got, err)
+				}
+				guard := scenario == "missing" || scenario == "invalid" || scenario == "duplicate"
+				if errors.Is(got.HandlerError, xerror.ErrInvocationInvalid) != guard || (scenario != "success" && got.Output != nil) {
+					t.Fatal("invalid observation/output", got)
+				}
+				if !guard && *got.HTTPSummary.StatusCode != 200 {
+					t.Fatal("handler pointer mutation escaped", got.HTTPSummary)
+				}
+			})
+		})
+	}
+	i := invoker(t, "flow.start", func(_ context.Context, call registry.Invocation) (map[string]any, error) {
+		if call.ObserveHTTP != nil {
+			t.Fatal("ordinary node received HTTP capability")
+		}
+		return map[string]any{}, nil
+	})
+	if _, err := i.Invoke(t.Context(), node("flow.start", 1000), registry.Invocation{
+		ObserveHTTP: func(execution.HTTPAttemptSummary) error { t.Fatal("caller callback"); return nil },
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
 
 func invoker(t *testing.T, nodeType string, run registry.Handler) *invocation.Invoker {
 	t.Helper()

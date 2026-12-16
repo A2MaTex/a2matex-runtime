@@ -115,7 +115,7 @@ func finishAttempt(ctx context.Context, tx execution.CheckpointTx, request execu
 }
 
 func validFinish(request execution.FinishAttemptRequest) bool {
-	if !validAttemptRef(request.AttemptRef) || request.Now.IsZero() || !validFinishArtifact(request) ||
+	if !validAttemptRef(request.AttemptRef) || request.Now.IsZero() || !validFinishArtifact(request) || !validHTTPFinish(request) ||
 		(request.NextNodeID != "" && !execution.ValidNodeID(request.NextNodeID)) {
 		return false
 	}
@@ -143,6 +143,19 @@ func validFinish(request execution.FinishAttemptRequest) bool {
 	return failedAttempt(request.Status) && request.NextNodeID == request.NodeID && execution.RetryableEventError(request.Error) &&
 		retry.MaxAttempts > 1 && retry.MaxAttempts <= constants.MaxNodeAttemptNumber &&
 		retry.DelayMS >= 0 && retry.DelayMS <= constants.MaxRetryDelayMS
+}
+
+func validHTTPFinish(request execution.FinishAttemptRequest) bool {
+	if request.NodeType != constants.CallAPINodeType {
+		return request.HTTPSummary == nil
+	}
+	if request.Status == constants.ExecutionSucceeded {
+		summary, ok := execution.DecodeHTTPSummary(request.Output)
+		return ok && summary.Successful() && len(request.Error) == 0 &&
+			(request.HTTPSummary == nil || summary.Equal(*request.HTTPSummary))
+	}
+	return request.Output == nil && request.HTTPSummary != nil && request.HTTPSummary.Valid() &&
+		((request.Status == constants.ExecutionCancelled && len(request.Error) == 0) || execution.ValidCallAPIError(request.Error))
 }
 
 func validFinishArtifact(request execution.FinishAttemptRequest) bool {

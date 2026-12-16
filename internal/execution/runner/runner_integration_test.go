@@ -20,6 +20,7 @@ import (
 	"github.com/A2MaTex/a2matex-runtime/internal/execution"
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/attempts"
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/bindings"
+	"github.com/A2MaTex/a2matex-runtime/internal/execution/callapi"
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/invocation"
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/ir"
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/variables"
@@ -149,6 +150,111 @@ func rows(t *testing.T, f *integration, index int) []execution.NodeAttempt {
 		t.Fatal(err)
 	}
 	return page.Attempts
+}
+
+func TestHTTPLoopOutputsPauseIsolationAndCleanup(t *testing.T) {
+	doc := document(t)
+	doc.MinimumRuntimeVersion = "0.4.0"
+	doc.RequiredCapabilities = []string{constants.CallAPINodeType, "android.device.control"}
+	// Derive the disclosure through the same contract used by compilation.
+	httpNode := doc.Nodes[1]
+	httpNode.Type, httpNode.RuntimeHandler = constants.CallAPINodeType, constants.CallAPINodeType
+	_ = json.Unmarshal([]byte(`{"method":"GET","origin":"https://api.example.com","query":[],"headers":[],"authorization":{"type":"NONE"},"body":{"type":"NONE"},"responseMode":"REQUIRE_2XX"}`), &httpNode.Config)
+	httpNode.Inputs = ir.Object{"requestPath": json.RawMessage(`{"source":"LITERAL","value":"/evidence"}`)}
+	consumer := doc.Nodes[2]
+	consumer.Type, consumer.RuntimeHandler = "android.input_text", "android.input_text"
+	consumer.Inputs = ir.Object{"text": json.RawMessage(`{"source":"NODE_OUTPUT","nodeId":"producer","field":"responseText"}`)}
+	switchNode := doc.Nodes[3]
+	switchNode.ID, switchNode.Type, switchNode.RuntimeHandler = "switch", constants.SwitchNodeType, constants.SwitchNodeType
+	const rule = "bfbb31bc-d4b5-44ec-b9eb-a09d68e74083"
+	switchNode.Config = ir.Object{"rules": json.RawMessage(`[{"id":"` + rule + `","operator":"IS_TRUE"}]`)}
+	switchNode.Inputs = ir.Object{"value": json.RawMessage(`{"source":"LITERAL","value":true}`)}
+	doc.Nodes = []ir.Node{doc.Nodes[0], httpNode, consumer, switchNode, doc.Nodes[3]}
+	doc.Edges = []ir.Edge{
+		{ID: "e1", SourceNodeID: "start", SourcePort: "success", TargetNodeID: "producer"},
+		{ID: "e2", SourceNodeID: "producer", SourcePort: "success", TargetNodeID: "consumer"},
+		{ID: "e3", SourceNodeID: "consumer", SourcePort: "success", TargetNodeID: "switch"},
+		{ID: "e4", SourceNodeID: "switch", SourcePort: rule, TargetNodeID: "producer"},
+		{ID: "e5", SourceNodeID: "switch", SourcePort: "default", TargetNodeID: "end"},
+	}
+	raw, _ := json.Marshal(httpNode.Config)
+	config, issues := callapi.Decode(t.Context(), raw)
+	if len(issues) != 0 {
+		t.Fatal(issues)
+	}
+	var err error
+	doc.NetworkRequirements, err = callapi.Derive(t.Context(), map[int]*callapi.Config{1: config})
+	if err != nil {
+		t.Fatal(err)
+	}
+	visits, consumers, parked := map[string]int{}, map[string]int{}, map[string]bool{}
+	var f *integration
+	f = integrationFixture(t, doc, []string{"1", "2"}, nil, nil,
+		registry.Registration{Type: httpNode.Type, RuntimeHandler: httpNode.Type, Run: func(_ context.Context, call registry.Invocation) (map[string]any, error) {
+			visits[call.ADBSerial]++
+			text := fmt.Sprintf("private-%s-%d", call.ADBSerial, visits[call.ADBSerial])
+			output := map[string]any{"statusCode": 200, "httpOk": true, "responseText": text, "responseTruncated": false, "uploadedBytes": 0}
+			raw, _ := json.Marshal(output)
+			summary, ok := execution.HTTPOutputSummary(raw)
+			if !ok || call.ObserveHTTP(summary) != nil {
+				t.Fatal("invalid observation")
+			}
+			if visits[call.ADBSerial] == 1 {
+				parked[call.ADBSerial] = true
+			}
+			return output, nil
+		}},
+		registry.Registration{Type: consumer.Type, RuntimeHandler: consumer.Type, Run: func(_ context.Context, call registry.Invocation) (map[string]any, error) {
+			want, _ := json.Marshal(fmt.Sprintf("private-%s-%d", call.ADBSerial, visits[call.ADBSerial]))
+			if string(call.Inputs["text"]) != string(want) {
+				t.Fatal("stale or cross-device binding", string(call.Inputs["text"]))
+			}
+			consumers[call.ADBSerial]++
+			if consumers[call.ADBSerial] == 3 {
+				parked[call.ADBSerial] = true
+			}
+			return map[string]any{}, nil
+		}})
+	for index, request := range f.requests {
+		request.State = &Continuation{}
+		request.Permission = func(context.Context, int64, execution.Boundary) (bool, error) { return !parked[request.ADBSerial], nil }
+		result, err := f.runner.Run(t.Context(), request)
+		if err != nil || !result.Parked || consumers[request.ADBSerial] != 0 || visits[request.ADBSerial] != 1 {
+			t.Fatal(result, err)
+		}
+		if !strings.Contains(string(request.State.Values.CommittedOutputs["producer"]["responseText"]), "private-") {
+			t.Fatal("Pause lost live output")
+		}
+		parked[request.ADBSerial] = false
+		result, err = f.runner.Run(t.Context(), request)
+		if err != nil || !result.Parked || consumers[request.ADBSerial] != 3 || visits[request.ADBSerial] != 3 {
+			t.Fatal(result, err, visits, consumers)
+		}
+		if len(request.State.Values.CommittedOutputs) != 4 {
+			t.Fatal("loop accumulated output history", request.State.Values.CommittedOutputs)
+		}
+		history := rows(t, f, index)
+		if len(history) != 9 {
+			t.Fatal("HTTP projection added extra checkpoints", len(history))
+		}
+		for _, row := range history {
+			if strings.Contains(string(row.Output)+string(row.Error), "private-") {
+				t.Fatal("response persisted", row)
+			}
+		}
+		request.State.Close()
+		if request.State.initialized || request.State.Values.CommittedOutputs != nil {
+			t.Fatal("cleanup retained sensitive state")
+		}
+	}
+	page, err := f.repo.ReplayEvents(t.Context(), 0, constants.MaxEventPageSize)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, _ := json.Marshal(page)
+	if strings.Contains(string(data), "private-") {
+		t.Fatal("response leaked into replay")
+	}
 }
 
 func TestSQLiteRepeatedVisitsWithCleanupAndAuthorizationFence(t *testing.T) {

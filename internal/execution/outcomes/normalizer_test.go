@@ -24,6 +24,26 @@ import (
 	xerror "github.com/A2MaTex/a2matex-runtime/pkg/x-error"
 )
 
+func TestHTTPFixedErrorsAndControlPrecedence(t *testing.T) {
+	for _, code := range []string{constants.HTTPDestinationBlocked, constants.HTTPTransportFailed, constants.HTTPOutcomeUnknown,
+		constants.HTTPResponseUnsupported, constants.HTTPStatusRejected, constants.ArtifactUnavailable} {
+		command := xerror.CommandError{Code: code, Message: strings.Repeat("private token", 500), Retryable: true}
+		got := outcomes.Normalize(t.Context(), invocation.Observation{HandlerError: command}, nil, nil)
+		if got.Status != constants.ExecutionFailed || got.Stop || got.Error == nil || got.Error.Message != execution.HTTPErrorMessage(code) || got.Error.Retryable {
+			t.Fatal(got)
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		if got := outcomes.Normalize(ctx, invocation.Observation{HandlerError: command}, nil, nil); got.Status != constants.ExecutionCancelled || got.Output != nil {
+			t.Fatal(got)
+		}
+		joined := errors.Join(command, context.DeadlineExceeded)
+		if got := outcomes.Normalize(t.Context(), invocation.Observation{HandlerError: joined}, nil, nil); got.Error == nil || got.Error.Code != constants.InternalError {
+			t.Fatal("multi-cause transport error bypassed the T38 adapter", got)
+		}
+	}
+}
+
 func expect(t *testing.T, got, want outcomes.Result) {
 	t.Helper()
 	if !reflect.DeepEqual(got, want) {
