@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -29,6 +30,7 @@ import (
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/registry"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/start"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/switcher"
+	"github.com/A2MaTex/a2matex-runtime/internal/platform/callapihttp"
 	"github.com/A2MaTex/a2matex-runtime/internal/platform/sqlitestore"
 	"github.com/A2MaTex/a2matex-runtime/internal/repositories"
 	"github.com/A2MaTex/a2matex-runtime/internal/services"
@@ -129,6 +131,7 @@ func initializeIntegration(t *testing.T, doc *ir.Document, inputs []string, hand
 			t.Error(err)
 		}
 	})
+	deps.HTTP = loopHTTPTransport{}
 	deps.Checkpoints = checkpoints
 	if wrap != nil {
 		deps.Checkpoints = wrap(checkpoints)
@@ -153,6 +156,12 @@ func rows(t *testing.T, f *integration, index int) []execution.NodeAttempt {
 }
 
 func TestHTTPLoopOutputsPauseIsolationAndCleanup(t *testing.T) {
+	for _, mapped := range []bool{false, true} {
+		t.Run(fmt.Sprint("response-fields=", mapped), func(t *testing.T) { testHTTPLoopOutputs(t, mapped) })
+	}
+}
+
+func testHTTPLoopOutputs(t *testing.T, mapped bool) {
 	doc := document(t)
 	doc.MinimumRuntimeVersion = "0.4.0"
 	doc.RequiredCapabilities = []string{constants.CallAPINodeType, "android.device.control"}
@@ -161,14 +170,23 @@ func TestHTTPLoopOutputsPauseIsolationAndCleanup(t *testing.T) {
 	httpNode.Type, httpNode.RuntimeHandler = constants.CallAPINodeType, constants.CallAPINodeType
 	_ = json.Unmarshal([]byte(`{"method":"GET","origin":"https://api.example.com","query":[],"headers":[],"authorization":{"type":"NONE"},"body":{"type":"NONE"},"responseMode":"REQUIRE_2XX"}`), &httpNode.Config)
 	httpNode.Inputs = ir.Object{"requestPath": json.RawMessage(`{"source":"LITERAL","value":"/evidence"}`)}
+	outputField := "responseText"
+	if mapped {
+		httpNode.Config["responseFields"] = json.RawMessage(`[{"name":"accessToken","pointer":"/data/accessToken","type":"string","required":true}]`)
+		outputField = "accessToken"
+	}
 	consumer := doc.Nodes[2]
 	consumer.Type, consumer.RuntimeHandler = "android.input_text", "android.input_text"
-	consumer.Inputs = ir.Object{"text": json.RawMessage(`{"source":"NODE_OUTPUT","nodeId":"producer","field":"responseText"}`)}
+	consumer.Inputs = ir.Object{"text": json.RawMessage(`{"source":"NODE_OUTPUT","nodeId":"producer","field":"` + outputField + `"}`)}
 	switchNode := doc.Nodes[3]
 	switchNode.ID, switchNode.Type, switchNode.RuntimeHandler = "switch", constants.SwitchNodeType, constants.SwitchNodeType
 	const rule = "bfbb31bc-d4b5-44ec-b9eb-a09d68e74083"
 	switchNode.Config = ir.Object{"rules": json.RawMessage(`[{"id":"` + rule + `","operator":"IS_TRUE"}]`)}
 	switchNode.Inputs = ir.Object{"value": json.RawMessage(`{"source":"LITERAL","value":true}`)}
+	if mapped {
+		switchNode.Config["rules"] = json.RawMessage(`[{"id":"` + rule + `","operator":"IS_NOT_EMPTY"}]`)
+		switchNode.Inputs["value"] = json.RawMessage(`{"source":"NODE_OUTPUT","nodeId":"producer","field":"accessToken"}`)
+	}
 	doc.Nodes = []ir.Node{doc.Nodes[0], httpNode, consumer, switchNode, doc.Nodes[3]}
 	doc.Edges = []ir.Edge{
 		{ID: "e1", SourceNodeID: "start", SourcePort: "success", TargetNodeID: "producer"},
@@ -191,11 +209,26 @@ func TestHTTPLoopOutputsPauseIsolationAndCleanup(t *testing.T) {
 	var f *integration
 	f = integrationFixture(t, doc, []string{"1", "2"}, nil, nil,
 		registry.Registration{Type: httpNode.Type, RuntimeHandler: httpNode.Type, Run: func(_ context.Context, call registry.Invocation) (map[string]any, error) {
+			if _, err := call.SendHTTP(t.Context(), &http.Request{}); err != nil {
+				t.Fatal(err)
+			}
 			visits[call.ADBSerial]++
 			text := fmt.Sprintf("private-%s-%d", call.ADBSerial, visits[call.ADBSerial])
 			output := map[string]any{"statusCode": 200, "httpOk": true, "responseText": text, "responseTruncated": false, "uploadedBytes": 0}
+			if mapped {
+				body, _ := json.Marshal(map[string]any{"data": map[string]any{"accessToken": text}})
+				fields, err := config.ExtractResponse(t.Context(), body)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var token string
+				if err := json.Unmarshal(fields["accessToken"], &token); err != nil {
+					t.Fatal(err)
+				}
+				output["accessToken"], output["responseText"] = token, "public preview"
+			}
 			raw, _ := json.Marshal(output)
-			summary, ok := execution.HTTPOutputSummary(raw)
+			summary, ok := execution.HTTPNodeOutputSummary(t.Context(), raw, httpNode.Config)
 			if !ok || call.ObserveHTTP(summary) != nil {
 				t.Fatal("invalid observation")
 			}
@@ -222,7 +255,7 @@ func TestHTTPLoopOutputsPauseIsolationAndCleanup(t *testing.T) {
 		if err != nil || !result.Parked || consumers[request.ADBSerial] != 0 || visits[request.ADBSerial] != 1 {
 			t.Fatal(result, err)
 		}
-		if !strings.Contains(string(request.State.Values.CommittedOutputs["producer"]["responseText"]), "private-") {
+		if !strings.Contains(string(request.State.Values.CommittedOutputs["producer"][outputField]), "private-") {
 			t.Fatal("Pause lost live output")
 		}
 		parked[request.ADBSerial] = false
@@ -785,4 +818,11 @@ func TestSQLiteCompetingRunnerCalls(t *testing.T) {
 	if len(rows(t, f, 0)) != 4 {
 		t.Fatal("competing call duplicated work")
 	}
+}
+
+// Controlled transfer evidence for the existing RAM/loop integration fixture.
+type loopHTTPTransport struct{}
+
+func (loopHTTPTransport) Do(context.Context, callapihttp.Request) (callapihttp.Result, error) {
+	return callapihttp.Result{StatusCode: 200, RemoteOutcome: constants.CallAPIRemoteResponseReceived, RequestComplete: true}, nil
 }

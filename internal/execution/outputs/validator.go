@@ -25,6 +25,14 @@ func New(definitions *nodecontract.Registry) (*Validator, error) {
 // Validate returns the owned JSON snapshot checked against the output contract.
 // Callers must not mutate handler output during this call or re-encode it for commit.
 func (v *Validator) Validate(ctx context.Context, nodeType string, output map[string]any) (json.RawMessage, error) {
+	return v.validate(ctx, nodeType, nil, output)
+}
+
+func (v *Validator) ValidateNode(ctx context.Context, node ir.Node, output map[string]any) (json.RawMessage, error) {
+	return v.validate(ctx, node.Type, node.Config, output)
+}
+
+func (v *Validator) validate(ctx context.Context, nodeType string, config ir.Object, output map[string]any) (json.RawMessage, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, xerror.WithOperation("validate_node_output", err)
 	}
@@ -49,7 +57,7 @@ func (v *Validator) Validate(ctx context.Context, nodeType string, output map[st
 		return fail(constants.NodeOutputInvalid, "output_too_large", "Node output exceeds the execution event limit")
 	}
 	var snapshot ir.Object
-	if json.Unmarshal(encoded, &snapshot) != nil || !v.definitions.ValidOutput(nodeType, snapshot) {
+	if json.Unmarshal(encoded, &snapshot) != nil || !v.definitions.ValidOutputForConfig(ctx, nodeType, config, snapshot) {
 		return fail(constants.NodeOutputInvalid, "output_contract_invalid", "Node output does not satisfy its installed contract")
 	}
 	if err := ctx.Err(); err != nil {

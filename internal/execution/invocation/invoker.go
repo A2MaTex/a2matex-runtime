@@ -97,6 +97,9 @@ func (i *Invoker) Invoke(ctx context.Context, node ir.Node, call registry.Invoca
 	var httpError error
 	closed := false
 	call.ObserveHTTP = nil
+	if node.Type != constants.CallAPINodeType {
+		call.AcquireHTTPArtifacts, call.SendHTTP = nil, nil
+	}
 	if node.Type == constants.CallAPINodeType {
 		call.ObserveHTTP = func(summary execution.HTTPAttemptSummary) error {
 			if closed || httpSummary != nil || httpError != nil || !summary.Valid() {

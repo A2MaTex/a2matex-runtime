@@ -23,6 +23,7 @@ import (
 	"github.com/A2MaTex/a2matex-runtime/internal/discovery"
 	"github.com/A2MaTex/a2matex-runtime/internal/logging"
 	"github.com/A2MaTex/a2matex-runtime/internal/platform/adb"
+	"github.com/A2MaTex/a2matex-runtime/internal/platform/callapihttp"
 	"github.com/A2MaTex/a2matex-runtime/internal/platform/httpserver"
 	"github.com/A2MaTex/a2matex-runtime/internal/platform/sqlitestore"
 	"github.com/A2MaTex/a2matex-runtime/internal/repositories"
@@ -68,7 +69,8 @@ func initializeAppWithOwner(cfg config.Config, info buildinfo.Info, owner *disco
 	artifactService := services.NewArtifactService(store, executionRepository, logger)
 	checkpointService := services.NewCheckpointService(executionRepository, artifactService)
 	executionlifecycleService := executionlifecycle.New(checkpointService)
-	runadmissionService, err := newRunAdmission(registry, registryRegistry, info, devicePreflight, executionRepository, executionlifecycleService, checkpointService, artifactService)
+	client := callapihttp.New()
+	runadmissionService, err := newRunAdmission(registry, registryRegistry, info, devicePreflight, executionRepository, executionlifecycleService, checkpointService, artifactService, client)
 	if err != nil {
 		return nil, err
 	}

@@ -44,14 +44,15 @@ type Body struct {
 	ArtifactRetention string          `json:"artifactRetention,omitempty"`
 }
 type Config struct {
-	template      any           // Immutable JSON tree owned by this decoded config.
-	Method        string        `json:"method"`
-	Origin        string        `json:"origin"`
-	Query         []Row         `json:"query"`
-	Headers       []Row         `json:"headers"`
-	Authorization Authorization `json:"authorization"`
-	Body          Body          `json:"body"`
-	ResponseMode  string        `json:"responseMode"`
+	template       any             // Immutable JSON tree owned by this decoded config.
+	Method         string          `json:"method"`
+	Origin         string          `json:"origin"`
+	Query          []Row           `json:"query"`
+	Headers        []Row           `json:"headers"`
+	Authorization  Authorization   `json:"authorization"`
+	Body           Body            `json:"body"`
+	ResponseMode   string          `json:"responseMode"`
+	ResponseFields []ResponseField `json:"responseFields,omitempty"`
 }
 type Input struct {
 	Location string
@@ -103,30 +104,8 @@ func ValidOrigin(value string) bool {
 
 // decodeJSON bounds work and rejects surrogate replacement before building the JSON tree.
 func decodeJSON(ctx context.Context, raw []byte) (any, bool) {
-	if len(raw) > constants.RuntimeIRMaxContentBytes || !utf8.Valid(raw) || !json.Valid(raw) {
+	if len(raw) > constants.RuntimeIRMaxContentBytes || !validJSONStrings(ctx, raw) {
 		return nil, false
-	}
-	for i := 0; i < len(raw); i++ {
-		if i%1024 == 0 && ctx.Err() != nil {
-			return nil, false
-		}
-		if raw[i] != '"' {
-			continue
-		}
-		start := i
-		i++
-		for i < len(raw) && raw[i] != '"' {
-			if raw[i] == '\\' {
-				i++
-			}
-			i++
-		}
-		if i >= len(raw) {
-			return nil, false
-		}
-		if _, ok := ir.DecodeScalarString(raw[start : i+1]); !ok {
-			return nil, false
-		}
 	}
 	d := json.NewDecoder(bytes.NewReader(raw))
 	d.UseNumber()
@@ -191,7 +170,16 @@ func validHeader(s string) bool {
 func Decode(ctx context.Context, raw json.RawMessage) (*Config, [][]any) {
 	bad := func(path ...any) (*Config, [][]any) { return nil, [][]any{path} }
 	value, withinEnvelope := decodeJSON(ctx, raw)
-	if !withinEnvelope || !exact(raw, "method", "origin", "query", "headers", "authorization", "body", "responseMode") {
+	if !withinEnvelope {
+		return bad()
+	}
+	var shape ir.Object
+	_ = json.Unmarshal(raw, &shape)
+	keys := []string{"method", "origin", "query", "headers", "authorization", "body", "responseMode"}
+	if shape["responseFields"] != nil {
+		keys = append(keys, "responseFields")
+	}
+	if !exact(raw, keys...) {
 		return bad()
 	}
 	var c Config
@@ -206,6 +194,11 @@ func Decode(ctx context.Context, raw json.RawMessage) (*Config, [][]any) {
 	}
 	if !slices.Contains([]string{"REQUIRE_2XX", "RETURN_STATUS"}, c.ResponseMode) {
 		return bad("responseMode")
+	}
+	if shape["responseFields"] != nil {
+		if path := c.validateResponseFields(shape["responseFields"]); path != nil {
+			return bad(path...)
+		}
 	}
 	var obj ir.Object
 	_ = json.Unmarshal(raw, &obj)
@@ -459,26 +452,9 @@ func pointerKeys(pointer string) ([]string, bool) {
 	return keys, true
 }
 func resolve(value any, keys []string) (any, bool) {
-	for _, key := range keys {
-		switch obj := value.(type) {
-		case map[string]any:
-			var ok bool
-			value, ok = obj[key]
-			if !ok {
-				return nil, false
-			}
-		case []any:
-			if !arrayIndex.MatchString(key) {
-				return nil, false
-			}
-			n, e := strconv.Atoi(key)
-			if e != nil || n >= len(obj) {
-				return nil, false
-			}
-			value = obj[n]
-		default:
-			return nil, false
-		}
+	value, found, valid := responseLookup(value, keys)
+	if !found || !valid {
+		return nil, false
 	}
 	switch value.(type) {
 	case map[string]any, []any:

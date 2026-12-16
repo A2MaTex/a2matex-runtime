@@ -44,6 +44,17 @@ func validateBindings(graph *graphView, registry *Registry, nodes map[string]nod
 		}
 	}
 	bypasses := make(map[string]map[string]bool)
+	responseOutputs := make(map[string]map[string]FieldType)
+	for index, config := range graph.requests {
+		if config == nil {
+			continue
+		}
+		fields := make(map[string]FieldType, len(config.ResponseFields))
+		for _, field := range config.ResponseFields {
+			fields[field.Name] = FieldType(field.Type)
+		}
+		responseOutputs[graph.Nodes[index].ID] = fields
+	}
 	for index, node := range graph.Nodes {
 		if err := graph.ctx.Err(); err != nil {
 			return err
@@ -181,7 +192,11 @@ func validateBindings(graph *graphView, registry *Registry, nodes map[string]nod
 			outputSchema := registry.catalog[nodes[producer].Type].OutputSchema
 			outputField := bindingString(binding["field"])
 			output := outputSchema.Properties[outputField].Type
-			if !slices.Contains(outputSchema.Required, outputField) || output == "" || (knownInput && input.Type != "" && input.Type != output) || producer == node.ID {
+			requiredOutput := slices.Contains(outputSchema.Required, outputField)
+			if mapped := responseOutputs[producer][outputField]; mapped != "" {
+				output, requiredOutput = mapped, true
+			}
+			if !requiredOutput || output == "" || (knownInput && input.Type != "" && input.Type != output) || producer == node.ID {
 				report(field)
 				continue
 			}

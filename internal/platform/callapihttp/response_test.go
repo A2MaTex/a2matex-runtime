@@ -14,9 +14,54 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/A2MaTex/a2matex-runtime/internal/execution/callapi"
 	"github.com/A2MaTex/a2matex-runtime/pkg/constants"
 	xerror "github.com/A2MaTex/a2matex-runtime/pkg/x-error"
 )
+
+func TestResponseJSONCaptureBoundsAndExtraction(t *testing.T) {
+	const config = `{"method":"GET","origin":"https://api.example.com","query":[],"headers":[],"authorization":{"type":"NONE"},"body":{"type":"NONE"},"responseMode":"RETURN_STATUS","responseFields":[{"name":"accessToken","pointer":"/data/accessToken","type":"string","required":true}]}`
+	c, issues := callapi.Decode(t.Context(), []byte(config))
+	if len(issues) != 0 {
+		t.Fatal(issues)
+	}
+	body := `{"padding":"` + strings.Repeat("x", 3000) + `","data":{"accessToken":"private-token-📷"}}`
+	for _, size := range []int{len(body), constants.CallAPIMaxResponseJSONBytes, constants.CallAPIMaxResponseJSONBytes + 1} {
+		t.Run(fmt.Sprint(size), func(t *testing.T) {
+			payload := body + strings.Repeat(" ", size-len(body))
+			r := receiver(t, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(404); _, _ = io.WriteString(w, payload) })
+			ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+			defer cancel()
+			req, _ := http.NewRequest(http.MethodGet, testOrigin+"/login", nil)
+			result, err := r.client.Do(ctx, Request{Origin: testOrigin, HTTP: req, ReadResponseJSON: true})
+			if size > constants.CallAPIMaxResponseJSONBytes {
+				requireCode(t, err, constants.HTTPResponseExtractionFailed)
+				if result.ResponseJSON != nil || result.ResponseText != "" {
+					t.Fatal("failed read retained response")
+				}
+				return
+			}
+			if err != nil || result.StatusCode != 404 || !result.RequestComplete || !result.ResponseTruncated || strings.Contains(result.ResponseText, "private-token") || len(result.ResponseText) > constants.CallAPIMaxResponseTextBytes {
+				t.Fatal(result.StatusCode, err)
+			}
+			values, err := c.ExtractResponse(ctx, result.ResponseJSON)
+			if err != nil || string(values["accessToken"]) != `"private-token-📷"` {
+				t.Fatal(values, err)
+			}
+			if r.seen.Load() != 1 {
+				t.Fatal("request replayed")
+			}
+		})
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if raw, err := readResponseJSON(ctx, strings.NewReader(body)); raw != nil || !errors.Is(err, context.Canceled) {
+		t.Fatal("cancelled JSON read", err)
+	}
+	if raw, err := readResponseJSON(t.Context(), errorReader{}); raw != nil || err == nil {
+		t.Fatal("failed JSON read accepted")
+	}
+}
 
 func TestIOAndOutcomes(t *testing.T) {
 	t.Run("UTF8 prefix empty exact limit replacement and bounded read-ahead", func(t *testing.T) {

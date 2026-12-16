@@ -1,12 +1,14 @@
 package nodecontract
 
 import (
+	"context"
 	_ "embed"
 	"encoding/json"
 	"fmt"
 	"regexp"
 	"slices"
 
+	"github.com/A2MaTex/a2matex-runtime/internal/execution/callapi"
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/ir"
 	"github.com/A2MaTex/a2matex-runtime/internal/validation"
 	"github.com/A2MaTex/a2matex-runtime/pkg/constants"
@@ -125,6 +127,28 @@ func (r *Registry) ValidOutput(nodeType string, output ir.Object) bool {
 		return len(text) <= constants.CallAPIMaxResponseTextBytes && ok == (status >= 200 && status < 300)
 	}
 	return true
+}
+
+// ValidOutputForConfig derives named HTTP outputs from this producer's admitted config.
+func (r *Registry) ValidOutputForConfig(ctx context.Context, nodeType string, config ir.Object, output ir.Object) bool {
+	if nodeType != constants.CallAPINodeType || config == nil {
+		return r.ValidOutput(nodeType, output)
+	}
+	raw, err := json.Marshal(config)
+	if err != nil {
+		return false
+	}
+	c, issues := callapi.Decode(ctx, raw)
+	if len(issues) != 0 || !c.ValidResponseOutputs(output) {
+		return false
+	}
+	base := make(ir.Object)
+	for key, value := range output {
+		if callapi.BaseOutput(key) {
+			base[key] = value
+		}
+	}
+	return r.ValidOutput(nodeType, base)
 }
 
 func validCatalogCode(value string) bool {

@@ -2,6 +2,7 @@ package execution
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"unicode/utf8"
 
@@ -36,19 +37,39 @@ func DecodeHTTPSummary(raw json.RawMessage) (HTTPAttemptSummary, bool) {
 
 // HTTPOutputSummary validates the full execution output and projects its safe fields.
 func HTTPOutputSummary(raw json.RawMessage) (HTTPAttemptSummary, bool) {
+	return httpOutputSummary(raw, nil)
+}
+
+func HTTPNodeOutputSummary(ctx context.Context, raw json.RawMessage, config ir.Object) (HTTPAttemptSummary, bool) {
+	encoded, err := json.Marshal(config)
+	if err != nil {
+		return HTTPAttemptSummary{}, false
+	}
+	c, issues := callapi.Decode(ctx, encoded)
+	if len(issues) != 0 {
+		return HTTPAttemptSummary{}, false
+	}
+	return httpOutputSummary(raw, c)
+}
+
+func httpOutputSummary(raw json.RawMessage, config *callapi.Config) (HTTPAttemptSummary, bool) {
 	var summary HTTPAttemptSummary
 	if len(raw) > constants.MaxEventBytes || !utf8.Valid(raw) {
 		return summary, false
 	}
 	fields, ok := eventFields(raw)
-	if !ok || len(fields) != 5 || fields["responseText"] == nil {
+	if !ok || fields["responseText"] == nil || (config == nil && len(fields) != constants.CallAPIBaseOutputCount) || (config != nil && !config.ValidResponseOutputs(ir.Object(fields))) {
 		return summary, false
 	}
 	text, valid := ir.DecodeScalarString(fields["responseText"])
 	if !valid || len(text) > constants.CallAPIMaxResponseTextBytes {
 		return summary, false
 	}
-	delete(fields, "responseText")
+	for key := range fields {
+		if key == "responseText" || !callapi.BaseOutput(key) {
+			delete(fields, key)
+		}
+	}
 	fields["remoteOutcome"] = json.RawMessage(`"RESPONSE_RECEIVED"`)
 	encoded, err := json.Marshal(fields)
 	if err != nil {
@@ -71,6 +92,8 @@ func HTTPErrorMessage(code string) string {
 		return constants.HTTPResponseUnsupportedMessage
 	case constants.HTTPStatusRejected:
 		return constants.HTTPStatusRejectedMessage
+	case constants.HTTPResponseExtractionFailed:
+		return constants.HTTPResponseExtractionFailedMessage
 	case constants.ArtifactUnavailable:
 		return constants.HTTPArtifactUnavailableMessage
 	default:

@@ -8,17 +8,26 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/A2MaTex/a2matex-runtime/internal/execution/callapi"
 	"github.com/A2MaTex/a2matex-runtime/pkg/constants"
 	xerror "github.com/A2MaTex/a2matex-runtime/pkg/x-error"
 )
 
 // Result contains sensitive attempt-local data, never a persistence or SSE DTO.
-type Result struct {
-	StatusCode        int
-	ResponseText      string
-	ResponseTruncated bool
-	RemoteOutcome     string
-	RequestComplete   bool
+type Result = callapi.Result
+
+func readResponseJSON(ctx context.Context, body io.Reader) ([]byte, error) {
+	raw, err := io.ReadAll(io.LimitReader(body, constants.CallAPIMaxResponseJSONBytes+1))
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	if err != nil {
+		return nil, err
+	}
+	if len(raw) > constants.CallAPIMaxResponseJSONBytes || !utf8.Valid(raw) {
+		return nil, xerror.ErrCallAPIResponseInvalid
+	}
+	return raw, nil
 }
 
 func readPrefix(body io.Reader) (string, bool, error) {
@@ -59,6 +68,8 @@ func failure(operation, reason, code string, contextErr error) error {
 		message = "HTTP request outcome is unknown; the request was not retried"
 	case constants.HTTPResponseUnsupported:
 		message = "HTTP response protocol or encoding is unsupported"
+	case constants.HTTPResponseExtractionFailed:
+		message = constants.HTTPResponseExtractionFailedMessage
 	}
 	return &xerror.OperationError{Operation: operation, Detail: reason,
 		Err: errors.Join(xerror.CommandError{Code: code, Message: message}, contextErr)}

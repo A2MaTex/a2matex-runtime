@@ -20,11 +20,11 @@ func (c *Coordinator) completion(ctx context.Context, request Request, observati
 ) (execution.FinishAttemptRequest, outcomes.Result, error) {
 	var checked json.RawMessage
 	if stageError == nil && observation.HandlerError == nil && observation.AttemptError == nil && observation.ParentError == nil {
-		checked, stageError = c.dependencies.Outputs.Validate(ctx, request.Node.Type, observation.Output)
+		checked, stageError = c.dependencies.Outputs.ValidateNode(ctx, request.Node, observation.Output)
 	}
 	persisted := checked
 	if request.Node.Type == constants.CallAPINodeType {
-		persisted, stageError = prepareHTTP(&observation, checked, stageError)
+		persisted, stageError = prepareHTTP(ctx, &observation, checked, stageError, request.Node.Config)
 	}
 	now := c.dependencies.Now().UTC()
 	if now.Before(started) {

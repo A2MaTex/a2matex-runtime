@@ -1,0 +1,12 @@
+{
+  "requestId": "REPLACE_WITH_A_NEW_UUID",
+  "devices": [
+    {
+      "adbSerial": "REPLACE_WITH_READY_DEVICE_SERIAL",
+      "inputs": {
+        "note": "Ảnh kiểm tra 📷"
+      }
+    }
+  ],
+  "runtimeIr": {}
+}

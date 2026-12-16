@@ -3,14 +3,99 @@ package callapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/ir"
 	"github.com/A2MaTex/a2matex-runtime/pkg/constants"
+	xerror "github.com/A2MaTex/a2matex-runtime/pkg/x-error"
 )
 
 const validConfig = `{"method":"POST","origin":"https://api.example.com","query":[],"headers":[],"authorization":{"type":"NONE"},"body":{"type":"NONE"},"responseMode":"REQUIRE_2XX"}`
+
+func TestResponseFieldsExtractionAndNullParents(t *testing.T) {
+	raw := strings.TrimSuffix(validConfig, "}") + `,"responseFields":[` +
+		`{"name":"productName","pointer":"/data/product/name","type":"string","required":false,"defaultValue":""},` +
+		`{"name":"errorMessage","pointer":"/data/message/error/message","type":"string","required":false,"defaultValue":""},` +
+		`{"name":"count","pointer":"/items/0/count","type":"integer","required":false,"defaultValue":0},` +
+		`{"name":"approved","pointer":"/a~1b/~0key","type":"boolean","required":false,"defaultValue":false},` +
+		`{"name":"own","pointer":"/__proto__/token","type":"string","required":false,"defaultValue":""}]}`
+	c, issues := Decode(t.Context(), []byte(raw))
+	if len(issues) != 0 {
+		t.Fatal(issues)
+	}
+	for _, tc := range []struct{ body, product, message string }{
+		{`{"data":{"product":{"name":"Sách 📷"}},"items":[{"count":0}],"a/b":{"~key":false}}`, `"Sách 📷"`, `""`},
+		{`{"data":{"message":{"error":{"message":"Token expired"}}}}`, `""`, `"Token expired"`},
+		{`{"data":null}`, `""`, `""`},
+		{`{"data":{"product":null,"message":{"error":null}}}`, `""`, `""`},
+		{`{"data":{"product":{"name":null}}}`, `""`, `""`},
+		{`null`, `""`, `""`},
+		{`{"items":[null]}`, `""`, `""`},
+		{`{"items":[]}`, `""`, `""`},
+	} {
+		values, err := c.ExtractResponse(t.Context(), []byte(tc.body))
+		if err != nil || string(values["productName"]) != tc.product || string(values["errorMessage"]) != tc.message || string(values["count"]) != "0" || string(values["approved"]) != "false" {
+			t.Fatal(values, err)
+		}
+	}
+	values, err := c.ExtractResponse(t.Context(), []byte(`{"__proto__":{"token":"own property"}}`))
+	if err != nil || string(values["own"]) != `"own property"` {
+		t.Fatal(values, err)
+	}
+	for _, body := range []string{
+		`{"data":{"product":123}}`, `{"data":{"product":false}}`, `{"data":{"product":"unexpected"}}`,
+		`{"data":123}`, `{"data":false}`, `{"data":"unexpected"}`, `123`, `false`, `"unexpected"`,
+		`{"items":[123]}`, `{"items":[false]}`, `{"items":["unexpected"]}`,
+		`{"data":{"product":{"name":"Valid"},"message":{"error":false}}}`,
+		`{"data":{"product":{"name":12}}}`, `{"data":{"product":{"name":{}}}}`,
+		`{"data":{"product":{"name":"Valid"},"message":{"error":{"message":[]}}}}`,
+		`{"items":[{"count":0.5}]}`, `{"data":null,"data":{}}`, `{"data":"\ud800"}`,
+		`{"x":9007199254740992}`, `{} {}`, `not JSON`, strings.Repeat(`[`, 17) + `0` + strings.Repeat(`]`, 17),
+	} {
+		values, err := c.ExtractResponse(t.Context(), []byte(body))
+		var command xerror.CommandError
+		if values != nil || !errors.As(err, &command) || command.Code != constants.HTTPResponseExtractionFailed || command.Retryable {
+			t.Fatal("invalid response accepted", values, err)
+		}
+	}
+	c.ResponseFields = []ResponseField{{Name: "token", Pointer: "/data/accessToken", Type: "string", Required: true}}
+	if values, err := c.ExtractResponse(t.Context(), []byte(`{"data":null}`)); values != nil || err == nil {
+		t.Fatal(values, err)
+	}
+	c.ResponseFields[0].Pointer = "/items/01"
+	if _, err := c.ExtractResponse(t.Context(), []byte(`{"items":["token"]}`)); err == nil {
+		t.Fatal("noncanonical array index accepted")
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := c.ExtractResponse(ctx, []byte(`{}`)); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+}
+
+func TestResponseFieldContractAndOutputTypes(t *testing.T) {
+	for _, fields := range []string{
+		`null`, `[{"name":"statusCode","pointer":"/a","type":"integer","required":true}]`,
+		`[{"name":"token","pointer":"data.token","type":"string","required":true}]`,
+		`[{"name":"token","pointer":"/bad~2","type":"string","required":true}]`,
+		`[{"name":"token","pointer":"/a","type":"string","required":false}]`,
+		`[{"name":"token","pointer":"/a","type":"string","required":true,"defaultValue":""}]`,
+		`[{"name":"token","pointer":"/a","type":"string","required":null}]`,
+		`[{"name":"token","pointer":"/a","type":"string","required":false,"defaultValue":null}]`,
+	} {
+		if c, _ := Decode(t.Context(), []byte(strings.TrimSuffix(validConfig, "}")+`,"responseFields":`+fields+`}`)); c != nil {
+			t.Fatal("invalid field config accepted", fields)
+		}
+	}
+	for _, suffix := range []string{"", `,"responseFields":[]`} {
+		c, issues := Decode(t.Context(), []byte(strings.TrimSuffix(validConfig, "}")+suffix+`}`))
+		if len(issues) != 0 || len(c.ResponseFields) != 0 {
+			t.Fatal(c, issues)
+		}
+	}
+}
 
 func TestContractBoundaries(t *testing.T) {
 	for _, tc := range []struct {

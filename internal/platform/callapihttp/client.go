@@ -1,6 +1,7 @@
 package callapihttp
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
@@ -23,9 +24,10 @@ import (
 )
 
 type Request struct {
-	Origin     string
-	HTTP       *http.Request
-	BeforeSend func(context.Context) error
+	Origin           string
+	HTTP             *http.Request
+	BeforeSend       func(context.Context) error
+	ReadResponseJSON bool
 }
 
 // Client shares immutable configuration, not connections or request credentials.
@@ -118,6 +120,8 @@ func (c *Client) Do(ctx context.Context, request Request) (result Result, err er
 		}
 		if err != nil {
 			result.ResponseText, result.ResponseTruncated = "", false
+			clear(result.ResponseJSON)
+			result.ResponseJSON = nil
 		}
 	}()
 	if ctx == nil || c == nil || c.transport == nil || c.resolve == nil || c.dial == nil {
@@ -203,11 +207,21 @@ func (c *Client) Do(ctx context.Context, request Request) (result Result, err er
 	case <-ctx.Done():
 		return result, contextFailure(ctx.Err())
 	}
-	if prepared.Method != http.MethodHead {
-		result.ResponseText, result.ResponseTruncated, err = readPrefix(response.Body)
+	if request.ReadResponseJSON {
+		result.ResponseJSON, err = readResponseJSON(ctx, response.Body)
 		if err != nil {
-			return result, failure("read_http_response", "body_read_failed", constants.HTTPTransportFailed, ctx.Err())
+			code := constants.HTTPTransportFailed
+			if errors.Is(err, xerror.ErrCallAPIResponseInvalid) {
+				code = constants.HTTPResponseExtractionFailed
+			}
+			return result, failure("read_http_response", "json_response_read_failed", code, ctx.Err())
 		}
+		result.ResponseText, result.ResponseTruncated, err = readPrefix(bytes.NewReader(result.ResponseJSON))
+	} else if prepared.Method != http.MethodHead {
+		result.ResponseText, result.ResponseTruncated, err = readPrefix(response.Body)
+	}
+	if err != nil {
+		return result, failure("read_http_response", "body_read_failed", constants.HTTPTransportFailed, ctx.Err())
 	}
 	if ctx.Err() != nil {
 		return result, contextFailure(ctx.Err())

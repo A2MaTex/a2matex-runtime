@@ -4,6 +4,7 @@ package attempts
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"time"
 
 	"github.com/A2MaTex/a2matex-runtime/internal/execution"
@@ -31,6 +32,8 @@ type Dependencies struct {
 	Routes      *routing.Router
 	Checkpoints Checkpoints
 	Artifacts   ScreenshotArtifacts
+	HTTP        HTTPTransport
+	Uploader    execution.ArtifactUploader
 	Now         func() time.Time
 }
 
@@ -103,6 +106,16 @@ func (c *Coordinator) Run(ctx context.Context, request Request) (Result, error) 
 	if request.Node.Type == constants.ScreenshotNodeType && c.dependencies.Artifacts == nil {
 		return Result{}, screenshotGuard("screenshot_store_unavailable")
 	}
+	var httpStage *httpStage
+	confirmedHTTP := false
+	if request.Node.Type == constants.CallAPINodeType {
+		var err error
+		httpStage, err = c.httpStage(ctx, request)
+		if err != nil {
+			return Result{}, err
+		}
+		defer func() { httpStage.cleanup(ctx, confirmedHTTP) }()
+	}
 	if err := entryError(ctx, request); err != nil {
 		return Result{}, err
 	}
@@ -141,6 +154,9 @@ func (c *Coordinator) Run(ctx context.Context, request Request) (Result, error) 
 	if request.Node.Type != constants.SwitchNodeType {
 		inputs, stageError = c.dependencies.Bindings.ResolveInputs(ctx, request.Node, request.Values)
 	}
+	if httpStage != nil && stageError == nil {
+		httpStage.resolve(inputs)
+	}
 	if request.BeforeInvoke != nil {
 		if err := request.BeforeInvoke(ctx, request.Node.TimeoutMS); err != nil {
 			return active, err
@@ -157,6 +173,9 @@ func (c *Coordinator) Run(ctx context.Context, request Request) (Result, error) 
 		call := registry.Invocation{
 			ADBSerial: request.ADBSerial, Config: request.Node.Config, Inputs: inputs,
 		}
+		if httpStage != nil {
+			call.AcquireHTTPArtifacts, call.SendHTTP = httpStage.acquire, httpStage.send
+		}
 		if shot != nil {
 			call.StageScreenshot = func(attemptCtx context.Context, data []byte) (string, error) {
 				return shot.stage(ctx, attemptCtx, data)
@@ -171,6 +190,17 @@ func (c *Coordinator) Run(ctx context.Context, request Request) (Result, error) 
 	} else if stageError == nil && control.GroupCancellation {
 		// Accepted cancellation may arrive before the parent's signal propagates.
 		observation.ParentError = context.Canceled
+	}
+	if httpStage != nil {
+		if snapshot(request).GroupCancellation && errors.Is(httpStage.transferErr, context.Canceled) {
+			observation.ParentError = context.Canceled
+		}
+		if err := httpStage.complete(observation); err != nil && stageError == nil {
+			stageError = err
+		}
+		if err := httpStage.authorityFailure(); err != nil {
+			return active, err
+		}
 	}
 	if shot != nil {
 		shot.closed = true
@@ -203,6 +233,7 @@ func (c *Coordinator) Run(ctx context.Context, request Request) (Result, error) 
 	if err := confirmed(committed, begin.Sequence, "attempt_finish_unconfirmed"); err != nil {
 		return active, err
 	}
+	confirmedHTTP = outcome.Status == constants.ExecutionSucceeded
 	return Result{Began: true, Finished: true, Sequence: committed.Sequence, Cursor: committed.Cursor,
 		Outcome: outcome, NextNodeID: finish.NextNodeID, Retry: finish.Retry}, nil
 }

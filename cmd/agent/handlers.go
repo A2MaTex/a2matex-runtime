@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/A2MaTex/a2matex-runtime/internal/handlers/callapi"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/checkelement"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/delay"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/end"
@@ -25,6 +26,7 @@ import (
 func newHandlerRegistry(catalog *nodecontract.Registry, dispatcher *adb.Dispatcher) (*registry.Registry, error) {
 	keyEvents := keyevent.NewKeyEvents(dispatcher)
 	return registry.New(catalog, []registry.Registration{
+		{Type: constants.CallAPINodeType, RuntimeHandler: constants.CallAPINodeType, Run: callapi.Invoke},
 		{Type: "flow.start", RuntimeHandler: "flow.start", Run: start.Invoke},
 		{Type: "flow.set_variable", RuntimeHandler: "flow.set_variable", Run: setvariable.Invoke},
 		{Type: "flow.switch", RuntimeHandler: "flow.switch", Run: switcher.Invoke},

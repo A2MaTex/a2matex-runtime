@@ -1,0 +1,89 @@
+{
+  "editorGraph": {
+    "schemaVersion": 1,
+    "entryNodeId": "start",
+    "nodes": [
+      {
+        "id": "start",
+        "type": "flow.start",
+        "config": {},
+        "bindings": {},
+        "errorPolicy": "STOP",
+        "editor": {}
+      },
+      {
+        "id": "request",
+        "type": "network.http.request",
+        "config": {
+          "method": "POST",
+          "origin": "https://api.example.com",
+          "query": [],
+          "headers": [],
+          "authorization": {
+            "type": "NONE"
+          },
+          "body": {
+            "type": "JSON",
+            "template": {
+              "note": "",
+              "approved": false
+            },
+            "slots": [
+              {
+                "pointer": "/note",
+                "inputKey": "note"
+              }
+            ]
+          },
+          "responseMode": "RETURN_STATUS"
+        },
+        "bindings": {
+          "requestPath": {
+            "kind": "LITERAL",
+            "value": "/evidence"
+          },
+          "note": {
+            "kind": "WORKFLOW_INPUT",
+            "inputName": "note"
+          }
+        },
+        "errorPolicy": "STOP",
+        "editor": {}
+      },
+      {
+        "id": "end",
+        "type": "flow.end",
+        "config": {},
+        "bindings": {},
+        "errorPolicy": "STOP",
+        "editor": {}
+      }
+    ],
+    "edges": [
+      {
+        "id": "edge-1",
+        "sourceNodeId": "start",
+        "sourcePort": "success",
+        "targetNodeId": "request"
+      },
+      {
+        "id": "edge-2",
+        "sourceNodeId": "request",
+        "sourcePort": "success",
+        "targetNodeId": "end"
+      }
+    ]
+  },
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "note": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "note"
+    ],
+    "additionalProperties": false
+  }
+}

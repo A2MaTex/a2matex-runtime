@@ -23,6 +23,7 @@ import (
 	"github.com/A2MaTex/a2matex-runtime/internal/execution"
 	"github.com/A2MaTex/a2matex-runtime/internal/logging"
 	"github.com/A2MaTex/a2matex-runtime/internal/platform/adb"
+	"github.com/A2MaTex/a2matex-runtime/internal/platform/callapihttp"
 	"github.com/A2MaTex/a2matex-runtime/internal/platform/httpserver"
 	"github.com/A2MaTex/a2matex-runtime/internal/platform/sqlitestore"
 	"github.com/A2MaTex/a2matex-runtime/internal/repositories"
@@ -78,6 +79,7 @@ func initializeAppWithOwner(cfg config.Config, info buildinfo.Info, owner *disco
 		attempts.NewHandler,
 		wire.Bind(new(runs.Controller), new(*executionlifecycle.Service)),
 		runs.NewHandler,
+		callapihttp.New,
 		newRunAdmission,
 		wire.Bind(new(runadmission.Admitter), new(*runadmission.Service)),
 		wire.Bind(new(runadmission.ExecutionOwner), new(*executionlifecycle.Service)),

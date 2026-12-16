@@ -1,0 +1,113 @@
+{
+  "editorGraph": {
+    "schemaVersion": 1,
+    "entryNodeId": "start",
+    "nodes": [
+      {
+        "id": "start",
+        "type": "flow.start",
+        "config": {},
+        "bindings": {},
+        "errorPolicy": "STOP",
+        "editor": {}
+      },
+      {
+        "id": "capture",
+        "type": "android.screenshot",
+        "config": {
+          "targetMode": "FULL_SCREEN"
+        },
+        "bindings": {},
+        "errorPolicy": "STOP",
+        "editor": {}
+      },
+      {
+        "id": "request",
+        "type": "network.http.request",
+        "config": {
+          "method": "POST",
+          "origin": "https://api.example.com",
+          "query": [],
+          "headers": [],
+          "authorization": {
+            "type": "NONE"
+          },
+          "body": {
+            "type": "MULTIPART",
+            "fields": [
+              {
+                "type": "TEXT",
+                "name": "note",
+                "inputKey": "note"
+              },
+              {
+                "type": "ARTIFACT",
+                "name": "evidence",
+                "inputKey": "file"
+              }
+            ],
+            "artifactRetention": "KEEP"
+          },
+          "responseMode": "RETURN_STATUS"
+        },
+        "bindings": {
+          "requestPath": {
+            "kind": "LITERAL",
+            "value": "/evidence"
+          },
+          "note": {
+            "kind": "WORKFLOW_INPUT",
+            "inputName": "note"
+          },
+          "file": {
+            "kind": "NODE_OUTPUT",
+            "nodeId": "capture",
+            "field": "artifactId"
+          }
+        },
+        "errorPolicy": "STOP",
+        "editor": {}
+      },
+      {
+        "id": "end",
+        "type": "flow.end",
+        "config": {},
+        "bindings": {},
+        "errorPolicy": "STOP",
+        "editor": {}
+      }
+    ],
+    "edges": [
+      {
+        "id": "edge-1",
+        "sourceNodeId": "start",
+        "sourcePort": "success",
+        "targetNodeId": "capture"
+      },
+      {
+        "id": "edge-2",
+        "sourceNodeId": "capture",
+        "sourcePort": "success",
+        "targetNodeId": "request"
+      },
+      {
+        "id": "edge-3",
+        "sourceNodeId": "request",
+        "sourcePort": "success",
+        "targetNodeId": "end"
+      }
+    ]
+  },
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "note": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "note"
+    ],
+    "additionalProperties": false
+  }
+}
