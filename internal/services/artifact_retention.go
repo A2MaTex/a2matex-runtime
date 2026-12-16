@@ -87,10 +87,7 @@ func (s *ArtifactService) MaintainArtifacts(ctx context.Context) (bool, error) {
 	if err := s.lock(ctx); err != nil {
 		return false, err
 	}
-	deferred := false
-	for _, e := range s.entries {
-		deferred = deferred || (e.deferred && !e.removing && e.readers == 0)
-	}
+	deferred := s.hasDeferred()
 	if s.reclaiming || (!deferred && (s.demand == 0 || s.parked)) {
 		s.unlock()
 		return false, nil
@@ -122,7 +119,7 @@ func (s *ArtifactService) MaintainArtifacts(ctx context.Context) (bool, error) {
 
 func (s *ArtifactService) hasDeferred() bool {
 	for _, e := range s.entries {
-		if e.deferred && !e.removing && e.readers == 0 {
+		if (e.deferred || e.releaseRequested) && !e.staged && !e.writing && !e.removing && e.readers == 0 {
 			return true
 		}
 	}
@@ -136,15 +133,44 @@ func (s *ArtifactService) reclaimBatch(ctx context.Context, after *execution.Art
 		return true, 0, err
 	}
 	ids := make([]string, 0, constants.ArtifactEvictionBatch)
+	releases := make([]string, 0, constants.ArtifactEvictionBatch)
 	for id, e := range s.entries {
-		if e.deferred && !e.removing && !e.writing && e.readers == 0 {
-			ids = append(ids, id)
-			if len(ids) == constants.ArtifactEvictionBatch {
+		if !e.staged && !e.removing && !e.writing && e.readers == 0 {
+			if e.deferred {
+				ids = append(ids, id)
+			} else if e.releaseRequested {
+				releases = append(releases, id)
+			}
+			if len(ids)+len(releases) == constants.ArtifactEvictionBatch {
 				break
 			}
 		}
 	}
 	end := false
+	if len(releases) != 0 {
+		metadata, err := s.repository.LookupArtifacts(ctx, releases)
+		if err != nil {
+			s.unlock()
+			return true, 0, err
+		}
+		selected := make([]execution.Artifact, 0, len(releases))
+		for _, id := range releases {
+			a, ok := metadata[id]
+			if !ok {
+				s.unlock()
+				return true, 0, s.fatal("verify_artifact_release_metadata", xerror.ErrRecoveryIntegrity)
+			}
+			selected = append(selected, a)
+		}
+		if err := s.expire(ctx, selected); err != nil {
+			s.unlock()
+			return true, 0, err
+		}
+		for _, id := range releases {
+			s.entries[id].deferred = true
+			ids = append(ids, id)
+		}
+	}
 	examined := len(ids)
 	if len(ids) == 0 {
 		page, err := s.repository.ArtifactPage(ctx, *after)

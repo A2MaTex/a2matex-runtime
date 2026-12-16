@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"io"
 
 	"github.com/A2MaTex/a2matex-runtime/pkg/constants"
 )
@@ -38,10 +39,38 @@ func (a Artifact) Valid() bool {
 
 type ArtifactRepository interface {
 	ArtifactByID(ctx context.Context, id string) (Artifact, error)
+	ArtifactsForUpload(context.Context, ArtifactScope, []string) (map[string]Artifact, error)
 	LookupArtifacts(context.Context, []string) (map[string]Artifact, error)
 	ArtifactPage(context.Context, ArtifactPosition) ([]Artifact, error)
 	ExpireArtifacts(context.Context, []Artifact) error
 	NotifyMaintenance()
+}
+
+// ArtifactScope is supplied by the owning worker, never by workflow data.
+type ArtifactScope struct {
+	RunGroupID        string
+	DeviceExecutionID string
+}
+
+func (s ArtifactScope) Valid() bool {
+	return ValidID(s.RunGroupID) && ValidID(s.DeviceExecutionID)
+}
+
+type UploadArtifact struct {
+	ID, Filename, MediaType string
+	ByteLength              int64
+	Reader                  io.ReadCloser
+}
+
+type ArtifactUpload interface {
+	Parts() []UploadArtifact
+	PayloadBytes() int64
+	ReleaseCommitted(context.Context) error
+	Close() error
+}
+
+type ArtifactUploader interface {
+	AcquireUpload(context.Context, ArtifactScope, []string) (ArtifactUpload, error)
 }
 
 type ArtifactPosition struct {

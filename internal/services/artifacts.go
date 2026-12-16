@@ -29,6 +29,7 @@ type artifactFiles interface {
 type artifactEntry struct {
 	usage                               artifactstore.Usage
 	staged, writing, deferred, removing bool
+	releaseRequested                    bool
 	readers                             int
 }
 
@@ -231,25 +232,15 @@ func (s *ArtifactService) Open(ctx context.Context, id string) (execution.Artifa
 		return execution.Artifact{}, nil, err
 	}
 	e := s.entries[id]
+	if e != nil && e.releaseRequested {
+		return execution.Artifact{}, nil, xerror.ErrExecutionNotFound
+	}
 	if e == nil || e.deferred || e.removing || a.ID != id {
 		return execution.Artifact{}, nil, s.fatal("verify_artifact_accounting", xerror.ErrRecoveryIntegrity)
 	}
 	f, err := s.files.Read(a)
 	if err != nil {
-		if errors.Is(err, xerror.ErrExecutionNotFound) {
-			if expireErr := s.expire(ctx, []execution.Artifact{a}); expireErr != nil {
-				return execution.Artifact{}, nil, expireErr
-			}
-			e.deferred = true
-			s.parked = false
-			s.repository.NotifyMaintenance()
-		} else if errors.Is(err, xerror.ErrExecutionPersistence) {
-			usage, inspectErr := s.files.Usage(ctx, id)
-			if inspectErr != nil || usage.Bytes > e.usage.Bytes || usage.Files > e.usage.Files {
-				return execution.Artifact{}, nil, s.fatal("verify_artifact_file_accounting", inspectErr)
-			}
-		}
-		return execution.Artifact{}, nil, err
+		return execution.Artifact{}, nil, s.readFailure(ctx, a, err)
 	}
 	e.readers++
 	s.beginIO()
@@ -266,6 +257,32 @@ func (s *ArtifactService) Open(ctx context.Context, id string) (execution.Artifa
 	}}, nil
 }
 
+// readFailure runs under the gate. Read pins prevent physical removal while
+// missing-file reconciliation makes stale metadata unavailable.
+func (s *ArtifactService) readFailure(ctx context.Context, a execution.Artifact, err error) error {
+	e := s.entries[a.ID]
+	if e == nil {
+		return s.fatal("verify_artifact_read_ownership", xerror.ErrRecoveryIntegrity)
+	}
+	if errors.Is(err, xerror.ErrExecutionNotFound) {
+		if e.deferred {
+			return err // Another pinned acquisition already reconciled this missing file.
+		}
+		if expireErr := s.expire(ctx, []execution.Artifact{a}); expireErr != nil {
+			return expireErr
+		}
+		e.deferred = true
+		s.parked = false
+		s.repository.NotifyMaintenance()
+	} else if errors.Is(err, xerror.ErrExecutionPersistence) {
+		usage, inspectErr := s.files.Usage(ctx, a.ID)
+		if inspectErr != nil || usage.Bytes > e.usage.Bytes || usage.Files > e.usage.Files {
+			return s.fatal("verify_artifact_file_accounting", inspectErr)
+		}
+	}
+	return err
+}
+
 type artifactRead struct {
 	io.ReadCloser
 	once    sync.Once
@@ -274,7 +291,14 @@ type artifactRead struct {
 }
 
 func (r *artifactRead) Close() error {
-	r.once.Do(func() { r.err = r.ReadCloser.Close(); r.release(r.err) })
+	r.once.Do(func() {
+		if r.ReadCloser.Close() != nil {
+			r.err = xerror.WithOperation("close_artifact_reader", xerror.ErrExecutionPersistence)
+		}
+		if r.release != nil {
+			r.release(r.err)
+		}
+	})
 	return r.err
 }
 

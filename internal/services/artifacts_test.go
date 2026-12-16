@@ -83,8 +83,8 @@ func (f *artifactFixture) commit(t *testing.T) execution.Artifact {
 		status = constants.ExecutionQueued
 	}
 	begin := execution.BeginAttemptRequest{AttemptRef: ref, ExpectedSequence: f.sequence, ExpectedDeviceStatus: status, AttemptNumber: 1, MaxAttempts: 1, Now: time.Now()}
-	if _, err := f.checkpoint.BeginAttempt(t.Context(), begin); err != nil {
-		t.Fatal(err)
+	if result, err := f.checkpoint.BeginAttempt(t.Context(), begin); err != nil || result.Disposition != constants.CheckpointCommitted {
+		t.Fatal(result, err)
 	}
 	a, err := f.store.Stage(t.Context(), ref.AttemptID, f.png)
 	if err != nil {
@@ -92,8 +92,8 @@ func (f *artifactFixture) commit(t *testing.T) execution.Artifact {
 	}
 	output, _ := json.Marshal(map[string]string{"artifactId": a.ID})
 	finish := execution.FinishAttemptRequest{AttemptRef: ref, NodeType: constants.ScreenshotNodeType, Status: constants.ExecutionSucceeded, Output: output, Artifact: &a, NextNodeID: fmt.Sprintf("capture-%d", f.sequence+2), Now: time.Now()}
-	if _, err := f.checkpoint.FinishAttempt(t.Context(), finish); err != nil {
-		t.Fatal(err)
+	if result, err := f.checkpoint.FinishAttempt(t.Context(), finish); err != nil || result.Disposition != constants.CheckpointCommitted {
+		t.Fatal(result, err)
 	}
 	f.sequence++
 	// Make publication ordering deterministic even for millisecond ties.
@@ -189,9 +189,11 @@ func TestArtifactAllProtectedCapacityAndMaintenanceAfterClose(t *testing.T) {
 type artifactExpirationFault struct {
 	execution.ArtifactRepository
 	commit, readFailure bool
+	expireTried         bool
 }
 
 func (r *artifactExpirationFault) ExpireArtifacts(ctx context.Context, a []execution.Artifact) error {
+	r.expireTried = true
 	if !r.commit {
 		return xerror.ErrExecutionPersistence
 	}
@@ -201,10 +203,503 @@ func (r *artifactExpirationFault) ExpireArtifacts(ctx context.Context, a []execu
 	return xerror.ErrExecutionCommitUnknown
 }
 func (r *artifactExpirationFault) LookupArtifacts(ctx context.Context, ids []string) (map[string]execution.Artifact, error) {
-	if r.readFailure {
+	if r.readFailure && r.expireTried {
 		return nil, xerror.ErrExecutionPersistence
 	}
 	return r.ArtifactRepository.LookupArtifacts(ctx, ids)
+}
+
+type uploadRepositoryProbe struct {
+	execution.ArtifactRepository
+	calls int
+	ids   []string
+}
+
+func (r *uploadRepositoryProbe) ArtifactsForUpload(ctx context.Context, scope execution.ArtifactScope, ids []string) (map[string]execution.Artifact, error) {
+	r.calls++
+	r.ids = append([]string(nil), ids...)
+	return r.ArtifactRepository.ArtifactsForUpload(ctx, scope, ids)
+}
+
+type uploadFileProbe struct {
+	artifactFiles
+	calls, failAt    int
+	opened           []*os.File
+	cancel           context.CancelFunc
+	entered, release chan struct{}
+}
+
+func (p *uploadFileProbe) Read(a execution.Artifact) (*os.File, error) {
+	p.calls++
+	if p.calls == 1 && p.entered != nil {
+		close(p.entered)
+		<-p.release
+	}
+	if p.calls == p.failAt {
+		return nil, xerror.ErrExecutionNotFound
+	}
+	f, err := p.artifactFiles.Read(a)
+	if f != nil {
+		p.opened = append(p.opened, f)
+	}
+	if p.cancel != nil {
+		p.cancel()
+	}
+	return f, err
+}
+
+func (f *artifactFixture) uploadScope() execution.ArtifactScope {
+	return execution.ArtifactScope{RunGroupID: f.admission.RunGroupID, DeviceExecutionID: f.admission.Devices[0].DeviceExecutionID}
+}
+
+func acquireArtifactUpload(t *testing.T, f *artifactFixture, ids ...string) execution.ArtifactUpload {
+	t.Helper()
+	u, err := f.store.AcquireUpload(t.Context(), f.uploadScope(), ids)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = u.Close() })
+	return u
+}
+
+func TestArtifactUploadScopeAndAcquisition(t *testing.T) {
+	t.Run("Development Product one lookup and duplicate readers", func(t *testing.T) {
+		for _, kind := range []string{"DEVELOPMENT", "PRODUCT"} {
+			f := newArtifactFixture(t, 2)
+			a, b := f.commit(t), f.commit(t)
+			if _, err := f.db.DB().ExecContext(t.Context(), "UPDATE run_groups SET execution_kind=? WHERE id=?", kind, f.admission.RunGroupID); err != nil {
+				t.Fatal(err)
+			}
+			probe := &uploadRepositoryProbe{ArtifactRepository: f.repo}
+			f.store.repository = probe
+			u := acquireArtifactUpload(t, f, a.ID, b.ID, a.ID)
+			parts := u.Parts()
+			if probe.calls != 1 || len(probe.ids) != 2 || len(parts) != 3 || u.PayloadBytes() != int64(3*len(f.png)) {
+				t.Fatal("batch shape", probe, parts)
+			}
+			one := make([]byte, 1)
+			if _, err := parts[0].Reader.Read(one); err != nil {
+				t.Fatal(err)
+			}
+			data, err := io.ReadAll(parts[2].Reader)
+			if err != nil || !bytes.Equal(data, f.png) {
+				t.Fatal("duplicate reader shared offset", err)
+			}
+			if parts[0].Filename != a.ID+".png" || parts[0].MediaType != "image/png" || parts[1].ID != b.ID {
+				t.Fatal(parts)
+			}
+			parts[0].Filename = "changed"
+			if u.Parts()[0].Filename != a.ID+".png" {
+				t.Fatal("mutable descriptor slice")
+			}
+			if kind == "PRODUCT" {
+				if _, _, err := f.store.Open(t.Context(), a.ID); !errors.Is(err, xerror.ErrExecutionNotFound) {
+					t.Fatal("public Product access changed", err)
+				}
+			}
+			if err := u.Close(); err != nil {
+				t.Fatal(err)
+			}
+		}
+	})
+	t.Run("wrong scope missing staged and invalid shape open nothing", func(t *testing.T) {
+		f := newArtifactFixture(t, 3)
+		a := f.commit(t)
+		files := &uploadFileProbe{artifactFiles: f.store.files}
+		f.store.files = files
+		for _, scope := range []execution.ArtifactScope{{RunGroupID: uuid.NewString(), DeviceExecutionID: f.uploadScope().DeviceExecutionID}, {RunGroupID: f.uploadScope().RunGroupID, DeviceExecutionID: uuid.NewString()}} {
+			if u, err := f.store.AcquireUpload(t.Context(), scope, []string{a.ID}); u != nil || !errors.Is(err, xerror.ErrArtifactUnavailable) {
+				t.Fatal("foreign scope", u, err)
+			}
+		}
+		for _, ids := range [][]string{{a.ID, uuid.NewString()}} {
+			if u, err := f.store.AcquireUpload(t.Context(), f.uploadScope(), ids); u != nil || !errors.Is(err, xerror.ErrArtifactUnavailable) {
+				t.Fatal(u, err)
+			}
+		}
+		f.store.entries[a.ID].staged = true
+		if _, err := f.store.AcquireUpload(t.Context(), f.uploadScope(), []string{a.ID}); !errors.Is(err, xerror.ErrArtifactUnavailable) {
+			t.Fatal("unsettled publication accepted", err)
+		}
+		f.store.entries[a.ID].staged = false
+		for _, ids := range [][]string{nil, {"invalid"}, make([]string, constants.RuntimeIRMaxFields+1)} {
+			if _, err := f.store.AcquireUpload(t.Context(), f.uploadScope(), ids); !errors.Is(err, xerror.ErrExecutionInvalidInput) {
+				t.Fatal(err)
+			}
+		}
+		if files.calls != 0 || f.store.active != 0 || f.store.entries[a.ID].readers != 0 {
+			t.Fatal("failed preflight acquired readers")
+		}
+	})
+	t.Run("partial open and cancellation unwind every resource", func(t *testing.T) {
+		for _, cancelRead := range []bool{false, true} {
+			f := newArtifactFixture(t, 2)
+			a, b := f.commit(t), f.commit(t)
+			ctx, cancel := context.WithCancel(t.Context())
+			probe := &uploadFileProbe{artifactFiles: f.store.files, failAt: 2}
+			if cancelRead {
+				probe.cancel = cancel
+				probe.failAt = 0
+			}
+			f.store.files = probe
+			u, err := f.store.AcquireUpload(ctx, f.uploadScope(), []string{a.ID, b.ID})
+			cancel()
+			want := xerror.ErrArtifactUnavailable
+			if cancelRead {
+				want = context.Canceled
+			}
+			if u != nil || !errors.Is(err, want) || f.store.active != 0 || f.store.entries[a.ID].readers != 0 || f.store.entries[b.ID].readers != 0 {
+				t.Fatal("rollback", u, err)
+			}
+			for _, file := range probe.opened {
+				if _, err := file.Read(make([]byte, 1)); !errors.Is(err, os.ErrClosed) {
+					t.Fatal("partial reader leaked", err)
+				}
+			}
+		}
+	})
+	t.Run("aggregate counts occurrences at exact and over limit", func(t *testing.T) {
+		f := newArtifactFixture(t, 1)
+		a := f.commit(t)
+		// Sparse fixture tests transfer sizing without decoding or allocating a large PNG.
+		if err := os.Truncate(filepath.Join(f.db.StateDirectory(), "artifacts", a.FileKey), constants.MaxScreenshotBytes); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.db.DB().ExecContext(t.Context(), "UPDATE artifacts SET byte_length=? WHERE id=?", constants.MaxScreenshotBytes, a.ID); err != nil {
+			t.Fatal(err)
+		}
+		f.store.entries[a.ID].usage.Bytes = constants.MaxScreenshotBytes
+		f.store.usage.Bytes, f.store.capacity.Bytes = constants.MaxScreenshotBytes, constants.ArtifactCapacityBytes
+		probe := &uploadFileProbe{artifactFiles: f.store.files}
+		f.store.files = probe
+		u := acquireArtifactUpload(t, f, a.ID, a.ID, a.ID, a.ID)
+		if u.PayloadBytes() != constants.CallAPIMaxArtifactBytes || f.store.entries[a.ID].readers != 1 {
+			t.Fatal("duplicate payload/pin accounting")
+		}
+		if err := u.Close(); err != nil {
+			t.Fatal(err)
+		}
+		before := probe.calls
+		if _, err := f.store.AcquireUpload(t.Context(), f.uploadScope(), []string{a.ID, a.ID, a.ID, a.ID, a.ID}); !errors.Is(err, xerror.ErrExecutionInvalidInput) || probe.calls != before {
+			t.Fatal("oversized batch opened files", err)
+		}
+	})
+}
+
+func TestArtifactUploadPinsAndPressure(t *testing.T) {
+	f := newArtifactFixture(t, 1)
+	a := f.commit(t)
+	_, download, err := f.store.Open(t.Context(), a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer download.Close()
+	u := acquireArtifactUpload(t, f, a.ID, a.ID)
+	other := acquireArtifactUpload(t, f, a.ID)
+	for _, part := range u.Parts() {
+		if err := part.Reader.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if err := part.Reader.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if f.store.entries[a.ID].readers != 3 || f.store.active != 3 {
+		t.Fatal("reader Close dropped batch ownership")
+	}
+	if _, err := f.store.Stage(t.Context(), uuid.NewString(), f.png); !errors.Is(err, xerror.ErrArtifactCapacity) {
+		t.Fatal("evicted pinned file", err)
+	}
+	if err := u.ReleaseCommitted(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := u.ReleaseCommitted(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := f.store.Open(t.Context(), a.ID); !errors.Is(err, xerror.ErrExecutionNotFound) {
+		t.Fatal("new download after release", err)
+	}
+	if _, err := f.store.AcquireUpload(t.Context(), f.uploadScope(), []string{a.ID}); !errors.Is(err, xerror.ErrArtifactUnavailable) {
+		t.Fatal(err)
+	}
+	if _, err := f.store.MaintainArtifacts(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	data, err := io.ReadAll(other.Parts()[0].Reader)
+	if err != nil || !bytes.Equal(data, f.png) {
+		t.Fatal("existing batch invalidated", err)
+	}
+	var closers sync.WaitGroup
+	for range 4 {
+		closers.Add(1)
+		go func() {
+			defer closers.Done()
+			if err := u.Close(); err != nil {
+				t.Error(err)
+			}
+		}()
+	}
+	closers.Wait()
+	if err := u.ReleaseCommitted(t.Context()); err != nil {
+		t.Fatal("accepted duplicate is not idempotent", err)
+	}
+	if _, err := f.store.MaintainArtifacts(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.repo.ArtifactByID(t.Context(), a.ID); err != nil {
+		t.Fatal("expired while another reader pinned", err)
+	}
+	_ = download.Close()
+	_ = other.Close()
+	if _, err := f.store.MaintainArtifacts(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if f.store.usage.Files != 0 || f.store.usage.Bytes != 0 || f.store.active != 0 {
+		t.Fatal("release accounting", f.store.usage, f.store.active)
+	}
+	stage, err := f.store.Stage(t.Context(), uuid.NewString(), f.png)
+	if err != nil {
+		t.Fatal("capacity was not reusable", err)
+	}
+	f.store.DiscardUncommitted(t.Context(), stage.ID)
+}
+
+func TestArtifactUploadSettlementAndMaintenance(t *testing.T) {
+	t.Run("explicit release after a confirmed consumer checkpoint", func(t *testing.T) {
+		f := newArtifactFixture(t, 1)
+		a := f.commit(t)
+		u := acquireArtifactUpload(t, f, a.ID)
+		ref := execution.AttemptRef{RunGroupID: f.uploadScope().RunGroupID, DeviceExecutionID: f.uploadScope().DeviceExecutionID, AttemptID: uuid.NewString(), NodeID: "capture-2"}
+		if result, err := f.checkpoint.BeginAttempt(t.Context(), execution.BeginAttemptRequest{AttemptRef: ref, ExpectedDeviceStatus: constants.ExecutionRunning, ExpectedSequence: f.sequence, AttemptNumber: 1, MaxAttempts: 1, Now: time.Now()}); err != nil || result.Disposition != constants.CheckpointCommitted {
+			t.Fatal(result, err)
+		}
+		checkpoint, err := f.checkpoint.FinishAttempt(t.Context(), execution.FinishAttemptRequest{AttemptRef: ref, NodeType: constants.CallAPINodeType, Status: constants.ExecutionSucceeded, Output: json.RawMessage(`{}`), NextNodeID: "end", Now: time.Now()})
+		if err != nil || checkpoint.Disposition != constants.CheckpointCommitted {
+			t.Fatal(checkpoint, err)
+		}
+		if err := u.ReleaseCommitted(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.repo.ArtifactByID(t.Context(), a.ID); err != nil || f.store.usage.Files != 1 {
+			t.Fatal("scheduling claimed removal", err)
+		}
+		_ = u.Close()
+		if _, err := f.store.MaintainArtifacts(t.Context()); err != nil || f.store.usage.Files != 0 {
+			t.Fatal(err)
+		}
+	})
+	t.Run("Close and failed scheduling never request deletion", func(t *testing.T) {
+		f := newArtifactFixture(t, 1)
+		a := f.commit(t)
+		u := acquireArtifactUpload(t, f, a.ID)
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		if err := u.ReleaseCommitted(ctx); !errors.Is(err, context.Canceled) {
+			t.Fatal(err)
+		}
+		_ = u.Close()
+		if err := u.ReleaseCommitted(t.Context()); !errors.Is(err, xerror.ErrExecutionInvalidInput) {
+			t.Fatal("first release accepted after Close", err)
+		}
+		if _, err := f.store.MaintainArtifacts(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.repo.ArtifactByID(t.Context(), a.ID); err != nil || f.store.entries[a.ID].releaseRequested {
+			t.Fatal("cleanup inferred upload success", err)
+		}
+	})
+	t.Run("zero demand parked cursor and multiple batches", func(t *testing.T) {
+		f := newArtifactFixture(t, constants.ArtifactEvictionBatch+1)
+		var ids []string
+		for range constants.ArtifactEvictionBatch + 1 {
+			ids = append(ids, f.commit(t).ID)
+		}
+		u := acquireArtifactUpload(t, f, ids...)
+		if err := u.ReleaseCommitted(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		_ = u.Close()
+		f.store.parked, f.store.after = true, execution.ArtifactPosition{CreatedAt: time.Now().UnixMilli(), ID: uuid.NewString()}
+		more, err := f.store.MaintainArtifacts(t.Context())
+		if err != nil || !more || f.store.usage.Files != 1 {
+			t.Fatal("first bounded batch", more, err, f.store.usage)
+		}
+		more, err = f.store.MaintainArtifacts(t.Context())
+		if err != nil || more || f.store.usage.Files != 0 {
+			t.Fatal("release work skipped", more, err, f.store.usage)
+		}
+	})
+	t.Run("expiration rollback readback and failed unlink", func(t *testing.T) {
+		for _, mode := range []string{"rollback", "readback", "unresolved", "unlink"} {
+			f := newArtifactFixture(t, 1)
+			a := f.commit(t)
+			u := acquireArtifactUpload(t, f, a.ID)
+			if err := u.ReleaseCommitted(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			_ = u.Close()
+			if mode == "unlink" {
+				f.store.files = &artifactFileFault{artifactFiles: f.store.files, removeFailure: errors.Join(xerror.ErrExecutionPersistence, xerror.ErrArtifactBusy)}
+			} else {
+				f.store.repository = &artifactExpirationFault{ArtifactRepository: f.repo, commit: mode != "rollback", readFailure: mode == "unresolved"}
+			}
+			_, err := f.store.MaintainArtifacts(t.Context())
+			if mode == "readback" {
+				if err != nil || f.store.usage.Files != 0 {
+					t.Fatal("confirmed readback", err)
+				}
+			} else {
+				if err == nil || f.store.usage.Files != 1 {
+					t.Fatal("unconfirmed removal freed capacity", err)
+				}
+				if _, statErr := os.Stat(filepath.Join(f.db.StateDirectory(), "artifacts", a.FileKey)); statErr != nil {
+					t.Fatal("file lost", statErr)
+				}
+				if mode != "unresolved" {
+					f.store.repository = f.repo
+					if mode == "unlink" {
+						f.store.files.(*artifactFileFault).removeFailure = nil
+					}
+					if _, err := f.store.MaintainArtifacts(t.Context()); err != nil || f.store.usage.Files != 0 {
+						t.Fatal("cleanup retry", err)
+					}
+				}
+			}
+		}
+	})
+}
+
+func TestArtifactUploadStreamingAndLifecycle(t *testing.T) {
+	t.Run("concurrent device scopes keep independent data", func(t *testing.T) {
+		f := newArtifactFixture(t, 3)
+		a := f.commit(t)
+		firstAdmission, firstSequence, firstPNG := f.admission, f.sequence, f.png
+		scopeA := f.uploadScope()
+		secondDevice := uuid.NewString()
+		if _, err := f.db.DB().ExecContext(t.Context(), `INSERT INTO device_executions(id,run_group_id,adb_serial,admission_ordinal,status,next_node_id,created_at) VALUES (?,?,'second-controlled-device',1,'QUEUED','capture-1',?)`, secondDevice, f.admission.RunGroupID, time.Now().UnixMilli()); err != nil {
+			t.Fatal(err)
+		}
+		f.admission.Devices = []execution.AdmissionDevice{{DeviceExecutionID: secondDevice, ADBSerial: "second-controlled-device", EntryNodeID: "capture-1"}}
+		var imageBytes bytes.Buffer
+		pixels := image.NewRGBA(image.Rect(0, 0, 2, 3))
+		pixels.Pix[0] = 255
+		if err := png.Encode(&imageBytes, pixels); err != nil {
+			t.Fatal(err)
+		}
+		f.png, f.sequence = imageBytes.Bytes(), 0
+		b, scopeB := f.commit(t), f.uploadScope()
+		f.admission, f.sequence, f.png = firstAdmission, firstSequence, firstPNG
+		var workers sync.WaitGroup
+		for _, tc := range []struct {
+			scope        execution.ArtifactScope
+			own, foreign string
+			data         []byte
+		}{{scopeA, a.ID, b.ID, firstPNG}, {scopeB, b.ID, a.ID, imageBytes.Bytes()}} {
+			workers.Add(1)
+			go func() {
+				defer workers.Done()
+				u, err := f.store.AcquireUpload(t.Context(), tc.scope, []string{tc.own})
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				defer u.Close()
+				data, err := io.ReadAll(u.Parts()[0].Reader)
+				if err != nil || !bytes.Equal(data, tc.data) {
+					t.Error("device data crossed scopes", err)
+				}
+				if foreign, err := f.store.AcquireUpload(t.Context(), tc.scope, []string{tc.foreign}); foreign != nil || !errors.Is(err, xerror.ErrArtifactUnavailable) {
+					if foreign != nil {
+						_ = foreign.Close()
+					}
+					t.Error("foreign data accessible", err)
+				}
+			}()
+		}
+		workers.Wait()
+		if f.store.active != 0 {
+			t.Fatal("concurrent batch ownership leaked")
+		}
+	})
+	t.Run("stream close without releasing pin and shutdown joins", func(t *testing.T) {
+		f := newArtifactFixture(t, 1)
+		a := f.commit(t)
+		u := acquireArtifactUpload(t, f, a.ID)
+		var streamed bytes.Buffer
+		if _, err := io.CopyBuffer(&streamed, u.Parts()[0].Reader, make([]byte, 32)); err != nil || !bytes.Equal(streamed.Bytes(), f.png) {
+			t.Fatal("stream", err)
+		}
+		if err := u.Parts()[0].Reader.Close(); err != nil || f.store.active != 1 {
+			t.Fatal("body Close unpinned batch", err)
+		}
+		ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
+		defer cancel()
+		if err := f.store.Shutdown(ctx); !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatal("shutdown ignored upload", err)
+		}
+		if err := u.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.store.Shutdown(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	})
+	t.Run("pin registered before unlocked file open", func(t *testing.T) {
+		f := newArtifactFixture(t, 1)
+		a := f.commit(t)
+		probe := &uploadFileProbe{artifactFiles: f.store.files, entered: make(chan struct{}), release: make(chan struct{})}
+		f.store.files = probe
+		var releaseOnce sync.Once
+		release := func() { releaseOnce.Do(func() { close(probe.release) }) }
+		defer release()
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+		done := make(chan error, 1)
+		go func() {
+			u, err := f.store.AcquireUpload(ctx, f.uploadScope(), []string{a.ID})
+			if u != nil {
+				err = errors.Join(err, u.Close())
+			}
+			done <- err
+		}()
+		select {
+		case <-probe.entered:
+		case <-ctx.Done():
+			t.Fatal("open never started")
+		}
+		stageCtx, stop := context.WithTimeout(t.Context(), 100*time.Millisecond)
+		_, stageErr := f.store.Stage(stageCtx, uuid.NewString(), f.png)
+		stop()
+		release()
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+		if !errors.Is(stageErr, xerror.ErrArtifactCapacity) {
+			t.Fatal("open held gate or lost its pin", stageErr)
+		}
+	})
+	t.Run("restart retains files when RAM release intent is lost", func(t *testing.T) {
+		f := newArtifactFixture(t, 1)
+		a := f.commit(t)
+		u := acquireArtifactUpload(t, f, a.ID)
+		if err := u.ReleaseCommitted(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		_ = u.Close()
+		if err := f.store.Shutdown(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		restarted := NewArtifactService(f.db, f.repo, slog.New(slog.NewTextHandler(io.Discard, nil)))
+		if err := restarted.Start(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		defer restarted.Shutdown(context.Background())
+		_, reader, err := restarted.Open(t.Context(), a.ID)
+		if err != nil || restarted.entries[a.ID].releaseRequested {
+			t.Fatal("restart invented cleanup durability", err)
+		}
+		_ = reader.Close()
+	})
 }
 
 func TestArtifactExpirationCommitFailuresNeverDeleteUnconfirmedFile(t *testing.T) {
