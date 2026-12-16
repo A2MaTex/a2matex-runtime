@@ -28,6 +28,7 @@ import (
 	"github.com/A2MaTex/a2matex-runtime/internal/validation/nodecontract"
 	packagevalidation "github.com/A2MaTex/a2matex-runtime/internal/validation/productpackage"
 	"github.com/A2MaTex/a2matex-runtime/internal/validation/runtimeir"
+	validationservice "github.com/A2MaTex/a2matex-runtime/internal/validation/service"
 	"github.com/A2MaTex/a2matex-runtime/pkg/constants"
 	xerror "github.com/A2MaTex/a2matex-runtime/pkg/x-error"
 )
@@ -83,13 +84,21 @@ func encode(t *testing.T, value any) []byte {
 
 func dependencies(t *testing.T, disabled string) (*Loader, *packagevalidation.Verifier) {
 	t.Helper()
+	return dependenciesAtVersion(t, disabled, "0.2.0", false)
+}
+func dependenciesAtVersion(t *testing.T, disabled, version string, network bool) (*Loader, *packagevalidation.Verifier) {
+	t.Helper()
 	definitions, err := nodecontract.NewDefaultRegistry()
 	if err != nil {
 		t.Fatal(err)
 	}
 	var entries []registry.Registration
 	var calls atomic.Int32
-	for _, kind := range []string{"flow.start", "flow.delay", "flow.end", "flow.set_variable", "android.launch_app", "android.tap", "android.screenshot"} {
+	kinds := []string{"flow.start", "flow.delay", "flow.end", "flow.set_variable", "android.launch_app", "android.tap", "android.screenshot"}
+	if network {
+		kinds = append(kinds, constants.CallAPINodeType)
+	}
+	for _, kind := range kinds {
 		if kind == disabled {
 			continue
 		}
@@ -108,7 +117,7 @@ func dependencies(t *testing.T, disabled string) (*Loader, *packagevalidation.Ve
 			t.Error("loader dispatched a handler")
 		}
 	})
-	v, err := runtimeir.New(definitions, handlers, "0.2.0")
+	v, err := runtimeir.New(definitions, handlers, version)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,7 +125,7 @@ func dependencies(t *testing.T, disabled string) (*Loader, *packagevalidation.Ve
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := packagevalidation.New(definitions, handlers, "0.2.0")
+	p, err := packagevalidation.New(definitions, handlers, version)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -193,6 +202,9 @@ func packageFor(t *testing.T, r Request, plaintext []byte, change func(*packagev
 		t.Fatal(err)
 	}
 	_, v := dependencies(t, "")
+	if m.NetworkRequirements != nil {
+		_, v = dependenciesAtVersion(t, "", "0.4.0", true)
+	}
 	return capture(t, v, buffer.Bytes())
 }
 
@@ -532,5 +544,49 @@ func TestContextAndConcurrentIsolation(t *testing.T) {
 		if result.Document == nil || len(result.Document.Nodes) != 3 {
 			t.Fatal("independent candidate invalidated")
 		}
+	}
+}
+
+func TestCallAPIAuthorizedPackageConsistency(t *testing.T) {
+	_, r, _ := request(t, 0)
+	catalog, err := nodecontract.NewDefaultRegistry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	compiler := validationservice.New(catalog)
+	graph := json.RawMessage(`{"schemaVersion":1,"entryNodeId":"start","nodes":[{"id":"start","type":"flow.start","config":{},"bindings":{},"errorPolicy":"STOP","editor":{}},{"id":"request","type":"network.http.request","config":{"method":"POST","origin":"https://evidence.example.com","query":[],"headers":[],"authorization":{"type":"NONE"},"body":{"type":"NONE"},"responseMode":"REQUIRE_2XX"},"bindings":{"requestPath":{"kind":"LITERAL","value":"/upload"}},"errorPolicy":"STOP","editor":{}},{"id":"end","type":"flow.end","config":{},"bindings":{},"errorPolicy":"STOP","editor":{}}],"edges":[{"id":"a","sourceNodeId":"start","sourcePort":"success","targetNodeId":"request"},{"id":"b","sourceNodeId":"request","sourcePort":"success","targetNodeId":"end"}]}`)
+	compiled, err := compiler.Compile(graph, r.Package.InputSchema)
+	if err != nil || compiled.Validation.Status != "VALID" {
+		t.Fatal(compiled.Validation, err)
+	}
+	var document ir.Document
+	_ = json.Unmarshal(compiled.RuntimeIR, &document)
+	loader, _ := dependenciesAtVersion(t, "", "0.4.0", true)
+	for _, origin := range []string{"https://evidence.example.com", "https://other.example.com"} {
+		t.Run(origin, func(t *testing.T) {
+			candidate := r
+			candidate.Package = packageFor(t, r, compiled.RuntimeIR, func(m *packagevalidation.Manifest) {
+				m.MinimumRuntimeVersion = "0.4.0"
+				m.EntryNodeID = document.EntryNodeID
+				m.RequiredCapabilities = document.RequiredCapabilities
+				m.NetworkRequirements = &ir.NetworkRequirements{SchemaVersion: 1, Destinations: []ir.NetworkDestination{{Origin: origin}}}
+			})
+			candidate.Expected = candidate.Package.Package
+			loaded, err := loader.Load(t.Context(), candidate)
+			if origin != "https://evidence.example.com" {
+				if loaded != nil || !errors.Is(err, xerror.ErrProductPackageInvalid) {
+					t.Fatal(err)
+				}
+				return
+			}
+			if err != nil || loaded == nil || loaded.Document.NetworkRequirements == nil {
+				t.Fatal(err)
+			}
+			held := loaded.Document.NetworkRequirements
+			loaded.Close()
+			if held.Destinations[0].Origin != "" {
+				t.Fatal("requirements not cleared")
+			}
+		})
 	}
 }

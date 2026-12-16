@@ -3,12 +3,13 @@ package runtimeir
 import (
 	"slices"
 
+	"github.com/A2MaTex/a2matex-runtime/internal/execution/callapi"
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/ir"
 	"github.com/A2MaTex/a2matex-runtime/internal/validation"
 	"github.com/A2MaTex/a2matex-runtime/pkg/constants"
 )
 
-func (v *Validator) compatibility(c *checks, document *ir.Document, hasCycle bool) {
+func (v *Validator) compatibility(c *checks, document *ir.Document, hasCycle bool, requests map[int]*callapi.Config) {
 	minimum := "0.0.0"
 	if hasCycle {
 		minimum = constants.RuntimeIRControlledLoopMinimumVersion
@@ -46,6 +47,9 @@ func (v *Validator) compatibility(c *checks, document *ir.Document, hasCycle boo
 	}
 	if !allKnown {
 		return
+	}
+	if derived, err := callapi.Derive(c.ctx, requests); err == nil && !callapi.EqualRequirements(derived, document.NetworkRequirements) {
+		c.add(validation.NewDiagnostic(validation.CodeRuntimeIRCapabilitiesInvalid, validation.Path{"runtimeIr", "networkRequirements"}, "", ""))
 	}
 	if !slices.Equal(capabilities, document.RequiredCapabilities) {
 		c.add(validation.NewDiagnostic(validation.CodeRuntimeIRCapabilitiesInvalid, validation.Path{"runtimeIr", "requiredCapabilities"}, "", ""))

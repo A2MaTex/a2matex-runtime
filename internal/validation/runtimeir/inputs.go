@@ -5,6 +5,7 @@ import (
 	"slices"
 	"unicode/utf8"
 
+	"github.com/A2MaTex/a2matex-runtime/internal/execution/callapi"
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/ir"
 	"github.com/A2MaTex/a2matex-runtime/internal/platform/adb"
 	"github.com/A2MaTex/a2matex-runtime/internal/validation"
@@ -12,7 +13,7 @@ import (
 	"github.com/A2MaTex/a2matex-runtime/pkg/constants"
 )
 
-func (c *checks) validateInputs(document *ir.Document, schema *nodecontract.WorkflowInputs, rawInputs []json.RawMessage, definitions *nodecontract.Registry) []InputValues {
+func (c *checks) validateInputs(document *ir.Document, schema *nodecontract.WorkflowInputs, rawInputs []json.RawMessage, definitions *nodecontract.Registry, requests map[int]*callapi.Config) []InputValues {
 	if schema == nil {
 		return nil
 	}
@@ -47,6 +48,21 @@ func (c *checks) validateInputs(document *ir.Document, schema *nodecontract.Work
 		}
 	}
 	for nodeIndex, node := range document.Nodes {
+		var requestInputs map[string]callapi.Input
+		if node.Type == constants.CallAPINodeType {
+			if config := requests[nodeIndex]; config != nil {
+				requestInputs = config.Inputs()
+			} else {
+				continue
+			}
+		}
+		valueValid := func(name string, raw json.RawMessage) bool {
+			if requestInputs != nil {
+				in, known := requestInputs[name]
+				return known && callapi.ValidValue(raw, in.Location)
+			}
+			return definitions.ValidInputValue(node.Type, node.Config, name, raw)
+		}
 		if c.ctx.Err() != nil {
 			return nil
 		}
@@ -58,7 +74,7 @@ func (c *checks) validateInputs(document *ir.Document, schema *nodecontract.Work
 			_ = json.Unmarshal(raw, &source)
 			tag := sourceString(source["source"])
 			if tag == constants.InputSourceLiteral {
-				if _, known := definitions.Input(node.Type, node.Config, name); known && definitions.ValidInputValue(node.Type, node.Config, name, source["value"]) {
+				if valueValid(name, source["value"]) {
 					c.adapterInput(node, name, source["value"], validation.Path{"runtimeIr", "nodes", nodeIndex, "inputs", name, "value"})
 				}
 				continue
@@ -67,7 +83,15 @@ func (c *checks) validateInputs(document *ir.Document, schema *nodecontract.Work
 				continue
 			}
 			inputName := sourceString(source["inputName"])
-			contract, known := definitions.Input(node.Type, node.Config, name)
+			var contract nodecontract.InputContract
+			var known bool
+			if requestInputs != nil {
+				_, known = requestInputs[name]
+				contract.Required = true
+				contract.Sources = []string{constants.InputSourceWorkflowInput}
+			} else {
+				contract, known = definitions.Input(node.Type, node.Config, name)
+			}
 			fieldType, declared := schema.Properties[inputName]
 			if !known || !declared || !slices.Contains(contract.Sources, tag) {
 				continue
@@ -88,7 +112,7 @@ func (c *checks) validateInputs(document *ir.Document, schema *nodecontract.Work
 				}
 				value, present := values[inputName]
 				path := validation.Path{"devices", deviceIndex, "inputs", inputName}
-				if !present || !definitions.ValidInputValue(node.Type, node.Config, name, value) {
+				if !present || !valueValid(name, value) {
 					c.add(validation.NewDiagnostic(validation.CodeNodeValueBindingInvalid, path, node.ID, ""))
 					continue
 				}

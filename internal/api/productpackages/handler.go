@@ -44,7 +44,7 @@ func (h *Handler) InputSchema(ctx *gin.Context) {
 		inspectionFailure(ctx, xerror.ErrProductPackageVerifierConfiguration)
 		return
 	}
-	ctx.JSON(http.StatusOK, InputSchemaResponse{Package: result.Package, InputSchema: result.InputSchema})
+	ctx.JSON(http.StatusOK, InputSchemaResponse{Package: result.Package, InputSchema: result.InputSchema, Requirements: result.Requirements})
 }
 
 func decodeRequest(ctx *gin.Context) (InputSchemaRequest, bool) {

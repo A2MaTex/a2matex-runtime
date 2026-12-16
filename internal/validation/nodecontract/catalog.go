@@ -77,6 +77,9 @@ func (r *Registry) installCatalog() error {
 			}
 			node.dynamicOperand = compiled
 		}
+		if node.Type == constants.CallAPINodeType && !validCallAPIDefinition(node) {
+			return fmt.Errorf("invalid installed Call API definition")
+		}
 		if node.Type == constants.FindItemNodeType && !validFindDefinition(node) {
 			return fmt.Errorf("invalid installed Find Item operand definition")
 		}
@@ -111,6 +114,15 @@ func (r *Registry) ValidOutput(nodeType string, output ir.Object) bool {
 		if !declared || !validValue(value, field) {
 			return false
 		}
+	}
+	if nodeType == constants.CallAPINodeType {
+		var text string
+		_ = json.Unmarshal(output["responseText"], &text)
+		var status int
+		_ = json.Unmarshal(output["statusCode"], &status)
+		var ok bool
+		_ = json.Unmarshal(output["httpOk"], &ok)
+		return len(text) <= constants.CallAPIMaxResponseTextBytes && ok == (status >= 200 && status < 300)
 	}
 	return true
 }

@@ -94,11 +94,12 @@ func (v *Validator) Validate(ctx context.Context, rawIR json.RawMessage, deviceI
 		finding.Path = appendPath(validation.Path{"runtimeIr"}, finding.Path...)
 		c.add(finding)
 	}
-	if err := v.definitions.ValidateIR(ctx, document, schema, len(topologyResult.Diagnostics) == 0, c.add); err != nil {
+	requests, err := v.definitions.ValidateIR(ctx, document, schema, len(topologyResult.Diagnostics) == 0, c.add)
+	if err != nil {
 		return Result{}, xerror.WithOperation("validate_ir_node_contracts", err)
 	}
-	inputs := c.validateInputs(document, schema, deviceInputs, v.definitions)
-	v.compatibility(c, document, topologyResult.HasCycle)
+	inputs := c.validateInputs(document, schema, deviceInputs, v.definitions, requests)
+	v.compatibility(c, document, topologyResult.HasCycle, requests)
 	if err := ctx.Err(); err != nil {
 		return Result{}, xerror.WithOperation("validate_runtime_ir", err)
 	}

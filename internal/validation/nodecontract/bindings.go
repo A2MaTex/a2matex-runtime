@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"slices"
 
+	"github.com/A2MaTex/a2matex-runtime/internal/execution/callapi"
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/elementquery"
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/ir"
 	"github.com/A2MaTex/a2matex-runtime/internal/validation"
@@ -56,6 +57,14 @@ func validateBindings(graph *graphView, registry *Registry, nodes map[string]nod
 			continue
 		}
 		isFind := node.Type == constants.FindItemNodeType
+		var requestInputs map[string]callapi.Input
+		if node.Type == constants.CallAPINodeType {
+			c := graph.requests[index]
+			if c == nil {
+				continue
+			}
+			requestInputs = c.Inputs()
+		}
 		set := node.Type == setVariableType
 		isSwitch := node.Type == switchType
 		var rules map[string]string
@@ -82,7 +91,15 @@ func validateBindings(graph *graphView, registry *Registry, nodes map[string]nod
 			}
 			emit(validation.NewDiagnostic(validation.CodeNodeValueBindingInvalid, path, node.ID, ""))
 		}
-		for _, field := range definition.InputSchema.Required {
+		requiredFields := definition.InputSchema.Required
+		if requestInputs != nil {
+			requiredFields = make([]string, 0, len(requestInputs))
+			for key := range requestInputs {
+				requiredFields = append(requiredFields, key)
+			}
+			slices.Sort(requiredFields)
+		}
+		for _, field := range requiredFields {
 			if !targeting && node.Inputs[field] == nil {
 				report(field)
 			}
@@ -105,7 +122,7 @@ func validateBindings(graph *graphView, registry *Registry, nodes map[string]nod
 			var binding ir.Object
 			_ = json.Unmarshal(raw, &binding)
 			kind := bindingString(binding[node.form.source])
-			input, knownInput := registry.inputField(node.Type, node.Config, field)
+			input, knownInput := registry.inputFieldFor(node.Type, node.Config, field, requestInputs)
 			if targeting && (!knownInput || binding == nil || kind == bindingLiteral) {
 				continue // Selected-mode validation owns fields and literal diagnostics.
 			}
@@ -115,7 +132,14 @@ func validateBindings(graph *graphView, registry *Registry, nodes map[string]nod
 				continue
 			}
 			if kind == bindingLiteral {
-				if knownInput && (!validValue(binding["value"], input) || (isFind && !elementquery.ValidFindInput(binding["value"]))) {
+				valid := true
+				if requestInputs != nil {
+					in, ok := requestInputs[field]
+					valid = ok && callapi.ValidValue(binding["value"], in.Location)
+				} else if knownInput {
+					valid = validValue(binding["value"], input) && (!isFind || elementquery.ValidFindInput(binding["value"]))
+				}
+				if knownInput && !valid {
 					report(field, "value")
 				}
 				if isSwitch {
@@ -138,7 +162,7 @@ func validateBindings(graph *graphView, registry *Registry, nodes map[string]nod
 				}
 				name := bindingString(binding["inputName"])
 				sourceType := workflowInputs.Properties[name]
-				required := targeting || slices.Contains(definition.InputSchema.Required, field) || (node.form.source == "source" && isSwitch && fields[field])
+				required := node.Type == constants.CallAPINodeType || targeting || slices.Contains(definition.InputSchema.Required, field) || (node.form.source == "source" && isSwitch && fields[field])
 				if sourceType == "" || (knownInput && input.Type != "" && sourceType != input.Type) ||
 					(required && !workflowInputs.Required[name]) {
 					report(field)

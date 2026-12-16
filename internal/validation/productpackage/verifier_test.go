@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/A2MaTex/a2matex-runtime/internal/execution/ir"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/registry"
 	reader "github.com/A2MaTex/a2matex-runtime/internal/platform/productpackage"
 	"github.com/A2MaTex/a2matex-runtime/internal/validation/nodecontract"
@@ -651,5 +652,51 @@ func assertFailure(t *testing.T, v *Verifier, request Request, want error, opera
 	}
 	if strings.Contains(err.Error(), "SECRET") || strings.Contains(failure.Detail, "SECRET") || strings.Contains(err.Error(), "AQIDBAUGBwgJCgsM") || strings.Contains(err.Error(), reference) {
 		t.Fatal("private data in error")
+	}
+}
+
+func TestCallAPIPackageRequirements(t *testing.T) {
+	_, entries := fixture(t)
+	var m Manifest
+	if err := json.Unmarshal(entries[constants.ProductPackageManifestEntry], &m); err != nil {
+		t.Fatal(err)
+	}
+	m.MinimumRuntimeVersion = "0.4.0"
+	m.RequiredCapabilities = append(m.RequiredCapabilities, constants.CallAPINodeType)
+	m.NetworkRequirements = &ir.NetworkRequirements{SchemaVersion: 1, Destinations: []ir.NetworkDestination{{Origin: "https://evidence.example.com", UploadsArtifacts: true}}}
+	entries[constants.ProductPackageManifestEntry] = encode(t, m)
+	strict, _ := install(t, pack(t, entries))
+	selection := InspectionRequest{DirectoryHeaderValues: strict.ReadRequest.DirectoryHeaderValues, PackageRef: reference, LauncherVersion: "0.4.0"}
+	unsupported := verifier(t, "0.4.0", "android.tap", "android.screenshot")
+	if _, err := unsupported.Inspect(t.Context(), selection); !errors.Is(err, xerror.ErrProductPackageIncompatible) {
+		t.Fatal(err)
+	}
+	supported := verifier(t, "0.4.0", "android.tap", "android.screenshot", constants.CallAPINodeType)
+	got, err := supported.Inspect(t.Context(), selection)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Requirements == nil || len(got.Requirements.Capabilities) != 3 || got.Requirements.Network.Destinations[0].Origin != "https://evidence.example.com" {
+		t.Fatal(got)
+	}
+	got.Requirements.Network.Destinations[0].Origin = "changed"
+	again, err := supported.Inspect(t.Context(), selection)
+	if err != nil || again.Requirements.Network.Destinations[0].Origin == "changed" {
+		t.Fatal("inspection alias", err)
+	}
+	for name, change := range map[string]func(map[string]any){
+		"null":          func(obj map[string]any) { obj["networkRequirements"] = nil },
+		"missing":       func(obj map[string]any) { delete(obj, "networkRequirements") },
+		"no capability": func(obj map[string]any) { obj["requiredCapabilities"] = []string{"android.screen.capture"} },
+		"low version":   func(obj map[string]any) { obj["minimumRuntimeVersion"] = "0.3.0" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			var obj map[string]any
+			_ = json.Unmarshal(encode(t, m), &obj)
+			change(obj)
+			if _, _, err := decodeManifest(t.Context(), encode(t, obj)); !errors.Is(err, xerror.ErrProductPackageInvalid) {
+				t.Fatal(err)
+			}
+		})
 	}
 }

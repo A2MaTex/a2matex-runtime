@@ -1,9 +1,11 @@
 package service
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 
+	"github.com/A2MaTex/a2matex-runtime/internal/execution/callapi"
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/ir"
 	"github.com/A2MaTex/a2matex-runtime/internal/validation"
 	"github.com/A2MaTex/a2matex-runtime/internal/validation/editorgraph"
@@ -26,8 +28,9 @@ func (s *Service) Compile(rawGraph, rawInputSchema []byte) (CompilationResult, e
 	inputs, inputDiagnostics := validateInputSchema(rawInputSchema)
 	diagnostics = append(diagnostics, inputDiagnostics...)
 	var hasCycle bool
+	var requests map[int]*callapi.Config
 	if graph != nil && len(inputDiagnostics) == 0 {
-		diagnostics, hasCycle = s.validateGraph(graph, diagnostics, inputs)
+		diagnostics, hasCycle, requests = s.validateGraph(graph, diagnostics, inputs)
 		if len(diagnostics) == 0 {
 			diagnostics = validateIRSource(graph)
 		}
@@ -38,7 +41,7 @@ func (s *Service) Compile(rawGraph, rawInputSchema []byte) (CompilationResult, e
 		return result, nil
 	}
 
-	ir, err := s.buildIR(graph, rawInputSchema, hasCycle)
+	ir, err := s.buildIR(graph, rawInputSchema, hasCycle, requests)
 	if err != nil {
 		return CompilationResult{}, xerror.WithOperation("build_runtime_ir", err)
 	}
@@ -77,7 +80,7 @@ func validateIRSource(graph *editorgraph.Graph) []validation.Diagnostic {
 	return diagnostics
 }
 
-func (s *Service) buildIR(graph *editorgraph.Graph, inputSchema json.RawMessage, hasCycle bool) (ir.Document, error) {
+func (s *Service) buildIR(graph *editorgraph.Graph, inputSchema json.RawMessage, hasCycle bool, requests map[int]*callapi.Config) (ir.Document, error) {
 	document := ir.Document{
 		FormatVersion:         constants.RuntimeIRFormatVersion,
 		MinimumRuntimeVersion: "0.0.0",
@@ -150,6 +153,11 @@ func (s *Service) buildIR(graph *editorgraph.Graph, inputSchema json.RawMessage,
 		}
 		document.Nodes = append(document.Nodes, compiled)
 	}
+	requirements, err := callapi.Derive(context.Background(), requests)
+	if err != nil {
+		return ir.Document{}, err
+	}
+	document.NetworkRequirements = requirements
 	return document, nil
 }
 

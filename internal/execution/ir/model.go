@@ -5,15 +5,25 @@ import "encoding/json"
 
 type Object map[string]json.RawMessage
 
+type NetworkRequirements struct {
+	SchemaVersion int                  `json:"schemaVersion"`
+	Destinations  []NetworkDestination `json:"destinations"`
+}
+type NetworkDestination struct {
+	Origin           string `json:"origin"`
+	UploadsArtifacts bool   `json:"uploadsArtifacts"`
+}
+
 type Document struct {
-	FormatVersion         int             `json:"formatVersion"`
-	MinimumRuntimeVersion string          `json:"minimumRuntimeVersion"`
-	Metadata              Metadata        `json:"metadata"`
-	EntryNodeID           string          `json:"entryNodeId"`
-	InputSchema           json.RawMessage `json:"inputSchema"`
-	Nodes                 []Node          `json:"nodes"`
-	Edges                 []Edge          `json:"edges"`
-	RequiredCapabilities  []string        `json:"requiredCapabilities"`
+	NetworkRequirements   *NetworkRequirements `json:"networkRequirements,omitempty"`
+	FormatVersion         int                  `json:"formatVersion"`
+	MinimumRuntimeVersion string               `json:"minimumRuntimeVersion"`
+	Metadata              Metadata             `json:"metadata"`
+	EntryNodeID           string               `json:"entryNodeId"`
+	InputSchema           json.RawMessage      `json:"inputSchema"`
+	Nodes                 []Node               `json:"nodes"`
+	Edges                 []Edge               `json:"edges"`
+	RequiredCapabilities  []string             `json:"requiredCapabilities"`
 }
 
 type Metadata struct {
