@@ -3,6 +3,7 @@ package nodecontract
 import (
 	"context"
 
+	"github.com/A2MaTex/a2matex-runtime/internal/execution/callapi"
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/ir"
 	"github.com/A2MaTex/a2matex-runtime/internal/validation"
 	"github.com/A2MaTex/a2matex-runtime/internal/validation/editorgraph"
@@ -18,6 +19,7 @@ type sourceForm struct {
 type nodeView struct {
 	ID          string
 	Type        string
+	RetryPolicy ir.RetryPolicy
 	Config      ir.Object
 	Inputs      ir.Object
 	ErrorPolicy string
@@ -30,35 +32,47 @@ type graphView struct {
 	Edges       []ir.Edge
 	ctx         context.Context
 	dominance   bool
+	requests    map[int]*callapi.Config
 }
 
 func Validate(graph *editorgraph.Graph, registry *Registry) []validation.Diagnostic {
-	return ValidateWithInputs(graph, registry, nil)
+	diagnostics, _ := ValidateWithInputs(graph, registry, nil)
+	return diagnostics
 }
 
-func ValidateWithInputs(graph *editorgraph.Graph, registry *Registry, inputs *WorkflowInputs) []validation.Diagnostic {
+func ValidateWithInputs(graph *editorgraph.Graph, registry *Registry, inputs *WorkflowInputs) ([]validation.Diagnostic, map[int]*callapi.Config) {
 	view := graphView{EntryNodeID: graph.EntryNodeID, Edges: graph.Edges, ctx: context.Background(), dominance: true}
 	form := sourceForm{source: "kind", inputs: "bindings"}
 	for _, node := range graph.Nodes {
-		view.Nodes = append(view.Nodes, nodeView{ID: node.ID, Type: node.Type, Config: node.Config,
+		retry := ir.RetryPolicy{MaxAttempts: 1}
+		if node.RetryPolicy != nil {
+			if node.RetryPolicy.MaxAttempts != nil {
+				retry.MaxAttempts = *node.RetryPolicy.MaxAttempts
+			}
+			if node.RetryPolicy.DelayMS != nil {
+				retry.DelayMS = *node.RetryPolicy.DelayMS
+			}
+		}
+		view.Nodes = append(view.Nodes, nodeView{ID: node.ID, Type: node.Type, Config: node.Config, RetryPolicy: retry,
 			Inputs: node.Bindings, ErrorPolicy: node.ErrorPolicy, form: form})
 	}
 	var diagnostics []validation.Diagnostic
 	_ = validateView(&view, registry, inputs, func(finding validation.Diagnostic) {
 		diagnostics = append(diagnostics, finding)
 	})
-	return diagnostics
+	return diagnostics, view.requests
 }
 
 // ValidateIR reuses the installed node checks with executable sources and request-relative paths.
-func (r *Registry) ValidateIR(ctx context.Context, document *ir.Document, inputs *WorkflowInputs, dominance bool, report func(validation.Diagnostic)) error {
+func (r *Registry) ValidateIR(ctx context.Context, document *ir.Document, inputs *WorkflowInputs, dominance bool, report func(validation.Diagnostic)) (map[int]*callapi.Config, error) {
 	view := graphView{EntryNodeID: document.EntryNodeID, Edges: document.Edges, ctx: ctx, dominance: dominance}
 	form := sourceForm{source: "source", inputs: "inputs", root: validation.Path{"runtimeIr"}}
 	for _, node := range document.Nodes {
-		view.Nodes = append(view.Nodes, nodeView{ID: node.ID, Type: node.Type, Config: node.Config,
+		view.Nodes = append(view.Nodes, nodeView{ID: node.ID, Type: node.Type, Config: node.Config, RetryPolicy: node.RetryPolicy,
 			Inputs: node.Inputs, ErrorPolicy: node.ErrorPolicy, form: form})
 	}
-	return validateView(&view, r, inputs, report)
+	err := validateView(&view, r, inputs, report)
+	return view.requests, err
 }
 
 func (n nodeView) path(index int, parts ...any) validation.Path {

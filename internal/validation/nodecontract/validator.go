@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"unicode/utf16"
 
+	"github.com/A2MaTex/a2matex-runtime/internal/execution/callapi"
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/ir"
 	"github.com/A2MaTex/a2matex-runtime/internal/validation"
 	"github.com/A2MaTex/a2matex-runtime/pkg/constants"
@@ -28,7 +29,16 @@ func validateView(graph *graphView, registry *Registry, inputs *WorkflowInputs, 
 				report(validation.NewDiagnostic(validation.CodeNodeErrorPolicyInvalid, node.path(index, "errorPolicy"), node.ID, ""))
 			}
 		}
-		if node.Type == constants.FindItemNodeType {
+		if node.Type == constants.CallAPINodeType {
+			config, err := validateCallAPI(graph.ctx, node, index, report)
+			if err != nil {
+				return err
+			}
+			if graph.requests == nil {
+				graph.requests = make(map[int]*callapi.Config)
+			}
+			graph.requests[index] = config
+		} else if node.Type == constants.FindItemNodeType {
 			if err := validateFindConfig(graph.ctx, node, index, report); err != nil {
 				return err
 			}

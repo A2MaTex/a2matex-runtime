@@ -39,6 +39,10 @@ func (l *Loaded) Close() {
 		clear(document.Nodes)
 		clear(document.Edges)
 		clear(document.RequiredCapabilities)
+		if document.NetworkRequirements != nil {
+			clear(document.NetworkRequirements.Destinations)
+			document.NetworkRequirements = nil
+		}
 		*document = ir.Document{}
 	}
 	for _, inputs := range l.inputs {

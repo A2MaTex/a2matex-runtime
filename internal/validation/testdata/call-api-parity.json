@@ -1,0 +1,1473 @@
+{
+  "schemaVersion": 1,
+  "runtimeVersion": "0.4.0",
+  "definition": {
+    "type": "network.http.request",
+    "name": "Call API",
+    "description": "Send an external HTTPS request using workflow values or managed screenshot artifacts.",
+    "category": "UTILITY",
+    "runtimeHandler": "network.http.request",
+    "minimumRuntimeVersion": "0.4.0",
+    "defaultTimeoutMs": 30000,
+    "configSchema": {
+      "type": "object",
+      "properties": {
+        "method": {
+          "type": "string",
+          "enum": ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]
+        },
+        "origin": {
+          "type": "string",
+          "minLength": 1
+        },
+        "query": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100
+              },
+              "inputKey": {
+                "type": "string",
+                "maxLength": 100,
+                "pattern": "^[a-z][a-zA-Z0-9]*$"
+              }
+            },
+            "required": ["name", "inputKey"],
+            "additionalProperties": false
+          }
+        },
+        "headers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100
+              },
+              "inputKey": {
+                "type": "string",
+                "maxLength": 100,
+                "pattern": "^[a-z][a-zA-Z0-9]*$"
+              }
+            },
+            "required": ["name", "inputKey"],
+            "additionalProperties": false
+          }
+        },
+        "authorization": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": ["NONE", "BEARER", "API_KEY"]
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            "placement": {
+              "type": "string",
+              "enum": ["HEADER", "QUERY"]
+            },
+            "inputKey": {
+              "type": "string",
+              "maxLength": 100,
+              "pattern": "^[a-z][a-zA-Z0-9]*$"
+            }
+          },
+          "required": ["type"],
+          "additionalProperties": false
+        },
+        "body": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": ["NONE", "JSON", "FORM", "MULTIPART"]
+            },
+            "template": {
+              "type": ["object", "array", "string", "number", "boolean", "null"]
+            },
+            "slots": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "pointer": {
+                    "type": "string"
+                  },
+                  "inputKey": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "pattern": "^[a-z][a-zA-Z0-9]*$"
+                  }
+                },
+                "required": ["pointer", "inputKey"],
+                "additionalProperties": false
+              }
+            },
+            "fields": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "inputKey": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "pattern": "^[a-z][a-zA-Z0-9]*$"
+                  },
+                  "type": {
+                    "type": "string",
+                    "enum": ["TEXT", "ARTIFACT"]
+                  }
+                },
+                "required": ["name", "inputKey"],
+                "additionalProperties": false
+              }
+            },
+            "artifactRetention": {
+              "type": "string",
+              "enum": ["KEEP", "RELEASE_AFTER_CONFIRM"]
+            }
+          },
+          "required": ["type"],
+          "additionalProperties": false
+        },
+        "responseMode": {
+          "type": "string",
+          "enum": ["REQUIRE_2XX", "RETURN_STATUS"]
+        }
+      },
+      "required": ["method", "origin", "query", "headers", "authorization", "body", "responseMode"],
+      "additionalProperties": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "requestPath": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "dynamicInputs": {
+        "requestValue": {
+          "bindingKeysFrom": [
+            "config.query[].inputKey",
+            "config.headers[].inputKey",
+            "config.authorization.inputKey",
+            "config.body.slots[].inputKey",
+            "config.body.fields[].inputKey"
+          ],
+          "bindingKinds": {
+            "LITERAL": {
+              "fields": {
+                "value": {
+                  "types": ["string", "number", "boolean"]
+                }
+              }
+            },
+            "WORKFLOW_INPUT": {
+              "fields": ["inputName"]
+            },
+            "NODE_OUTPUT": {
+              "fields": ["nodeId", "field"]
+            },
+            "FLOW_VARIABLE": {
+              "fields": ["name"]
+            },
+            "GLOBAL_VARIABLE": {
+              "fields": ["name"]
+            }
+          }
+        }
+      },
+      "required": ["requestPath"],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "statusCode": {
+          "type": "integer",
+          "minimum": 200,
+          "maximum": 599
+        },
+        "httpOk": {
+          "type": "boolean"
+        },
+        "responseText": {
+          "type": "string",
+          "maxLength": 2048
+        },
+        "responseTruncated": {
+          "type": "boolean"
+        },
+        "uploadedBytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 67108864
+        }
+      },
+      "required": ["statusCode", "httpOk", "responseText", "responseTruncated", "uploadedBytes"],
+      "additionalProperties": false
+    },
+    "outputPorts": {
+      "ports": ["success", "error"]
+    },
+    "editorHints": {
+      "bindingKinds": [
+        "LITERAL",
+        "WORKFLOW_INPUT",
+        "NODE_OUTPUT",
+        "FLOW_VARIABLE",
+        "GLOBAL_VARIABLE"
+      ]
+    },
+    "capabilities": ["network.http.request"]
+  },
+  "editorGraph": {
+    "schemaVersion": 1,
+    "entryNodeId": "start",
+    "nodes": [
+      {
+        "id": "start",
+        "type": "flow.start",
+        "config": {},
+        "bindings": {},
+        "errorPolicy": "STOP",
+        "editor": {}
+      },
+      {
+        "id": "shot",
+        "type": "android.screenshot",
+        "config": {
+          "targetMode": "FULL_SCREEN"
+        },
+        "bindings": {},
+        "errorPolicy": "STOP",
+        "editor": {}
+      },
+      {
+        "id": "request",
+        "type": "network.http.request",
+        "config": {
+          "method": "POST",
+          "origin": "https://api.example.com",
+          "query": [
+            {
+              "name": "tag",
+              "inputKey": "tagOne"
+            },
+            {
+              "name": "tag",
+              "inputKey": "tagTwo"
+            }
+          ],
+          "headers": [
+            {
+              "name": "X-Batch-ID",
+              "inputKey": "batch"
+            }
+          ],
+          "authorization": {
+            "type": "BEARER",
+            "inputKey": "token"
+          },
+          "body": {
+            "type": "JSON",
+            "template": {
+              "device": "",
+              "score": 0,
+              "approved": false,
+              "meta": {
+                "__proto__": "literal data"
+              }
+            },
+            "slots": [
+              {
+                "pointer": "/device",
+                "inputKey": "device"
+              },
+              {
+                "pointer": "/score",
+                "inputKey": "score"
+              },
+              {
+                "pointer": "/approved",
+                "inputKey": "approved"
+              }
+            ]
+          },
+          "responseMode": "REQUIRE_2XX"
+        },
+        "bindings": {
+          "requestPath": {
+            "kind": "LITERAL",
+            "value": "/v1/evidence"
+          },
+          "tagOne": {
+            "kind": "WORKFLOW_INPUT",
+            "inputName": "quantity"
+          },
+          "tagTwo": {
+            "kind": "LITERAL",
+            "value": "Tiếng Việt & emoji 📷"
+          },
+          "batch": {
+            "kind": "GLOBAL_VARIABLE",
+            "name": "batchId"
+          },
+          "token": {
+            "kind": "WORKFLOW_INPUT",
+            "inputName": "apiToken"
+          },
+          "device": {
+            "kind": "WORKFLOW_INPUT",
+            "inputName": "deviceName"
+          },
+          "score": {
+            "kind": "FLOW_VARIABLE",
+            "name": "score"
+          },
+          "approved": {
+            "kind": "LITERAL",
+            "value": true
+          }
+        },
+        "errorPolicy": "STOP",
+        "editor": {
+          "name": "Call API"
+        }
+      },
+      {
+        "id": "end",
+        "type": "flow.end",
+        "config": {},
+        "bindings": {},
+        "errorPolicy": "STOP",
+        "editor": {}
+      }
+    ],
+    "edges": [
+      {
+        "id": "e1",
+        "sourceNodeId": "start",
+        "sourcePort": "success",
+        "targetNodeId": "shot"
+      },
+      {
+        "id": "e2",
+        "sourceNodeId": "shot",
+        "sourcePort": "success",
+        "targetNodeId": "request"
+      },
+      {
+        "id": "e3",
+        "sourceNodeId": "request",
+        "sourcePort": "success",
+        "targetNodeId": "end"
+      }
+    ]
+  },
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "quantity": {
+        "type": "integer"
+      },
+      "deviceName": {
+        "type": "string"
+      },
+      "apiToken": {
+        "type": "string"
+      }
+    },
+    "required": ["quantity", "deviceName", "apiToken"],
+    "additionalProperties": false
+  },
+  "cases": [
+    {
+      "id": "json-five-sources",
+      "patches": [],
+      "expected": {
+        "minimumRuntimeVersion": "0.4.0",
+        "requiredCapabilities": ["android.screen.capture", "network.http.request"],
+        "networkRequirements": {
+          "schemaVersion": 1,
+          "destinations": [
+            {
+              "origin": "https://api.example.com",
+              "uploadsArtifacts": false
+            }
+          ]
+        },
+        "inputs": {
+          "requestPath": {
+            "source": "LITERAL",
+            "value": "/v1/evidence"
+          },
+          "tagOne": {
+            "source": "WORKFLOW_INPUT",
+            "inputName": "quantity"
+          },
+          "tagTwo": {
+            "source": "LITERAL",
+            "value": "Tiếng Việt & emoji 📷"
+          },
+          "batch": {
+            "source": "GLOBAL_VARIABLE",
+            "name": "batchId"
+          },
+          "token": {
+            "source": "WORKFLOW_INPUT",
+            "inputName": "apiToken"
+          },
+          "device": {
+            "source": "WORKFLOW_INPUT",
+            "inputName": "deviceName"
+          },
+          "score": {
+            "source": "FLOW_VARIABLE",
+            "name": "score"
+          },
+          "approved": {
+            "source": "LITERAL",
+            "value": true
+          }
+        },
+        "canonicalRuntimeIrHash": "b8f35110ade109e0ec56573fa760d904ed9590cf45543ad7877f0054f9770378"
+      }
+    },
+    {
+      "id": "urlencoded-query-api-key",
+      "patches": [
+        {
+          "path": ["nodes", 2, "config", "query"],
+          "value": []
+        },
+        {
+          "path": ["nodes", 2, "config", "headers"],
+          "value": []
+        },
+        {
+          "path": ["nodes", 2, "config", "authorization"],
+          "value": {
+            "type": "API_KEY",
+            "name": "key",
+            "placement": "QUERY",
+            "inputKey": "token"
+          }
+        },
+        {
+          "path": ["nodes", 2, "config", "body"],
+          "value": {
+            "type": "FORM",
+            "fields": [
+              {
+                "name": "title",
+                "inputKey": "text"
+              },
+              {
+                "name": "title",
+                "inputKey": "quantity"
+              }
+            ]
+          }
+        },
+        {
+          "path": ["nodes", 2, "bindings"],
+          "value": {
+            "requestPath": {
+              "kind": "LITERAL",
+              "value": "/v1/forms"
+            },
+            "token": {
+              "kind": "WORKFLOW_INPUT",
+              "inputName": "apiToken"
+            },
+            "text": {
+              "kind": "LITERAL",
+              "value": "Giảm 50% & nhận 📷"
+            },
+            "quantity": {
+              "kind": "WORKFLOW_INPUT",
+              "inputName": "quantity"
+            }
+          }
+        }
+      ],
+      "expected": {
+        "minimumRuntimeVersion": "0.4.0",
+        "requiredCapabilities": ["android.screen.capture", "network.http.request"],
+        "networkRequirements": {
+          "schemaVersion": 1,
+          "destinations": [
+            {
+              "origin": "https://api.example.com",
+              "uploadsArtifacts": false
+            }
+          ]
+        },
+        "inputs": {
+          "requestPath": {
+            "source": "LITERAL",
+            "value": "/v1/forms"
+          },
+          "token": {
+            "source": "WORKFLOW_INPUT",
+            "inputName": "apiToken"
+          },
+          "text": {
+            "source": "LITERAL",
+            "value": "Giảm 50% & nhận 📷"
+          },
+          "quantity": {
+            "source": "WORKFLOW_INPUT",
+            "inputName": "quantity"
+          }
+        },
+        "canonicalRuntimeIrHash": "8c1ecb98e1be1ed28f3fca5d3474f14ce711214e5cde35f26eba41a870003b5d"
+      }
+    },
+    {
+      "id": "multipart-header-api-key",
+      "patches": [
+        {
+          "path": ["nodes", 2, "config", "query"],
+          "value": []
+        },
+        {
+          "path": ["nodes", 2, "config", "headers"],
+          "value": []
+        },
+        {
+          "path": ["nodes", 2, "config", "authorization"],
+          "value": {
+            "type": "API_KEY",
+            "name": "X-API-Key",
+            "placement": "HEADER",
+            "inputKey": "token"
+          }
+        },
+        {
+          "path": ["nodes", 2, "config", "body"],
+          "value": {
+            "type": "MULTIPART",
+            "fields": [
+              {
+                "name": "evidence",
+                "type": "ARTIFACT",
+                "inputKey": "file"
+              },
+              {
+                "name": "note",
+                "type": "TEXT",
+                "inputKey": "text"
+              }
+            ],
+            "artifactRetention": "KEEP"
+          }
+        },
+        {
+          "path": ["nodes", 2, "bindings"],
+          "value": {
+            "requestPath": {
+              "kind": "LITERAL",
+              "value": "/v1/upload"
+            },
+            "token": {
+              "kind": "WORKFLOW_INPUT",
+              "inputName": "apiToken"
+            },
+            "file": {
+              "kind": "NODE_OUTPUT",
+              "nodeId": "shot",
+              "field": "artifactId"
+            },
+            "text": {
+              "kind": "FLOW_VARIABLE",
+              "name": "note"
+            }
+          }
+        }
+      ],
+      "expected": {
+        "minimumRuntimeVersion": "0.4.0",
+        "requiredCapabilities": ["android.screen.capture", "network.http.request"],
+        "networkRequirements": {
+          "schemaVersion": 1,
+          "destinations": [
+            {
+              "origin": "https://api.example.com",
+              "uploadsArtifacts": true
+            }
+          ]
+        },
+        "inputs": {
+          "requestPath": {
+            "source": "LITERAL",
+            "value": "/v1/upload"
+          },
+          "token": {
+            "source": "WORKFLOW_INPUT",
+            "inputName": "apiToken"
+          },
+          "file": {
+            "source": "NODE_OUTPUT",
+            "nodeId": "shot",
+            "field": "artifactId"
+          },
+          "text": {
+            "source": "FLOW_VARIABLE",
+            "name": "note"
+          }
+        },
+        "canonicalRuntimeIrHash": "15cccee795b98d790c014fcff808ff5a564cddfcb3a39d1cf6809258f2997758"
+      }
+    },
+    {
+      "id": "no-auth-get",
+      "patches": [
+        {
+          "path": ["nodes", 2, "config", "method"],
+          "value": "GET"
+        },
+        {
+          "path": ["nodes", 2, "config", "query"],
+          "value": []
+        },
+        {
+          "path": ["nodes", 2, "config", "headers"],
+          "value": []
+        },
+        {
+          "path": ["nodes", 2, "config", "authorization"],
+          "value": {
+            "type": "NONE"
+          }
+        },
+        {
+          "path": ["nodes", 2, "config", "body"],
+          "value": {
+            "type": "NONE"
+          }
+        },
+        {
+          "path": ["nodes", 2, "config", "responseMode"],
+          "value": "RETURN_STATUS"
+        },
+        {
+          "path": ["nodes", 2, "bindings"],
+          "value": {
+            "requestPath": {
+              "kind": "LITERAL",
+              "value": "/health"
+            }
+          }
+        }
+      ],
+      "expected": {
+        "minimumRuntimeVersion": "0.4.0",
+        "requiredCapabilities": ["android.screen.capture", "network.http.request"],
+        "networkRequirements": {
+          "schemaVersion": 1,
+          "destinations": [
+            {
+              "origin": "https://api.example.com",
+              "uploadsArtifacts": false
+            }
+          ]
+        },
+        "inputs": {
+          "requestPath": {
+            "source": "LITERAL",
+            "value": "/health"
+          }
+        },
+        "canonicalRuntimeIrHash": "3788cfccb757de389f2b1ecede7ca4a1640fa4760d5d46d7b925576006a356e2"
+      }
+    },
+    {
+      "id": "private-ip-is-syntax-only",
+      "patches": [
+        {
+          "path": ["nodes", 2, "config", "origin"],
+          "value": "https://127.0.0.1"
+        }
+      ],
+      "expected": {
+        "minimumRuntimeVersion": "0.4.0",
+        "requiredCapabilities": ["android.screen.capture", "network.http.request"],
+        "networkRequirements": {
+          "schemaVersion": 1,
+          "destinations": [
+            {
+              "origin": "https://127.0.0.1",
+              "uploadsArtifacts": false
+            }
+          ]
+        },
+        "inputs": {
+          "requestPath": {
+            "source": "LITERAL",
+            "value": "/v1/evidence"
+          },
+          "tagOne": {
+            "source": "WORKFLOW_INPUT",
+            "inputName": "quantity"
+          },
+          "tagTwo": {
+            "source": "LITERAL",
+            "value": "Tiếng Việt & emoji 📷"
+          },
+          "batch": {
+            "source": "GLOBAL_VARIABLE",
+            "name": "batchId"
+          },
+          "token": {
+            "source": "WORKFLOW_INPUT",
+            "inputName": "apiToken"
+          },
+          "device": {
+            "source": "WORKFLOW_INPUT",
+            "inputName": "deviceName"
+          },
+          "score": {
+            "source": "FLOW_VARIABLE",
+            "name": "score"
+          },
+          "approved": {
+            "source": "LITERAL",
+            "value": true
+          }
+        },
+        "canonicalRuntimeIrHash": "561151743eaf83f546e8d4a828a5f9ae60357521837511c7d0debcbe07e815dd"
+      }
+    },
+    {
+      "id": "merged-sorted-destinations",
+      "patches": [
+        {
+          "path": ["nodes", 4],
+          "value": {
+            "id": "upload",
+            "type": "network.http.request",
+            "config": {
+              "method": "POST",
+              "origin": "https://api.example.com",
+              "query": [
+                {
+                  "name": "tag",
+                  "inputKey": "tagOne"
+                },
+                {
+                  "name": "tag",
+                  "inputKey": "tagTwo"
+                }
+              ],
+              "headers": [
+                {
+                  "name": "X-Batch-ID",
+                  "inputKey": "batch"
+                }
+              ],
+              "authorization": {
+                "type": "BEARER",
+                "inputKey": "token"
+              },
+              "body": {
+                "type": "MULTIPART",
+                "fields": [
+                  {
+                    "name": "image",
+                    "type": "ARTIFACT",
+                    "inputKey": "image"
+                  }
+                ],
+                "artifactRetention": "KEEP"
+              },
+              "responseMode": "REQUIRE_2XX"
+            },
+            "bindings": {
+              "requestPath": {
+                "kind": "LITERAL",
+                "value": "/v1/evidence"
+              },
+              "tagOne": {
+                "kind": "WORKFLOW_INPUT",
+                "inputName": "quantity"
+              },
+              "tagTwo": {
+                "kind": "LITERAL",
+                "value": "Tiếng Việt & emoji 📷"
+              },
+              "batch": {
+                "kind": "GLOBAL_VARIABLE",
+                "name": "batchId"
+              },
+              "token": {
+                "kind": "WORKFLOW_INPUT",
+                "inputName": "apiToken"
+              },
+              "image": {
+                "kind": "NODE_OUTPUT",
+                "nodeId": "shot",
+                "field": "artifactId"
+              }
+            },
+            "errorPolicy": "STOP",
+            "editor": {
+              "name": "Call API"
+            }
+          }
+        },
+        {
+          "path": ["nodes", 5],
+          "value": {
+            "id": "other",
+            "type": "network.http.request",
+            "config": {
+              "method": "POST",
+              "origin": "https://a.example.com",
+              "query": [
+                {
+                  "name": "tag",
+                  "inputKey": "tagOne"
+                },
+                {
+                  "name": "tag",
+                  "inputKey": "tagTwo"
+                }
+              ],
+              "headers": [
+                {
+                  "name": "X-Batch-ID",
+                  "inputKey": "batch"
+                }
+              ],
+              "authorization": {
+                "type": "BEARER",
+                "inputKey": "token"
+              },
+              "body": {
+                "type": "JSON",
+                "template": {
+                  "device": "",
+                  "score": 0,
+                  "approved": false,
+                  "meta": {
+                    "__proto__": "literal data"
+                  }
+                },
+                "slots": [
+                  {
+                    "pointer": "/device",
+                    "inputKey": "device"
+                  },
+                  {
+                    "pointer": "/score",
+                    "inputKey": "score"
+                  },
+                  {
+                    "pointer": "/approved",
+                    "inputKey": "approved"
+                  }
+                ]
+              },
+              "responseMode": "REQUIRE_2XX"
+            },
+            "bindings": {
+              "requestPath": {
+                "kind": "LITERAL",
+                "value": "/v1/evidence"
+              },
+              "tagOne": {
+                "kind": "WORKFLOW_INPUT",
+                "inputName": "quantity"
+              },
+              "tagTwo": {
+                "kind": "LITERAL",
+                "value": "Tiếng Việt & emoji 📷"
+              },
+              "batch": {
+                "kind": "GLOBAL_VARIABLE",
+                "name": "batchId"
+              },
+              "token": {
+                "kind": "WORKFLOW_INPUT",
+                "inputName": "apiToken"
+              },
+              "device": {
+                "kind": "WORKFLOW_INPUT",
+                "inputName": "deviceName"
+              },
+              "score": {
+                "kind": "FLOW_VARIABLE",
+                "name": "score"
+              },
+              "approved": {
+                "kind": "LITERAL",
+                "value": true
+              }
+            },
+            "errorPolicy": "STOP",
+            "editor": {
+              "name": "Call API"
+            }
+          }
+        },
+        {
+          "path": ["edges", 2, "targetNodeId"],
+          "value": "upload"
+        },
+        {
+          "path": ["edges", 3],
+          "value": {
+            "id": "e4",
+            "sourceNodeId": "upload",
+            "sourcePort": "success",
+            "targetNodeId": "other"
+          }
+        },
+        {
+          "path": ["edges", 4],
+          "value": {
+            "id": "e5",
+            "sourceNodeId": "other",
+            "sourcePort": "success",
+            "targetNodeId": "end"
+          }
+        }
+      ],
+      "expected": {
+        "minimumRuntimeVersion": "0.4.0",
+        "requiredCapabilities": ["android.screen.capture", "network.http.request"],
+        "networkRequirements": {
+          "schemaVersion": 1,
+          "destinations": [
+            {
+              "origin": "https://a.example.com",
+              "uploadsArtifacts": false
+            },
+            {
+              "origin": "https://api.example.com",
+              "uploadsArtifacts": true
+            }
+          ]
+        },
+        "inputs": {
+          "requestPath": {
+            "source": "LITERAL",
+            "value": "/v1/evidence"
+          },
+          "tagOne": {
+            "source": "WORKFLOW_INPUT",
+            "inputName": "quantity"
+          },
+          "tagTwo": {
+            "source": "LITERAL",
+            "value": "Tiếng Việt & emoji 📷"
+          },
+          "batch": {
+            "source": "GLOBAL_VARIABLE",
+            "name": "batchId"
+          },
+          "token": {
+            "source": "WORKFLOW_INPUT",
+            "inputName": "apiToken"
+          },
+          "device": {
+            "source": "WORKFLOW_INPUT",
+            "inputName": "deviceName"
+          },
+          "score": {
+            "source": "FLOW_VARIABLE",
+            "name": "score"
+          },
+          "approved": {
+            "source": "LITERAL",
+            "value": true
+          }
+        },
+        "canonicalRuntimeIrHash": "eb169b1812385f2ffeb552f954a05fa2a47ac69326ca3bd65ef79dade751723b"
+      }
+    },
+    {
+      "id": "invalid-origin",
+      "patches": [
+        {
+          "path": ["nodes", 2, "config", "origin"],
+          "value": "https://api.example.com/path"
+        }
+      ],
+      "expectedDiagnostics": [
+        {
+          "code": "NODE_CONFIG_INVALID",
+          "path": ["nodes", 2, "config", "origin"]
+        }
+      ]
+    },
+    {
+      "id": "path-authority-override",
+      "patches": [
+        {
+          "path": ["nodes", 2, "bindings"],
+          "value": {
+            "requestPath": {
+              "kind": "LITERAL",
+              "value": "//another.example.com"
+            },
+            "tagOne": {
+              "kind": "WORKFLOW_INPUT",
+              "inputName": "quantity"
+            },
+            "tagTwo": {
+              "kind": "LITERAL",
+              "value": "Tiếng Việt & emoji 📷"
+            },
+            "batch": {
+              "kind": "GLOBAL_VARIABLE",
+              "name": "batchId"
+            },
+            "token": {
+              "kind": "WORKFLOW_INPUT",
+              "inputName": "apiToken"
+            },
+            "device": {
+              "kind": "WORKFLOW_INPUT",
+              "inputName": "deviceName"
+            },
+            "score": {
+              "kind": "FLOW_VARIABLE",
+              "name": "score"
+            },
+            "approved": {
+              "kind": "LITERAL",
+              "value": true
+            }
+          }
+        }
+      ],
+      "expectedDiagnostics": [
+        {
+          "code": "NODE_VALUE_BINDING_INVALID",
+          "path": ["nodes", 2, "bindings", "requestPath"]
+        }
+      ]
+    },
+    {
+      "id": "duplicate-input-key",
+      "patches": [
+        {
+          "path": ["nodes", 2, "config", "query", 1, "inputKey"],
+          "value": "tagOne"
+        }
+      ],
+      "expectedDiagnostics": [
+        {
+          "code": "NODE_CONFIG_INVALID",
+          "path": ["nodes", 2, "config", "query", 1, "inputKey"]
+        }
+      ]
+    },
+    {
+      "id": "reserved-header",
+      "patches": [
+        {
+          "path": ["nodes", 2, "config", "headers", 0, "name"],
+          "value": "Host"
+        }
+      ],
+      "expectedDiagnostics": [
+        {
+          "code": "NODE_CONFIG_INVALID",
+          "path": ["nodes", 2, "config", "headers", 0, "name"]
+        }
+      ]
+    },
+    {
+      "id": "header-injection",
+      "patches": [
+        {
+          "path": ["nodes", 2, "bindings"],
+          "value": {
+            "requestPath": {
+              "kind": "LITERAL",
+              "value": "/v1/evidence"
+            },
+            "tagOne": {
+              "kind": "WORKFLOW_INPUT",
+              "inputName": "quantity"
+            },
+            "tagTwo": {
+              "kind": "LITERAL",
+              "value": "Tiếng Việt & emoji 📷"
+            },
+            "batch": {
+              "kind": "LITERAL",
+              "value": "safe\r\nAuthorization: secret"
+            },
+            "token": {
+              "kind": "WORKFLOW_INPUT",
+              "inputName": "apiToken"
+            },
+            "device": {
+              "kind": "WORKFLOW_INPUT",
+              "inputName": "deviceName"
+            },
+            "score": {
+              "kind": "FLOW_VARIABLE",
+              "name": "score"
+            },
+            "approved": {
+              "kind": "LITERAL",
+              "value": true
+            }
+          }
+        }
+      ],
+      "expectedDiagnostics": [
+        {
+          "code": "NODE_VALUE_BINDING_INVALID",
+          "path": ["nodes", 2, "bindings", "batch"]
+        }
+      ]
+    },
+    {
+      "id": "missing-json-leaf",
+      "patches": [
+        {
+          "path": ["nodes", 2, "config", "body"],
+          "value": {
+            "type": "JSON",
+            "template": {
+              "device": "",
+              "score": 0,
+              "approved": false,
+              "meta": {
+                "__proto__": "literal data"
+              }
+            },
+            "slots": [
+              {
+                "pointer": "/missing",
+                "inputKey": "device"
+              },
+              {
+                "pointer": "/score",
+                "inputKey": "score"
+              },
+              {
+                "pointer": "/approved",
+                "inputKey": "approved"
+              }
+            ]
+          }
+        }
+      ],
+      "expectedDiagnostics": [
+        {
+          "code": "NODE_CONFIG_INVALID",
+          "path": ["nodes", 2, "config", "body", "slots", 0, "pointer"]
+        }
+      ]
+    },
+    {
+      "id": "wrong-output-type",
+      "patches": [
+        {
+          "path": ["nodes", 2, "bindings"],
+          "value": {
+            "requestPath": {
+              "kind": "NODE_OUTPUT",
+              "nodeId": "shot",
+              "field": "width"
+            },
+            "tagOne": {
+              "kind": "WORKFLOW_INPUT",
+              "inputName": "quantity"
+            },
+            "tagTwo": {
+              "kind": "LITERAL",
+              "value": "Tiếng Việt & emoji 📷"
+            },
+            "batch": {
+              "kind": "GLOBAL_VARIABLE",
+              "name": "batchId"
+            },
+            "token": {
+              "kind": "WORKFLOW_INPUT",
+              "inputName": "apiToken"
+            },
+            "device": {
+              "kind": "WORKFLOW_INPUT",
+              "inputName": "deviceName"
+            },
+            "score": {
+              "kind": "FLOW_VARIABLE",
+              "name": "score"
+            },
+            "approved": {
+              "kind": "LITERAL",
+              "value": true
+            }
+          }
+        }
+      ],
+      "expectedDiagnostics": [
+        {
+          "code": "NODE_VALUE_BINDING_INVALID",
+          "path": ["nodes", 2, "bindings", "requestPath"]
+        }
+      ]
+    },
+    {
+      "id": "orphan-binding",
+      "patches": [
+        {
+          "path": ["nodes", 2, "bindings"],
+          "value": {
+            "requestPath": {
+              "kind": "LITERAL",
+              "value": "/v1/evidence"
+            },
+            "tagOne": {
+              "kind": "WORKFLOW_INPUT",
+              "inputName": "quantity"
+            },
+            "tagTwo": {
+              "kind": "LITERAL",
+              "value": "Tiếng Việt & emoji 📷"
+            },
+            "batch": {
+              "kind": "GLOBAL_VARIABLE",
+              "name": "batchId"
+            },
+            "token": {
+              "kind": "WORKFLOW_INPUT",
+              "inputName": "apiToken"
+            },
+            "device": {
+              "kind": "WORKFLOW_INPUT",
+              "inputName": "deviceName"
+            },
+            "score": {
+              "kind": "FLOW_VARIABLE",
+              "name": "score"
+            },
+            "approved": {
+              "kind": "LITERAL",
+              "value": true
+            },
+            "extra": {
+              "kind": "LITERAL",
+              "value": "unused"
+            }
+          }
+        }
+      ],
+      "expectedDiagnostics": [
+        {
+          "code": "NODE_VALUE_BINDING_INVALID",
+          "path": ["nodes", 2, "bindings", "extra"]
+        }
+      ]
+    },
+    {
+      "id": "automatic-retry-forbidden",
+      "patches": [
+        {
+          "path": ["nodes", 2],
+          "value": {
+            "id": "request",
+            "type": "network.http.request",
+            "config": {
+              "method": "POST",
+              "origin": "https://api.example.com",
+              "query": [
+                {
+                  "name": "tag",
+                  "inputKey": "tagOne"
+                },
+                {
+                  "name": "tag",
+                  "inputKey": "tagTwo"
+                }
+              ],
+              "headers": [
+                {
+                  "name": "X-Batch-ID",
+                  "inputKey": "batch"
+                }
+              ],
+              "authorization": {
+                "type": "BEARER",
+                "inputKey": "token"
+              },
+              "body": {
+                "type": "JSON",
+                "template": {
+                  "device": "",
+                  "score": 0,
+                  "approved": false,
+                  "meta": {
+                    "__proto__": "literal data"
+                  }
+                },
+                "slots": [
+                  {
+                    "pointer": "/device",
+                    "inputKey": "device"
+                  },
+                  {
+                    "pointer": "/score",
+                    "inputKey": "score"
+                  },
+                  {
+                    "pointer": "/approved",
+                    "inputKey": "approved"
+                  }
+                ]
+              },
+              "responseMode": "REQUIRE_2XX"
+            },
+            "bindings": {
+              "requestPath": {
+                "kind": "LITERAL",
+                "value": "/v1/evidence"
+              },
+              "tagOne": {
+                "kind": "WORKFLOW_INPUT",
+                "inputName": "quantity"
+              },
+              "tagTwo": {
+                "kind": "LITERAL",
+                "value": "Tiếng Việt & emoji 📷"
+              },
+              "batch": {
+                "kind": "GLOBAL_VARIABLE",
+                "name": "batchId"
+              },
+              "token": {
+                "kind": "WORKFLOW_INPUT",
+                "inputName": "apiToken"
+              },
+              "device": {
+                "kind": "WORKFLOW_INPUT",
+                "inputName": "deviceName"
+              },
+              "score": {
+                "kind": "FLOW_VARIABLE",
+                "name": "score"
+              },
+              "approved": {
+                "kind": "LITERAL",
+                "value": true
+              }
+            },
+            "errorPolicy": "STOP",
+            "editor": {
+              "name": "Call API"
+            },
+            "retryPolicy": {
+              "maxAttempts": 2,
+              "delayMs": 0
+            }
+          }
+        }
+      ],
+      "expectedDiagnostics": [
+        {
+          "code": "NODE_CONFIG_INVALID",
+          "path": ["nodes", 2, "retryPolicy"]
+        }
+      ]
+    },
+    {
+      "id": "no-network-baseline",
+      "patches": [
+        {
+          "path": ["nodes"],
+          "value": [
+            {
+              "id": "start",
+              "type": "flow.start",
+              "config": {},
+              "bindings": {},
+              "errorPolicy": "STOP",
+              "editor": {}
+            },
+            {
+              "id": "end",
+              "type": "flow.end",
+              "config": {},
+              "bindings": {},
+              "errorPolicy": "STOP",
+              "editor": {}
+            }
+          ]
+        },
+        {
+          "path": ["edges"],
+          "value": [
+            {
+              "id": "e1",
+              "sourceNodeId": "start",
+              "sourcePort": "success",
+              "targetNodeId": "end"
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "minimumRuntimeVersion": "0.1.0",
+        "requiredCapabilities": [],
+        "networkRequirements": null,
+        "canonicalRuntimeIrHash": "a236ab55d963cf2a6a61b03ef56a5c7794d0009ed8868e3129e8d6f4569d26a4"
+      }
+    }
+  ],
+  "requirementsTamperCases": [
+    {
+      "id": "missing",
+      "remove": true
+    },
+    {
+      "id": "wrong-origin",
+      "value": {
+        "schemaVersion": 1,
+        "destinations": [
+          {
+            "origin": "https://other.example.com",
+            "uploadsArtifacts": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "wrong-upload-flag",
+      "value": {
+        "schemaVersion": 1,
+        "destinations": [
+          {
+            "origin": "https://api.example.com",
+            "uploadsArtifacts": true
+          }
+        ]
+      }
+    }
+  ],
+  "canonicalDefinitionHash": "00e8065e3f522c19068d2450161821837a767ac742536843b5292b04afb6d5f5"
+}

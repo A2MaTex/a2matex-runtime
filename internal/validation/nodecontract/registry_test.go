@@ -3,6 +3,9 @@ package nodecontract
 import (
 	"encoding/json"
 	"math"
+	"os"
+	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/ir"
@@ -56,25 +59,26 @@ func TestDefaultRegistryContainsApprovedContracts(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantPorts := map[string][]string{
-		"flow.start":            {"success"},
-		"flow.end":              {},
-		"flow.delay":            {"success", "error"},
-		setVariableType:         {"success", "error"},
-		waitVariableType:        {"success", "error"},
-		switchType:              {"error"},
-		"utility.log":           {"success", "error"},
-		"android.launch_app":    {"success", "error"},
-		"android.tap":           {"success", "error"},
-		"android.swipe":         {"success", "error"},
-		"android.long_press":    {"success", "error"},
-		"android.input_text":    {"success", "error"},
-		"android.read_text":     {"success", "error"},
-		"android.check_element": {"success", "error"},
-		"android.find_item":     {"success", "error"},
-		"android.key_event":     {"success", "error"},
-		"android.press_back":    {"success", "error"},
-		"android.press_home":    {"success", "error"},
-		"android.screenshot":    {"success", "error"},
+		"flow.start":              {"success"},
+		"flow.end":                {},
+		"flow.delay":              {"success", "error"},
+		setVariableType:           {"success", "error"},
+		waitVariableType:          {"success", "error"},
+		switchType:                {"error"},
+		"utility.log":             {"success", "error"},
+		constants.CallAPINodeType: {"success", "error"},
+		"android.launch_app":      {"success", "error"},
+		"android.tap":             {"success", "error"},
+		"android.swipe":           {"success", "error"},
+		"android.long_press":      {"success", "error"},
+		"android.input_text":      {"success", "error"},
+		"android.read_text":       {"success", "error"},
+		"android.check_element":   {"success", "error"},
+		"android.find_item":       {"success", "error"},
+		"android.key_event":       {"success", "error"},
+		"android.press_back":      {"success", "error"},
+		"android.press_home":      {"success", "error"},
+		"android.screenshot":      {"success", "error"},
 	}
 	if len(registry.contracts) != len(wantPorts) {
 		t.Fatalf("contract count = %d, want %d", len(registry.contracts), len(wantPorts))
@@ -98,7 +102,7 @@ func TestDefaultRegistryContainsApprovedContracts(t *testing.T) {
 		}
 
 		// Nested contracts are covered by Find parity tests.
-		if nodeType == constants.FindItemNodeType {
+		if nodeType == constants.FindItemNodeType || nodeType == constants.CallAPINodeType {
 			continue
 		}
 		empty := &editorgraph.Graph{Nodes: []editorgraph.Node{testContractNode("node", nodeType, map[string]any{})}}
@@ -261,5 +265,73 @@ func TestInstalledFindStaticInputs(t *testing.T) {
 	copy.InputSchema.DynamicInputs = map[string]json.RawMessage{"selectorOperand": json.RawMessage(`{}`)}
 	if validFindDefinition(copy) {
 		t.Fatal("old dynamic marker accepted")
+	}
+}
+
+func TestCallAPIInstalledMetadataAndOutputs(t *testing.T) {
+	var definitions []json.RawMessage
+	if err := json.Unmarshal(catalogV1, &definitions); err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, raw := range definitions {
+		var object map[string]any
+		_ = json.Unmarshal(raw, &object)
+		if object["type"] != constants.CallAPINodeType {
+			continue
+		}
+		found = true
+		var node catalogNode
+		if json.Unmarshal(raw, &node) != nil || !validCallAPIDefinition(node) {
+			t.Fatal("invalid installed contract")
+		}
+		// Compare the same executable projection used for other Runtime nodes.
+		fixtureRaw, err := os.ReadFile("../testdata/call-api-parity.json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var fixture struct{ Definition map[string]any }
+		if err := json.Unmarshal(fixtureRaw, &fixture); err != nil {
+			t.Fatal(err)
+		}
+		expected := map[string]any{}
+		for _, key := range []string{"type", "runtimeHandler", "defaultTimeoutMs", "minimumRuntimeVersion", "capabilities", "inputSchema", "outputSchema"} {
+			expected[key] = fixture.Definition[key]
+		}
+		expected["bindingKinds"] = fixture.Definition["editorHints"].(map[string]any)["bindingKinds"]
+		if !reflect.DeepEqual(object, expected) {
+			t.Fatal("installed definition differs from Backend fixture")
+		}
+		object["description"] = "A harmless display-text change"
+		object["defaultTimeoutMs"] = float64(constants.CallAPIDefaultTimeoutMS + 1)
+		changed, _ := json.Marshal(object)
+		if json.Unmarshal(changed, &node) != nil || !validCallAPIDefinition(node) {
+			t.Fatal("display/default change rejected by executable-field check")
+		}
+		node.RuntimeHandler = "other.handler"
+		if validCallAPIDefinition(node) {
+			t.Fatal("incompatible handler accepted")
+		}
+
+	}
+	if !found {
+		t.Fatal("Call API definition missing")
+	}
+	registry, err := NewDefaultRegistry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	output := ir.Object{"statusCode": json.RawMessage(`200`), "httpOk": json.RawMessage(`true`), "responseText": json.RawMessage(`"Tiếng Việt 📷"`), "responseTruncated": json.RawMessage(`false`), "uploadedBytes": json.RawMessage(`0`)}
+	if !registry.ValidOutput(constants.CallAPINodeType, output) {
+		t.Fatal("valid output rejected")
+	}
+	output["httpOk"] = json.RawMessage(`false`)
+	if registry.ValidOutput(constants.CallAPINodeType, output) {
+		t.Fatal("inconsistent httpOk accepted")
+	}
+	output["httpOk"] = json.RawMessage(`true`)
+	output["responseText"], _ = json.Marshal(strings.Repeat("📷", constants.CallAPIMaxResponseTextBytes/4+1))
+	if registry.ValidOutput(constants.CallAPINodeType, output) {
+		t.Fatal("UTF-8 byte bound ignored")
 	}
 }

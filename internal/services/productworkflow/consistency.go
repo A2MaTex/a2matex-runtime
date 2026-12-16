@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/A2MaTex/a2matex-runtime/internal/execution/callapi"
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/ir"
 	packagevalidation "github.com/A2MaTex/a2matex-runtime/internal/validation/productpackage"
 )
@@ -39,6 +40,9 @@ func matchesCapture(p *packagevalidation.VerifiedPackage, expected packagevalida
 }
 
 func checkConsistency(p *packagevalidation.VerifiedPackage, document *ir.Document) error {
+	if !callapi.EqualRequirements(document.NetworkRequirements, p.Manifest.NetworkRequirements) {
+		return invalid("match_product_workflow", "requirements_mismatch")
+	}
 	if document.EntryNodeID != p.Manifest.EntryNodeID || !slices.Equal(document.RequiredCapabilities, p.Manifest.RequiredCapabilities) {
 		return invalid("match_product_workflow", "requirements_mismatch")
 	}

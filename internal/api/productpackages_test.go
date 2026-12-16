@@ -19,6 +19,7 @@ import (
 
 	packageapi "github.com/A2MaTex/a2matex-runtime/internal/api/productpackages"
 	"github.com/A2MaTex/a2matex-runtime/internal/buildinfo"
+	"github.com/A2MaTex/a2matex-runtime/internal/execution/ir"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/registry"
 	"github.com/A2MaTex/a2matex-runtime/internal/validation/nodecontract"
 	packagevalidation "github.com/A2MaTex/a2matex-runtime/internal/validation/productpackage"
@@ -240,5 +241,21 @@ func TestPackageSchemaRealPackage(t *testing.T) {
 	}
 	if out := call(packageSchemaBody, false); out.Code != 404 {
 		t.Fatalf("missing package: %d", out.Code)
+	}
+}
+
+func TestPackageSchemaNetworkProjection(t *testing.T) {
+	var logs bytes.Buffer
+	router := packageRouter(packageInspectorFunc(func(context.Context, packagevalidation.InspectionRequest) (*packagevalidation.Inspection, error) {
+		return &packagevalidation.Inspection{InputSchema: json.RawMessage(`{"type":"object"}`), Requirements: &packagevalidation.InspectionRequirements{Capabilities: []string{constants.CallAPINodeType}, Network: &ir.NetworkRequirements{SchemaVersion: 1, Destinations: []ir.NetworkDestination{{Origin: "https://evidence.example.com", UploadsArtifacts: true}}}}}, nil
+	}), &logs)
+	out := httptest.NewRecorder()
+	router.ServeHTTP(out, packageRequest(packageSchemaBody))
+	var response packageapi.InputSchemaResponse
+	if out.Code != 200 || json.Unmarshal(out.Body.Bytes(), &response) != nil || response.Requirements == nil || response.Requirements.Network.Destinations[0].Origin != "https://evidence.example.com" {
+		t.Fatal(out.Code, out.Body.String())
+	}
+	if strings.Contains(out.Body.String(), "requestPath") || strings.Contains(logs.String(), "evidence.example.com") {
+		t.Fatal("private configuration logged")
 	}
 }

@@ -8,11 +8,14 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"reflect"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/google/uuid"
 
 	attemptapi "github.com/A2MaTex/a2matex-runtime/internal/api/attempts"
 	eventapi "github.com/A2MaTex/a2matex-runtime/internal/api/events"
@@ -43,7 +46,6 @@ import (
 	"github.com/A2MaTex/a2matex-runtime/internal/validation/runtimeir"
 	validationservice "github.com/A2MaTex/a2matex-runtime/internal/validation/service"
 	"github.com/A2MaTex/a2matex-runtime/pkg/constants"
-	"github.com/google/uuid"
 )
 
 type readyStartDevice struct {
@@ -637,4 +639,57 @@ func TestConcurrentStartHTTPDispatchesOneWorker(t *testing.T) {
 	}
 	close(f.resume)
 	f.settled(t, id, constants.ExecutionSucceeded)
+}
+
+func TestCallAPICompileAndAdmissionWithoutHandler(t *testing.T) {
+	f := startStore(t)
+	raw, err := os.ReadFile("../validation/testdata/call-api-parity.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fixture struct{ EditorGraph, InputSchema json.RawMessage }
+	if err := json.Unmarshal(raw, &fixture); err != nil {
+		t.Fatal(err)
+	}
+	// Transport uses the documented lower-camel keys.
+	body, _ := json.Marshal(map[string]json.RawMessage{"editorGraph": fixture.EditorGraph, "inputSchema": fixture.InputSchema})
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/workflow-compilation", bytes.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+f.token)
+	req.Header.Set("Content-Type", "application/json")
+	out := httptest.NewRecorder()
+	f.router.ServeHTTP(out, req)
+	var compiled validationservice.CompilationResult
+	if out.Code != 200 || json.Unmarshal(out.Body.Bytes(), &compiled) != nil || compiled.Validation.Status != "VALID" {
+		t.Fatal(out.Code, out.Body.String())
+	}
+	counts := func() []int {
+		values := make([]int, 3)
+		for i, table := range []string{"run_groups", "device_executions", "node_attempts"} {
+			if err := f.store.DB().QueryRowContext(t.Context(), "SELECT COUNT(*) FROM "+table).Scan(&values[i]); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return values
+	}
+	before := counts()
+	request := runs.StartRequest{RequestID: uuid.NewString(), RuntimeIR: compiled.RuntimeIR, Devices: []runs.StartDeviceInput{{ADBSerial: "z-device", Inputs: json.RawMessage(`{"quantity":2,"deviceName":"test","apiToken":"private-test-token"}`)}}}
+	raw, _ = json.Marshal(request)
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/runs", bytes.NewReader(raw))
+	req.Header.Set("Authorization", "Bearer "+f.token)
+	req.Header.Set("Content-Type", "application/json")
+	out = httptest.NewRecorder()
+	f.router.ServeHTTP(out, req)
+	if out.Code != 422 || !strings.Contains(out.Body.String(), "RUNTIME_INCOMPATIBLE") || !strings.Contains(out.Body.String(), "NODE_RUNTIME_HANDLER_UNAVAILABLE") {
+		t.Fatal(out.Code, out.Body.String())
+	}
+	if !reflect.DeepEqual(before, counts()) || f.source.calls.Load() != 0 || f.delayCalls.Load() != 0 {
+		t.Fatal("rejection caused execution work")
+	}
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/runtime-info", nil)
+	req.Header.Set("Authorization", "Bearer "+f.token)
+	out = httptest.NewRecorder()
+	f.router.ServeHTTP(out, req)
+	if strings.Contains(out.Body.String(), "network.http.request") {
+		t.Fatal("unimplemented handler advertised")
+	}
 }

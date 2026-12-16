@@ -111,6 +111,7 @@ func NewDefaultRegistry() (*Registry, error) {
 			},
 			OutputPorts: []string{"success", "error"},
 		},
+		empty(constants.CallAPINodeType, "success", "error"),
 		empty("utility.log", "success", "error"),
 		empty("android.launch_app", "success", "error"),
 		empty("android.tap", "success", "error"),

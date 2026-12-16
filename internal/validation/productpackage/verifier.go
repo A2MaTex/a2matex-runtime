@@ -9,11 +9,13 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"io"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
 
+	"github.com/A2MaTex/a2matex-runtime/internal/execution/callapi"
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/ir"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/registry"
 	reader "github.com/A2MaTex/a2matex-runtime/internal/platform/productpackage"
@@ -36,11 +38,18 @@ type InspectionRequest struct {
 	LauncherVersion       string
 }
 
-// Inspection exposes only form data and the identity of the captured bytes.
-// It does not establish that those bytes match an authenticated Backend download.
+// InspectionRequirements is the public network declaration, without workflow values.
+type InspectionRequirements struct {
+	Capabilities []string                `json:"capabilities"`
+	Network      *ir.NetworkRequirements `json:"network"`
+}
+
+// Inspection exposes form data, captured identity and optional public requirements.
+// It does not establish that these bytes match an authenticated Backend download.
 type Inspection struct {
-	Package     PublicPackage   `json:"-"`
-	InputSchema json.RawMessage `json:"-"`
+	Requirements *InspectionRequirements `json:"-"`
+	Package      PublicPackage           `json:"-"`
+	InputSchema  json.RawMessage         `json:"-"`
 }
 
 type PublicPackage struct {
@@ -51,15 +60,16 @@ type PublicPackage struct {
 }
 
 type Manifest struct {
-	ProductID              string             `json:"productId"`
-	ReleaseID              string             `json:"releaseId"`
-	Version                string             `json:"version"`
-	MinimumLauncherVersion string             `json:"minimumLauncherVersion"`
-	MinimumRuntimeVersion  string             `json:"minimumRuntimeVersion"`
-	EntryNodeID            string             `json:"entryNodeId"`
-	Workflow               WorkflowDescriptor `json:"workflow"`
-	InputSchema            EntryDescriptor    `json:"inputSchema"`
-	RequiredCapabilities   []string           `json:"requiredCapabilities"`
+	NetworkRequirements    *ir.NetworkRequirements `json:"networkRequirements,omitempty"`
+	ProductID              string                  `json:"productId"`
+	ReleaseID              string                  `json:"releaseId"`
+	Version                string                  `json:"version"`
+	MinimumLauncherVersion string                  `json:"minimumLauncherVersion"`
+	MinimumRuntimeVersion  string                  `json:"minimumRuntimeVersion"`
+	EntryNodeID            string                  `json:"entryNodeId"`
+	Workflow               WorkflowDescriptor      `json:"workflow"`
+	InputSchema            EntryDescriptor         `json:"inputSchema"`
+	RequiredCapabilities   []string                `json:"requiredCapabilities"`
 }
 
 type EntryDescriptor struct {
@@ -159,7 +169,11 @@ func (v *Verifier) Inspect(ctx context.Context, request InspectionRequest) (*Ins
 	if err != nil {
 		return nil, err
 	}
-	return &Inspection{Package: checked.Package, InputSchema: checked.InputSchema}, nil
+	result := &Inspection{Package: checked.Package, InputSchema: checked.InputSchema}
+	if checked.Manifest.NetworkRequirements != nil {
+		result.Requirements = &InspectionRequirements{Capabilities: slices.Clone(checked.Manifest.RequiredCapabilities), Network: callapi.CloneRequirements(checked.Manifest.NetworkRequirements)}
+	}
+	return result, nil
 }
 
 func (v *Verifier) verifySnapshot(ctx context.Context, request Request, snapshot *reader.Snapshot) (*VerifiedPackage, error) {
@@ -225,8 +239,13 @@ func decodeManifest(ctx context.Context, raw []byte) (Manifest, []byte, error) {
 	if !valid {
 		return invalid()
 	}
-	object, ok := exactObject(raw, "productId", "releaseId", "version", "minimumLauncherVersion",
-		"minimumRuntimeVersion", "entryNodeId", "workflow", "inputSchema", "requiredCapabilities")
+	var fields ir.Object
+	_ = json.Unmarshal(raw, &fields)
+	keys := []string{"productId", "releaseId", "version", "minimumLauncherVersion", "minimumRuntimeVersion", "entryNodeId", "workflow", "inputSchema", "requiredCapabilities"}
+	if _, present := fields["networkRequirements"]; present {
+		keys = append(keys, "networkRequirements")
+	}
+	object, ok := exactObject(raw, keys...)
 	if !ok {
 		return invalid()
 	}
@@ -259,6 +278,25 @@ func decodeManifest(ctx context.Context, raw []byte) (Manifest, []byte, error) {
 			return invalid()
 		}
 		seen[capability] = struct{}{}
+	}
+	if raw, present := object["networkRequirements"]; present {
+		network, err := callapi.DecodeRequirements(ctx, raw)
+		if err != nil {
+			if ctx.Err() != nil {
+				return Manifest{}, nil, xerror.WithOperation("decode_package_manifest", ctx.Err())
+			}
+			return invalid()
+		}
+		manifest.NetworkRequirements = network
+	}
+	if slices.Contains(manifest.RequiredCapabilities, constants.CallAPINodeType) != (manifest.NetworkRequirements != nil) {
+		return invalid()
+	}
+	if manifest.NetworkRequirements != nil {
+		comparison, valid := ir.CompareVersions(manifest.MinimumRuntimeVersion, constants.CallAPIMinimumVersion)
+		if !valid || comparison < 0 {
+			return invalid()
+		}
 	}
 	nonce, err := base64.StdEncoding.Strict().DecodeString(manifest.Workflow.Encryption.Nonce)
 	if err != nil || len(nonce) != constants.ProductPackageNonceBytes || base64.StdEncoding.EncodeToString(nonce) != manifest.Workflow.Encryption.Nonce {

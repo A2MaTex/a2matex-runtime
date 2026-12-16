@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"unicode/utf8"
 
+	"github.com/A2MaTex/a2matex-runtime/internal/execution/callapi"
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/ir"
 	"github.com/A2MaTex/a2matex-runtime/internal/validation"
 	"github.com/A2MaTex/a2matex-runtime/internal/validation/nodecontract"
@@ -31,8 +32,16 @@ func (c *checks) decode(raw json.RawMessage) *ir.Document {
 		c.add(validation.NewDiagnostic(validation.CodeRuntimeIRFormatUnsupported, appendPath(root, "formatVersion"), "", ""))
 		return nil
 	}
-	c.keys(object, root, "formatVersion", "minimumRuntimeVersion", "metadata", "entryNodeId", "inputSchema", "nodes", "edges", "requiredCapabilities")
+	c.keys(object, root, "formatVersion", "minimumRuntimeVersion", "metadata", "entryNodeId", "inputSchema", "nodes", "edges", "requiredCapabilities", "networkRequirements")
 	document := &ir.Document{FormatVersion: int(version)}
+	if raw, present := object["networkRequirements"]; present {
+		r, err := callapi.DecodeRequirements(c.ctx, raw)
+		if err != nil {
+			c.contract(appendPath(root, "networkRequirements"))
+		} else {
+			document.NetworkRequirements = r
+		}
+	}
 	document.MinimumRuntimeVersion = c.string(object["minimumRuntimeVersion"], appendPath(root, "minimumRuntimeVersion"), ir.ValidVersion)
 	document.EntryNodeID = c.identifier(object["entryNodeId"], appendPath(root, "entryNodeId"))
 	metadataPath := appendPath(root, "metadata")
