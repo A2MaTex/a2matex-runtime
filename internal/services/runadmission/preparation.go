@@ -10,6 +10,7 @@ import (
 
 	"github.com/A2MaTex/a2matex-runtime/internal/execution"
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/ir"
+	"github.com/A2MaTex/a2matex-runtime/internal/execution/report"
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/runner"
 	"github.com/A2MaTex/a2matex-runtime/internal/platform/adb"
 	"github.com/A2MaTex/a2matex-runtime/internal/services"
@@ -96,16 +97,26 @@ func checkedSelection(selection services.DeviceSelectionResult, serials []string
 	return nil
 }
 
-func prepare(request Request, checked runtimeir.Result, worker *runner.Runner) (execution.Admission, *PreparedRun, error) {
+func prepare(ctx context.Context, request Request, checked runtimeir.Result, worker *runner.Runner) (execution.Admission, *PreparedRun, error) {
 	groupID, err := uuid.NewRandom()
 	if err != nil {
 		return execution.Admission{}, nil, xerror.WithOperation("prepare_run_admission", err)
 	}
-	return prepareIdentity(request, checked, worker, groupID.String())
+	return prepareIdentity(ctx, request, checked, worker, groupID.String())
 }
 
-func prepareIdentity(request Request, checked runtimeir.Result, worker *runner.Runner, groupID string) (execution.Admission, *PreparedRun, error) {
+func prepareIdentity(ctx context.Context, request Request, checked runtimeir.Result, worker *runner.Runner, groupID string) (execution.Admission, *PreparedRun, error) {
 	admission := execution.Admission{RequestID: request.RequestID, RunGroupID: groupID, Devices: make([]execution.AdmissionDevice, len(request.Devices))}
+	columns, err := report.DocumentColumns(ctx, checked.Document)
+	if err != nil {
+		return execution.Admission{}, nil, xerror.WithOperation("derive_admitted_report_schema", err)
+	}
+	if columns != nil {
+		admission.ReportSchema, err = json.Marshal(columns)
+		if err != nil {
+			return execution.Admission{}, nil, xerror.WithOperation("encode_admitted_report_schema", err)
+		}
+	}
 	work := &PreparedRun{Runner: worker, Devices: make([]runner.Request, len(request.Devices))}
 	for i, device := range request.Devices {
 		deviceID, err := uuid.NewRandom()

@@ -1,6 +1,7 @@
 package runadmission
 
 import (
+	"bytes"
 	"context"
 	"errors"
 
@@ -74,7 +75,7 @@ func (s *Service) Admit(ctx context.Context, request Request) (Result, error) {
 	if len(selection.Unavailable) != 0 {
 		return Result{Rejection: &Rejection{FailureCode: selection.Unavailable[0].Reason.Code, Unavailable: selection.Unavailable}}, nil
 	}
-	admission, work, err := prepare(request, checked, worker)
+	admission, work, err := prepare(ctx, request, checked, worker)
 	if err != nil {
 		return Result{}, err
 	}
@@ -95,7 +96,7 @@ func (s *Service) Admit(ctx context.Context, request Request) (Result, error) {
 	}
 	switch admitted.Disposition {
 	case constants.AdmissionCreated:
-		if admitted.RunGroupID != admission.RunGroupID {
+		if admitted.RunGroupID != admission.RunGroupID || !bytes.Equal(admitted.ReportSchema, admission.ReportSchema) {
 			break
 		}
 		// No cancellable snapshot read or final context check may discard committed work.

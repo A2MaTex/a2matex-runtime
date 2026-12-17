@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"testing"
 	"time"
 
@@ -52,7 +53,7 @@ func TestAdmissionSnapshotAndIdempotency(t *testing.T) {
 		got.Snapshot == nil || got.Snapshot.Cursor != "3" || got.Snapshot.RunGroup.Summary.Queued != 2 {
 		t.Fatalf("new admission: %+v, %v", got, err)
 	}
-	if got, err := s.Admit(ctx, execution.Admission{RequestID: admission.RequestID}); err != nil || got != (execution.AdmissionResult{Disposition: constants.AdmissionExisting, RunGroupID: admission.RunGroupID}) {
+	if got, err := s.Admit(ctx, execution.Admission{RequestID: admission.RequestID}); err != nil || !reflect.DeepEqual(got, execution.AdmissionResult{Disposition: constants.AdmissionExisting, RunGroupID: admission.RunGroupID}) {
 		t.Fatalf("replay: %+v, %v", got, err)
 	}
 	if id, err := s.LookupRequest(ctx, admission.RequestID); err != nil || id != admission.RunGroupID {

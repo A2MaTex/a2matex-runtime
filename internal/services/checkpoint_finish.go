@@ -15,6 +15,9 @@ func (s *CheckpointService) FinishAttempt(ctx context.Context, request execution
 	if !validFinish(request) {
 		return execution.CheckpointResult{}, xerror.ErrExecutionInvalidInput
 	}
+	if request.Report != nil {
+		request.Report = &execution.ReportWrite{Values: bytes.Clone(request.Report.Values)}
+	}
 	// The handler's cancellation is itself an outcome to persist. Bound the
 	// detached checkpoint and any read-back by the same shutdown-aware deadline.
 	deadline := time.Now().Add(constants.CheckpointTimeout)
@@ -53,6 +56,10 @@ func finishAttempt(ctx context.Context, tx execution.CheckpointTx, request execu
 	if request.Now.UnixMilli() < attempt.StartedAt || (request.Retry != nil && attempt.Number >= request.Retry.MaxAttempts) {
 		return checkpointWrite{}, xerror.ErrExecutionInvalidInput
 	}
+	report, err := prepareDeviceReport(ctx, tx, request, state)
+	if err != nil {
+		return checkpointWrite{}, err
+	}
 	device := finishDevice(request)
 	groupStatus := state.GroupStatus
 	if device.Status != constants.ExecutionRunning {
@@ -73,6 +80,11 @@ func finishAttempt(ctx context.Context, tx execution.CheckpointTx, request execu
 	}
 	if err := tx.FinalizeAttempt(ctx, request); err != nil {
 		return checkpointWrite{}, err
+	}
+	if report != nil {
+		if err := tx.ReplaceDeviceReport(ctx, request.AttemptRef, *report.Report); err != nil {
+			return checkpointWrite{}, err
+		}
 	}
 	if request.Artifact != nil {
 		if err := tx.InsertArtifact(ctx, *request.Artifact); err != nil {
@@ -106,8 +118,10 @@ func finishAttempt(ctx context.Context, tx execution.CheckpointTx, request execu
 			bytes.Equal(stored.Output, request.Output) && bytes.Equal(stored.Error, request.Error) &&
 			durable.DeviceStatus == device.Status && durable.NextNodeID == device.NextNodeID &&
 			(!groupChanged || durable.GroupStatus == groupStatus) &&
-			(request.Artifact == nil || (durable.Artifact != nil && *durable.Artifact == *request.Artifact))
+			(request.Artifact == nil || (durable.Artifact != nil && *durable.Artifact == *request.Artifact)) &&
+			matchesReport(report, durable.Report)
 	})
+	write.hasReport = report != nil
 	if request.Artifact != nil {
 		write.artifactID = request.Artifact.ID
 	}
@@ -115,7 +129,7 @@ func finishAttempt(ctx context.Context, tx execution.CheckpointTx, request execu
 }
 
 func validFinish(request execution.FinishAttemptRequest) bool {
-	if !validAttemptRef(request.AttemptRef) || request.Now.IsZero() || !validFinishArtifact(request) || !validHTTPFinish(request) ||
+	if !validAttemptRef(request.AttemptRef) || request.Now.IsZero() || !validFinishArtifact(request) || !validHTTPFinish(request) || !validReportFinish(request) ||
 		(request.NextNodeID != "" && !execution.ValidNodeID(request.NextNodeID)) {
 		return false
 	}

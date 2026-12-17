@@ -38,7 +38,7 @@ func (s *Service) PrepareChecked(ctx context.Context, id, requestID string, devi
 	if len(inputs) != len(devices) {
 		return execution.Admission{}, nil, nil, xerror.ErrRunAdmissionContract
 	}
-	admission, work, err := prepareIdentity(request, runtimeir.Result{Document: loaded.Document, DeviceInputs: inputs}, worker, id)
+	admission, work, err := prepareIdentity(ctx, request, runtimeir.Result{Document: loaded.Document, DeviceInputs: inputs}, worker, id)
 	if err != nil {
 		for _, values := range inputs {
 			for _, raw := range values {

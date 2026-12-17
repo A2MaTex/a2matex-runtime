@@ -19,6 +19,14 @@ func (s *ExecutionRepository) WithCheckpointTx(ctx context.Context, operation fu
 }
 
 func (s *ExecutionRepository) ReadCheckpoint(ctx context.Context, ref execution.AttemptRef) (execution.CheckpointState, int64, error) {
+	return s.readCheckpoint(ctx, ref, false)
+}
+
+func (s *ExecutionRepository) ReadReportCheckpoint(ctx context.Context, ref execution.AttemptRef) (execution.CheckpointState, int64, error) {
+	return s.readCheckpoint(ctx, ref, true)
+}
+
+func (s *ExecutionRepository) readCheckpoint(ctx context.Context, ref execution.AttemptRef, includeReport bool) (execution.CheckpointState, int64, error) {
 	var state execution.CheckpointState
 	var watermark int64
 	err := s.withReadTx(ctx, func(tx Tx) error {
@@ -27,9 +35,17 @@ func (s *ExecutionRepository) ReadCheckpoint(ctx context.Context, ref execution.
 		if err != nil {
 			return err
 		}
-		state.Artifact, err = tx.artifactByAttempt(ctx, ref.AttemptID)
-		if err != nil {
-			return err
+		if includeReport {
+			report, reportErr := tx.ReportState(ctx, ref)
+			if reportErr != nil {
+				return reportErr
+			}
+			state.Report = &report
+		} else {
+			state.Artifact, err = tx.artifactByAttempt(ctx, ref.AttemptID)
+			if err != nil {
+				return err
+			}
 		}
 		stream, err := eventState(ctx, tx)
 		watermark = stream.Watermark

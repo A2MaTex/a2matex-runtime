@@ -160,3 +160,20 @@ func TestConfigSchemaOwnershipAndCancellation(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestDecodeStoredColumns(t *testing.T) {
+	for _, raw := range []string{`null`, `[]`, `{}`, ``, `[{"name":"A","type":"string","extra":true}]`, `[{"name":"A"}]`, `[{"name":"A","type":"integer"}]`, `[{"name":"\ud800","type":"string"}]`, `[{"name":"A","type":"string"},{"name":"A","type":"number"}]`} {
+		if _, err := DecodeColumns(t.Context(), json.RawMessage(raw)); !errors.Is(err, xerror.ErrReportInvalid) {
+			t.Fatal(raw, err)
+		}
+	}
+	got, err := DecodeColumns(t.Context(), json.RawMessage(`[{"name":"Cửa hàng 📷","type":"string"},{"name":"Count","type":"number"}]`))
+	if err != nil || len(got) != 2 || got[0].Name != "Cửa hàng 📷" {
+		t.Fatal(got, err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := DecodeColumns(ctx, json.RawMessage(`[]`)); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+}

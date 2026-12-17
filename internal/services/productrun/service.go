@@ -2,6 +2,7 @@
 package productrun
 
 import (
+	"bytes"
 	"context"
 	"crypto/rsa"
 	"crypto/sha256"
@@ -205,7 +206,7 @@ func (s *Service) Start(ctx context.Context, r Request) (Result, error) {
 		public, err := s.project(ctx, snap)
 		return Result{Snapshot: public, Replayed: true}, err
 	case constants.AdmissionCreated:
-		if admitted.RunGroupID != binding.ExecutionID {
+		if admitted.RunGroupID != binding.ExecutionID || !bytes.Equal(admitted.ReportSchema, admission.ReportSchema) {
 			s.owner.Fail(xerror.ErrRunAdmissionContract)
 			return Result{}, xerror.ErrRunAdmissionContract
 		}

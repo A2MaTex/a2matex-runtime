@@ -21,6 +21,7 @@ var migrations embed.FS
 
 const repeatedNodeVisitsMigration = "20261129114432_repeated_node_visits.sql"
 const productAuthorizationSignalsVersion int64 = 20261206121218
+const deviceReportsVersion int64 = 20261217093853
 
 type AppliedMigration struct {
 	Version  int64
@@ -190,6 +191,17 @@ func verifySchema(ctx context.Context, db *sql.DB, version int64) error {
 		var eventShape bool
 		if err := db.QueryRowContext(ctx, `SELECT instr(sql,'AUTHORIZATION_STATE_CHANGED')>0 AND instr(sql,'AUTHORIZATION_RENEWAL_REQUIRED')>0 AND instr(sql,'PUBLISHER_MESSAGE')>0 FROM sqlite_schema WHERE name='execution_events'`).Scan(&eventShape); err != nil || !eventShape {
 			return storeFailure("verify_product_event_schema", "verify Product event union", err)
+		}
+	}
+	if version >= deviceReportsVersion {
+		var columns int
+		const query = `SELECT
+			(SELECT count(*) FROM pragma_table_info('run_groups') WHERE name='report_schema_json' AND type='TEXT') +
+			(SELECT count(*) FROM pragma_table_info('device_executions') WHERE
+				(name='report_values_json' AND type='TEXT') OR
+				(name IN ('report_sequence','report_updated_at') AND type='INTEGER'))`
+		if err := db.QueryRowContext(ctx, query).Scan(&columns); err != nil || columns != 4 {
+			return storeFailure("verify_device_report_schema", "verify execution report columns", err)
 		}
 	}
 	return nil

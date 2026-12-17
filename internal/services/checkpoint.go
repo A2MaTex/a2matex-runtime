@@ -61,6 +61,7 @@ type checkpointWrite struct {
 	result     execution.CheckpointResult
 	matches    func(execution.CheckpointState) bool
 	artifactID string
+	hasReport  bool
 }
 
 func (s *CheckpointService) write(ctx context.Context, ref execution.AttemptRef, finishing bool, stagedID string,
@@ -98,7 +99,11 @@ func (s *CheckpointService) write(ctx context.Context, ref execution.AttemptRef,
 			// The read-only duplicate path made no changes that require reconciliation.
 			return write.result, nil
 		}
-		state, watermark, readErr := s.repository.ReadCheckpoint(ctx, ref)
+		read := s.repository.ReadCheckpoint
+		if write.hasReport {
+			read = s.repository.ReadReportCheckpoint
+		}
+		state, watermark, readErr := read(ctx, ref)
 		cursor, cursorErr := strconv.ParseInt(write.result.Cursor, 10, 64)
 		if readErr == nil && cursorErr == nil && watermark >= cursor && write.matches != nil && write.matches(state) {
 			keepStage = write.artifactID == stagedID

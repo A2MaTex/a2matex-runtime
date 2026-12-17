@@ -95,7 +95,7 @@ func TestExecutionSchemaConstraints(t *testing.T) {
 	defer store.release()
 	for _, statement := range []string{
 		"INSERT INTO run_groups(id,request_id,status,created_at,finished_at) VALUES ('g1','r1','RUNNING',1,NULL)",
-		"INSERT INTO device_executions VALUES ('d1','g1','device',0,'QUEUED','start',1,NULL,NULL,NULL)",
+		"INSERT INTO device_executions(id,run_group_id,adb_serial,admission_ordinal,status,next_node_id,created_at,started_at,finished_at,terminal_error_json) VALUES ('d1','g1','device',0,'QUEUED','start',1,NULL,NULL,NULL)",
 		"INSERT INTO node_attempts VALUES ('a1','d1',1,'start',1,'RUNNING',1,NULL,NULL,NULL)",
 	} {
 		if _, err := store.db.ExecContext(t.Context(), statement); err != nil {
@@ -105,8 +105,8 @@ func TestExecutionSchemaConstraints(t *testing.T) {
 	for name, statement := range map[string]string{
 		"duplicate request":      "INSERT INTO run_groups(id,request_id,status,created_at,finished_at) VALUES ('g2','r1','SUCCEEDED',1,2)",
 		"second active run":      "INSERT INTO run_groups(id,request_id,status,created_at,finished_at) VALUES ('g2','r2','PAUSED',1,NULL)",
-		"duplicate serial":       "INSERT INTO device_executions VALUES ('d2','g1','device',1,'QUEUED','start',1,NULL,NULL,NULL)",
-		"missing parent":         "INSERT INTO device_executions VALUES ('d2','missing','another',1,'QUEUED','start',1,NULL,NULL,NULL)",
+		"duplicate serial":       "INSERT INTO device_executions(id,run_group_id,adb_serial,admission_ordinal,status,next_node_id,created_at,started_at,finished_at,terminal_error_json) VALUES ('d2','g1','device',1,'QUEUED','start',1,NULL,NULL,NULL)",
+		"missing parent":         "INSERT INTO device_executions(id,run_group_id,adb_serial,admission_ordinal,status,next_node_id,created_at,started_at,finished_at,terminal_error_json) VALUES ('d2','missing','another',1,'QUEUED','start',1,NULL,NULL,NULL)",
 		"second running attempt": "INSERT INTO node_attempts VALUES ('a2','d1',2,'tap',1,'RUNNING',2,NULL,NULL,NULL)",
 		"success without output": "UPDATE node_attempts SET status='SUCCEEDED',finished_at=2 WHERE id='a1'",
 	} {

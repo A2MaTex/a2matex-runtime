@@ -1,6 +1,10 @@
 package execution
 
 import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"github.com/A2MaTex/a2matex-runtime/internal/execution/report"
 	"strings"
 
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/ir"
@@ -20,6 +24,16 @@ func ValidID(id string) bool {
 
 // ValidNewAdmission checks in-memory inputs for a new run without accessing SQLite.
 func ValidNewAdmission(admission Admission) bool {
+	if admission.ReportSchema != nil {
+		columns, err := report.DecodeColumns(context.Background(), admission.ReportSchema)
+		if err != nil {
+			return false
+		}
+		canonical, err := json.Marshal(columns)
+		if err != nil || !bytes.Equal(canonical, admission.ReportSchema) {
+			return false
+		}
+	}
 	if admission.Product != nil && !ValidProductProvenance(admission.Product) {
 		return false
 	}
