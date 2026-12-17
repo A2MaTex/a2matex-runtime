@@ -7,6 +7,7 @@ import (
 
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/callapi"
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/ir"
+	"github.com/A2MaTex/a2matex-runtime/internal/execution/report"
 	"github.com/A2MaTex/a2matex-runtime/internal/platform/adb"
 	"github.com/A2MaTex/a2matex-runtime/internal/validation"
 	"github.com/A2MaTex/a2matex-runtime/internal/validation/nodecontract"
@@ -56,7 +57,19 @@ func (c *checks) validateInputs(document *ir.Document, schema *nodecontract.Work
 				continue
 			}
 		}
+		var reportInputs map[string]string
+		if node.Type == constants.SaveReportNodeType {
+			config, _, _ := report.DecodeConfig(c.ctx, node.Config)
+			if config == nil {
+				continue
+			}
+			reportInputs = config.Inputs()
+		}
 		valueValid := func(name string, raw json.RawMessage) bool {
+			if reportInputs != nil {
+				kind, known := reportInputs[name]
+				return known && report.ValidValue(raw, kind)
+			}
 			if requestInputs != nil {
 				in, known := requestInputs[name]
 				return known && callapi.ValidValue(raw, in.Location)
@@ -85,7 +98,13 @@ func (c *checks) validateInputs(document *ir.Document, schema *nodecontract.Work
 			inputName := sourceString(source["inputName"])
 			var contract nodecontract.InputContract
 			var known bool
-			if requestInputs != nil {
+			if reportInputs != nil {
+				kind, found := reportInputs[name]
+				known = found
+				contract.Schema.Type = nodecontract.FieldType(kind)
+				contract.Required = true
+				contract.Sources = []string{constants.InputSourceWorkflowInput}
+			} else if requestInputs != nil {
 				_, known = requestInputs[name]
 				contract.Required = true
 				contract.Sources = []string{constants.InputSourceWorkflowInput}
@@ -96,7 +115,11 @@ func (c *checks) validateInputs(document *ir.Document, schema *nodecontract.Work
 			if !known || !declared || !slices.Contains(contract.Sources, tag) {
 				continue
 			}
-			if contract.Schema.Type != "" && contract.Schema.Type != fieldType {
+			compatible := contract.Schema.Type == fieldType
+			if node.Type == constants.SaveReportNodeType {
+				compatible = report.AcceptsType(string(contract.Schema.Type), string(fieldType))
+			}
+			if contract.Schema.Type != "" && !compatible {
 				continue
 			}
 			if contract.Required && !schema.Required[inputName] {

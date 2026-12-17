@@ -85,6 +85,9 @@ func (r *Registry) installCatalog() error {
 		if node.Type == constants.FindItemNodeType && !validFindDefinition(node) {
 			return fmt.Errorf("invalid installed Find Item operand definition")
 		}
+		if node.Type == constants.SaveReportNodeType && !validReportDefinition(node) {
+			return fmt.Errorf("invalid installed Save Report definition")
+		}
 		r.catalog[node.Type] = node
 	}
 	if len(r.catalog) != len(r.contracts) {

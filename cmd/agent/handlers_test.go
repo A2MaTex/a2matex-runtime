@@ -53,6 +53,9 @@ func TestBuiltInHandlers(t *testing.T) {
 	if got := handlers.SupportedNodes(); !reflect.DeepEqual(got, wantSupported) {
 		t.Fatalf("supported nodes = %v, want %v", got, wantSupported)
 	}
+	if _, enabled := handlers.Lookup(constants.SaveReportNodeType, constants.SaveReportNodeType); enabled {
+		t.Fatal("Save Report advertised before T47")
+	}
 	for _, nodeType := range []string{"flow.delay", "flow.end", "flow.start"} {
 		t.Run(nodeType, func(t *testing.T) {
 			run, ok := handlers.Lookup(nodeType, nodeType)

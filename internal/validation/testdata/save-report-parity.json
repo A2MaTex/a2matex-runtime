@@ -1,0 +1,1558 @@
+{
+  "schemaVersion": 1,
+  "minimumRuntimeVersion": "0.4.0",
+  "editorGraph": {
+    "schemaVersion": 1,
+    "entryNodeId": "start",
+    "nodes": [
+      {
+        "id": "start",
+        "type": "flow.start",
+        "config": {},
+        "bindings": {},
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 0,
+          "y": 0
+        }
+      },
+      {
+        "id": "delay",
+        "type": "flow.delay",
+        "config": {},
+        "bindings": {
+          "durationMs": {
+            "kind": "LITERAL",
+            "value": 0
+          }
+        },
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 0,
+          "y": 0
+        }
+      },
+      {
+        "id": "report",
+        "type": "flow.save_report",
+        "config": {
+          "fields": [
+            {
+              "name": "Product name",
+              "type": "string",
+              "inputKey": "value1"
+            },
+            {
+              "name": "Shop name",
+              "type": "string",
+              "inputKey": "value2"
+            },
+            {
+              "name": "Upload successful",
+              "type": "boolean",
+              "inputKey": "value3"
+            },
+            {
+              "name": "Elapsed ms",
+              "type": "number",
+              "inputKey": "value4"
+            },
+            {
+              "name": "Batch name",
+              "type": "string",
+              "inputKey": "value5"
+            }
+          ]
+        },
+        "bindings": {
+          "value1": {
+            "kind": "WORKFLOW_INPUT",
+            "inputName": "productName"
+          },
+          "value2": {
+            "kind": "FLOW_VARIABLE",
+            "name": "matchedShop"
+          },
+          "value3": {
+            "kind": "LITERAL",
+            "value": true
+          },
+          "value4": {
+            "kind": "NODE_OUTPUT",
+            "nodeId": "delay",
+            "field": "durationMs"
+          },
+          "value5": {
+            "kind": "GLOBAL_VARIABLE",
+            "name": "batchName"
+          }
+        },
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 0,
+          "y": 0
+        }
+      },
+      {
+        "id": "end",
+        "type": "flow.end",
+        "config": {},
+        "bindings": {},
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 0,
+          "y": 0
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e1",
+        "sourceNodeId": "start",
+        "sourcePort": "success",
+        "targetNodeId": "delay"
+      },
+      {
+        "id": "e2",
+        "sourceNodeId": "delay",
+        "sourcePort": "success",
+        "targetNodeId": "report"
+      },
+      {
+        "id": "e3",
+        "sourceNodeId": "report",
+        "sourcePort": "success",
+        "targetNodeId": "end"
+      }
+    ]
+  },
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "productName": {
+        "type": "string"
+      }
+    },
+    "required": ["productName"],
+    "additionalProperties": false
+  },
+  "cases": [
+    {
+      "name": "all five sources and integer node output",
+      "valid": true,
+      "validation": {
+        "status": "VALID",
+        "errors": []
+      },
+      "expectedReportNodes": [
+        {
+          "id": "report",
+          "type": "flow.save_report",
+          "runtimeHandler": "flow.save_report",
+          "config": {
+            "fields": [
+              {
+                "name": "Product name",
+                "type": "string",
+                "inputKey": "value1"
+              },
+              {
+                "name": "Shop name",
+                "type": "string",
+                "inputKey": "value2"
+              },
+              {
+                "name": "Upload successful",
+                "type": "boolean",
+                "inputKey": "value3"
+              },
+              {
+                "name": "Elapsed ms",
+                "type": "number",
+                "inputKey": "value4"
+              },
+              {
+                "name": "Batch name",
+                "type": "string",
+                "inputKey": "value5"
+              }
+            ]
+          },
+          "inputs": {
+            "value1": {
+              "source": "WORKFLOW_INPUT",
+              "inputName": "productName"
+            },
+            "value2": {
+              "source": "FLOW_VARIABLE",
+              "name": "matchedShop"
+            },
+            "value3": {
+              "source": "LITERAL",
+              "value": true
+            },
+            "value4": {
+              "source": "NODE_OUTPUT",
+              "nodeId": "delay",
+              "field": "durationMs"
+            },
+            "value5": {
+              "source": "GLOBAL_VARIABLE",
+              "name": "batchName"
+            }
+          },
+          "timeoutMs": 1000,
+          "retryPolicy": {
+            "maxAttempts": 1,
+            "delayMs": 0
+          },
+          "errorPolicy": "STOP"
+        }
+      ],
+      "expectedMinimumRuntimeVersion": "0.4.0"
+    },
+    {
+      "name": "typed literal values",
+      "valid": true,
+      "nodeOverrides": {
+        "report": {
+          "bindings": {
+            "value1": {
+              "kind": "LITERAL",
+              "value": "Cửa hàng 📷"
+            },
+            "value2": {
+              "kind": "LITERAL",
+              "value": ""
+            },
+            "value3": {
+              "kind": "LITERAL",
+              "value": false
+            },
+            "value4": {
+              "kind": "LITERAL",
+              "value": 0
+            },
+            "value5": {
+              "kind": "LITERAL",
+              "value": "demo"
+            }
+          }
+        }
+      },
+      "validation": {
+        "status": "VALID",
+        "errors": []
+      },
+      "expectedReportNodes": [
+        {
+          "id": "report",
+          "type": "flow.save_report",
+          "runtimeHandler": "flow.save_report",
+          "config": {
+            "fields": [
+              {
+                "name": "Product name",
+                "type": "string",
+                "inputKey": "value1"
+              },
+              {
+                "name": "Shop name",
+                "type": "string",
+                "inputKey": "value2"
+              },
+              {
+                "name": "Upload successful",
+                "type": "boolean",
+                "inputKey": "value3"
+              },
+              {
+                "name": "Elapsed ms",
+                "type": "number",
+                "inputKey": "value4"
+              },
+              {
+                "name": "Batch name",
+                "type": "string",
+                "inputKey": "value5"
+              }
+            ]
+          },
+          "inputs": {
+            "value1": {
+              "source": "LITERAL",
+              "value": "Cửa hàng 📷"
+            },
+            "value2": {
+              "source": "LITERAL",
+              "value": ""
+            },
+            "value3": {
+              "source": "LITERAL",
+              "value": false
+            },
+            "value4": {
+              "source": "LITERAL",
+              "value": 0
+            },
+            "value5": {
+              "source": "LITERAL",
+              "value": "demo"
+            }
+          },
+          "timeoutMs": 1000,
+          "retryPolicy": {
+            "maxAttempts": 1,
+            "delayMs": 0
+          },
+          "errorPolicy": "STOP"
+        }
+      ],
+      "expectedMinimumRuntimeVersion": "0.4.0"
+    },
+    {
+      "name": "missing binding",
+      "valid": false,
+      "nodeOverrides": {
+        "report": {
+          "bindings": {
+            "value2": {
+              "kind": "FLOW_VARIABLE",
+              "name": "matchedShop"
+            },
+            "value3": {
+              "kind": "LITERAL",
+              "value": true
+            },
+            "value4": {
+              "kind": "NODE_OUTPUT",
+              "nodeId": "delay",
+              "field": "durationMs"
+            },
+            "value5": {
+              "kind": "GLOBAL_VARIABLE",
+              "name": "batchName"
+            }
+          }
+        }
+      },
+      "validation": {
+        "status": "INVALID",
+        "errors": [
+          {
+            "code": "NODE_VALUE_BINDING_INVALID",
+            "nodeId": "report",
+            "path": ["nodes", 2, "bindings", "value1"]
+          }
+        ]
+      }
+    },
+    {
+      "name": "extra binding",
+      "valid": false,
+      "nodeOverrides": {
+        "report": {
+          "bindings": {
+            "value1": {
+              "kind": "WORKFLOW_INPUT",
+              "inputName": "productName"
+            },
+            "value2": {
+              "kind": "FLOW_VARIABLE",
+              "name": "matchedShop"
+            },
+            "value3": {
+              "kind": "LITERAL",
+              "value": true
+            },
+            "value4": {
+              "kind": "NODE_OUTPUT",
+              "nodeId": "delay",
+              "field": "durationMs"
+            },
+            "value5": {
+              "kind": "GLOBAL_VARIABLE",
+              "name": "batchName"
+            },
+            "extra": {
+              "kind": "LITERAL",
+              "value": "private"
+            }
+          }
+        }
+      },
+      "validation": {
+        "status": "INVALID",
+        "errors": [
+          {
+            "code": "NODE_VALUE_BINDING_INVALID",
+            "nodeId": "report",
+            "path": ["nodes", 2, "bindings", "extra"]
+          }
+        ]
+      }
+    },
+    {
+      "name": "wrong literal type",
+      "valid": false,
+      "nodeOverrides": {
+        "report": {
+          "bindings": {
+            "value1": {
+              "kind": "WORKFLOW_INPUT",
+              "inputName": "productName"
+            },
+            "value2": {
+              "kind": "FLOW_VARIABLE",
+              "name": "matchedShop"
+            },
+            "value3": {
+              "kind": "LITERAL",
+              "value": true
+            },
+            "value4": {
+              "kind": "LITERAL",
+              "value": "12"
+            },
+            "value5": {
+              "kind": "GLOBAL_VARIABLE",
+              "name": "batchName"
+            }
+          }
+        }
+      },
+      "validation": {
+        "status": "INVALID",
+        "errors": [
+          {
+            "code": "NODE_VALUE_BINDING_INVALID",
+            "nodeId": "report",
+            "path": ["nodes", 2, "bindings", "value4"]
+          }
+        ]
+      }
+    },
+    {
+      "name": "integer workflow input",
+      "valid": true,
+      "nodeOverrides": {
+        "report": {
+          "bindings": {
+            "value1": {
+              "kind": "WORKFLOW_INPUT",
+              "inputName": "productName"
+            },
+            "value2": {
+              "kind": "FLOW_VARIABLE",
+              "name": "matchedShop"
+            },
+            "value3": {
+              "kind": "LITERAL",
+              "value": true
+            },
+            "value4": {
+              "kind": "WORKFLOW_INPUT",
+              "inputName": "count"
+            },
+            "value5": {
+              "kind": "GLOBAL_VARIABLE",
+              "name": "batchName"
+            }
+          }
+        }
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "productName": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer"
+          }
+        },
+        "required": ["productName", "count"],
+        "additionalProperties": false
+      },
+      "validation": {
+        "status": "VALID",
+        "errors": []
+      },
+      "expectedReportNodes": [
+        {
+          "id": "report",
+          "type": "flow.save_report",
+          "runtimeHandler": "flow.save_report",
+          "config": {
+            "fields": [
+              {
+                "name": "Product name",
+                "type": "string",
+                "inputKey": "value1"
+              },
+              {
+                "name": "Shop name",
+                "type": "string",
+                "inputKey": "value2"
+              },
+              {
+                "name": "Upload successful",
+                "type": "boolean",
+                "inputKey": "value3"
+              },
+              {
+                "name": "Elapsed ms",
+                "type": "number",
+                "inputKey": "value4"
+              },
+              {
+                "name": "Batch name",
+                "type": "string",
+                "inputKey": "value5"
+              }
+            ]
+          },
+          "inputs": {
+            "value1": {
+              "source": "WORKFLOW_INPUT",
+              "inputName": "productName"
+            },
+            "value2": {
+              "source": "FLOW_VARIABLE",
+              "name": "matchedShop"
+            },
+            "value3": {
+              "source": "LITERAL",
+              "value": true
+            },
+            "value4": {
+              "source": "WORKFLOW_INPUT",
+              "inputName": "count"
+            },
+            "value5": {
+              "source": "GLOBAL_VARIABLE",
+              "name": "batchName"
+            }
+          },
+          "timeoutMs": 1000,
+          "retryPolicy": {
+            "maxAttempts": 1,
+            "delayMs": 0
+          },
+          "errorPolicy": "STOP"
+        }
+      ],
+      "expectedMinimumRuntimeVersion": "0.4.0"
+    },
+    {
+      "name": "optional workflow input",
+      "valid": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "productName": {
+            "type": "string"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "validation": {
+        "status": "INVALID",
+        "errors": [
+          {
+            "code": "NODE_VALUE_BINDING_INVALID",
+            "nodeId": "report",
+            "path": ["nodes", 2, "bindings", "value1"]
+          }
+        ]
+      }
+    },
+    {
+      "name": "self output",
+      "valid": false,
+      "nodeOverrides": {
+        "report": {
+          "bindings": {
+            "value1": {
+              "kind": "WORKFLOW_INPUT",
+              "inputName": "productName"
+            },
+            "value2": {
+              "kind": "FLOW_VARIABLE",
+              "name": "matchedShop"
+            },
+            "value3": {
+              "kind": "LITERAL",
+              "value": true
+            },
+            "value4": {
+              "kind": "NODE_OUTPUT",
+              "nodeId": "report",
+              "field": "saved"
+            },
+            "value5": {
+              "kind": "GLOBAL_VARIABLE",
+              "name": "batchName"
+            }
+          }
+        }
+      },
+      "validation": {
+        "status": "INVALID",
+        "errors": [
+          {
+            "code": "NODE_VALUE_BINDING_INVALID",
+            "nodeId": "report",
+            "path": ["nodes", 2, "bindings", "value4"]
+          }
+        ]
+      }
+    },
+    {
+      "name": "unknown producer field",
+      "valid": false,
+      "nodeOverrides": {
+        "report": {
+          "bindings": {
+            "value1": {
+              "kind": "WORKFLOW_INPUT",
+              "inputName": "productName"
+            },
+            "value2": {
+              "kind": "FLOW_VARIABLE",
+              "name": "matchedShop"
+            },
+            "value3": {
+              "kind": "LITERAL",
+              "value": true
+            },
+            "value4": {
+              "kind": "NODE_OUTPUT",
+              "nodeId": "delay",
+              "field": "missing"
+            },
+            "value5": {
+              "kind": "GLOBAL_VARIABLE",
+              "name": "batchName"
+            }
+          }
+        }
+      },
+      "validation": {
+        "status": "INVALID",
+        "errors": [
+          {
+            "code": "NODE_VALUE_BINDING_INVALID",
+            "nodeId": "report",
+            "path": ["nodes", 2, "bindings", "value4"]
+          }
+        ]
+      }
+    },
+    {
+      "name": "duplicate label",
+      "valid": false,
+      "nodeOverrides": {
+        "report": {
+          "config": {
+            "fields": [
+              {
+                "name": "Product name",
+                "type": "string",
+                "inputKey": "value1"
+              },
+              {
+                "name": "Product name",
+                "type": "string",
+                "inputKey": "value2"
+              },
+              {
+                "name": "Upload successful",
+                "type": "boolean",
+                "inputKey": "value3"
+              },
+              {
+                "name": "Elapsed ms",
+                "type": "number",
+                "inputKey": "value4"
+              },
+              {
+                "name": "Batch name",
+                "type": "string",
+                "inputKey": "value5"
+              }
+            ]
+          }
+        }
+      },
+      "validation": {
+        "status": "INVALID",
+        "errors": [
+          {
+            "code": "NODE_CONFIG_INVALID",
+            "nodeId": "report",
+            "path": ["nodes", 2, "config", "fields", 1, "name"]
+          }
+        ]
+      }
+    },
+    {
+      "name": "duplicate input key",
+      "valid": false,
+      "nodeOverrides": {
+        "report": {
+          "config": {
+            "fields": [
+              {
+                "name": "Product name",
+                "type": "string",
+                "inputKey": "value1"
+              },
+              {
+                "name": "Shop name",
+                "type": "string",
+                "inputKey": "value1"
+              },
+              {
+                "name": "Upload successful",
+                "type": "boolean",
+                "inputKey": "value3"
+              },
+              {
+                "name": "Elapsed ms",
+                "type": "number",
+                "inputKey": "value4"
+              },
+              {
+                "name": "Batch name",
+                "type": "string",
+                "inputKey": "value5"
+              }
+            ]
+          }
+        }
+      },
+      "validation": {
+        "status": "INVALID",
+        "errors": [
+          {
+            "code": "NODE_CONFIG_INVALID",
+            "nodeId": "report",
+            "path": ["nodes", 2, "config", "fields", 1, "inputKey"]
+          }
+        ]
+      }
+    },
+    {
+      "name": "edge whitespace",
+      "valid": false,
+      "nodeOverrides": {
+        "report": {
+          "config": {
+            "fields": [
+              {
+                "name": " Wrong",
+                "type": "string",
+                "inputKey": "value1"
+              },
+              {
+                "name": "Shop name",
+                "type": "string",
+                "inputKey": "value2"
+              },
+              {
+                "name": "Upload successful",
+                "type": "boolean",
+                "inputKey": "value3"
+              },
+              {
+                "name": "Elapsed ms",
+                "type": "number",
+                "inputKey": "value4"
+              },
+              {
+                "name": "Batch name",
+                "type": "string",
+                "inputKey": "value5"
+              }
+            ]
+          }
+        }
+      },
+      "validation": {
+        "status": "INVALID",
+        "errors": [
+          {
+            "code": "NODE_CONFIG_INVALID",
+            "nodeId": "report",
+            "path": ["nodes", 2, "config", "fields", 0, "name"]
+          }
+        ]
+      }
+    },
+    {
+      "name": "unknown config property",
+      "valid": false,
+      "nodeOverrides": {
+        "report": {
+          "config": {
+            "fields": [
+              {
+                "name": "Product name",
+                "type": "string",
+                "inputKey": "value1"
+              },
+              {
+                "name": "Shop name",
+                "type": "string",
+                "inputKey": "value2"
+              },
+              {
+                "name": "Upload successful",
+                "type": "boolean",
+                "inputKey": "value3"
+              },
+              {
+                "name": "Elapsed ms",
+                "type": "number",
+                "inputKey": "value4"
+              },
+              {
+                "name": "Batch name",
+                "type": "string",
+                "inputKey": "value5"
+              }
+            ],
+            "mode": "APPEND"
+          }
+        }
+      },
+      "validation": {
+        "status": "INVALID",
+        "errors": [
+          {
+            "code": "NODE_CONFIG_INVALID",
+            "nodeId": "report",
+            "path": ["nodes", 2, "config"]
+          }
+        ]
+      }
+    },
+    {
+      "name": "matching columns with different input keys",
+      "valid": true,
+      "extraReport": {
+        "id": "report2",
+        "type": "flow.save_report",
+        "config": {
+          "fields": [
+            {
+              "name": "Product name",
+              "type": "string",
+              "inputKey": "other0"
+            },
+            {
+              "name": "Shop name",
+              "type": "string",
+              "inputKey": "other1"
+            },
+            {
+              "name": "Upload successful",
+              "type": "boolean",
+              "inputKey": "other2"
+            },
+            {
+              "name": "Elapsed ms",
+              "type": "number",
+              "inputKey": "other3"
+            },
+            {
+              "name": "Batch name",
+              "type": "string",
+              "inputKey": "other4"
+            }
+          ]
+        },
+        "bindings": {
+          "other0": {
+            "kind": "WORKFLOW_INPUT",
+            "inputName": "productName"
+          },
+          "other1": {
+            "kind": "FLOW_VARIABLE",
+            "name": "matchedShop"
+          },
+          "other2": {
+            "kind": "LITERAL",
+            "value": true
+          },
+          "other3": {
+            "kind": "NODE_OUTPUT",
+            "nodeId": "delay",
+            "field": "durationMs"
+          },
+          "other4": {
+            "kind": "GLOBAL_VARIABLE",
+            "name": "batchName"
+          }
+        },
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 0,
+          "y": 0
+        }
+      },
+      "validation": {
+        "status": "VALID",
+        "errors": []
+      },
+      "expectedReportNodes": [
+        {
+          "id": "report",
+          "type": "flow.save_report",
+          "runtimeHandler": "flow.save_report",
+          "config": {
+            "fields": [
+              {
+                "name": "Product name",
+                "type": "string",
+                "inputKey": "value1"
+              },
+              {
+                "name": "Shop name",
+                "type": "string",
+                "inputKey": "value2"
+              },
+              {
+                "name": "Upload successful",
+                "type": "boolean",
+                "inputKey": "value3"
+              },
+              {
+                "name": "Elapsed ms",
+                "type": "number",
+                "inputKey": "value4"
+              },
+              {
+                "name": "Batch name",
+                "type": "string",
+                "inputKey": "value5"
+              }
+            ]
+          },
+          "inputs": {
+            "value1": {
+              "source": "WORKFLOW_INPUT",
+              "inputName": "productName"
+            },
+            "value2": {
+              "source": "FLOW_VARIABLE",
+              "name": "matchedShop"
+            },
+            "value3": {
+              "source": "LITERAL",
+              "value": true
+            },
+            "value4": {
+              "source": "NODE_OUTPUT",
+              "nodeId": "delay",
+              "field": "durationMs"
+            },
+            "value5": {
+              "source": "GLOBAL_VARIABLE",
+              "name": "batchName"
+            }
+          },
+          "timeoutMs": 1000,
+          "retryPolicy": {
+            "maxAttempts": 1,
+            "delayMs": 0
+          },
+          "errorPolicy": "STOP"
+        },
+        {
+          "id": "report2",
+          "type": "flow.save_report",
+          "runtimeHandler": "flow.save_report",
+          "config": {
+            "fields": [
+              {
+                "name": "Product name",
+                "type": "string",
+                "inputKey": "other0"
+              },
+              {
+                "name": "Shop name",
+                "type": "string",
+                "inputKey": "other1"
+              },
+              {
+                "name": "Upload successful",
+                "type": "boolean",
+                "inputKey": "other2"
+              },
+              {
+                "name": "Elapsed ms",
+                "type": "number",
+                "inputKey": "other3"
+              },
+              {
+                "name": "Batch name",
+                "type": "string",
+                "inputKey": "other4"
+              }
+            ]
+          },
+          "inputs": {
+            "other0": {
+              "source": "WORKFLOW_INPUT",
+              "inputName": "productName"
+            },
+            "other1": {
+              "source": "FLOW_VARIABLE",
+              "name": "matchedShop"
+            },
+            "other2": {
+              "source": "LITERAL",
+              "value": true
+            },
+            "other3": {
+              "source": "NODE_OUTPUT",
+              "nodeId": "delay",
+              "field": "durationMs"
+            },
+            "other4": {
+              "source": "GLOBAL_VARIABLE",
+              "name": "batchName"
+            }
+          },
+          "timeoutMs": 1000,
+          "retryPolicy": {
+            "maxAttempts": 1,
+            "delayMs": 0
+          },
+          "errorPolicy": "STOP"
+        }
+      ],
+      "expectedMinimumRuntimeVersion": "0.4.0"
+    },
+    {
+      "name": "reordered columns",
+      "valid": false,
+      "extraReport": {
+        "id": "report2",
+        "type": "flow.save_report",
+        "config": {
+          "fields": [
+            {
+              "name": "Batch name",
+              "type": "string",
+              "inputKey": "value5"
+            },
+            {
+              "name": "Elapsed ms",
+              "type": "number",
+              "inputKey": "value4"
+            },
+            {
+              "name": "Upload successful",
+              "type": "boolean",
+              "inputKey": "value3"
+            },
+            {
+              "name": "Shop name",
+              "type": "string",
+              "inputKey": "value2"
+            },
+            {
+              "name": "Product name",
+              "type": "string",
+              "inputKey": "value1"
+            }
+          ]
+        },
+        "bindings": {
+          "value1": {
+            "kind": "WORKFLOW_INPUT",
+            "inputName": "productName"
+          },
+          "value2": {
+            "kind": "FLOW_VARIABLE",
+            "name": "matchedShop"
+          },
+          "value3": {
+            "kind": "LITERAL",
+            "value": true
+          },
+          "value4": {
+            "kind": "NODE_OUTPUT",
+            "nodeId": "delay",
+            "field": "durationMs"
+          },
+          "value5": {
+            "kind": "GLOBAL_VARIABLE",
+            "name": "batchName"
+          }
+        },
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 0,
+          "y": 0
+        }
+      },
+      "validation": {
+        "status": "INVALID",
+        "errors": [
+          {
+            "code": "NODE_CONFIG_INVALID",
+            "nodeId": "report2",
+            "path": ["nodes", 3, "config", "fields"]
+          }
+        ]
+      }
+    },
+    {
+      "name": "mismatched columns",
+      "valid": false,
+      "extraReport": {
+        "id": "report2",
+        "type": "flow.save_report",
+        "config": {
+          "fields": [
+            {
+              "name": "Another name",
+              "type": "string",
+              "inputKey": "value1"
+            },
+            {
+              "name": "Shop name",
+              "type": "string",
+              "inputKey": "value2"
+            },
+            {
+              "name": "Upload successful",
+              "type": "boolean",
+              "inputKey": "value3"
+            },
+            {
+              "name": "Elapsed ms",
+              "type": "number",
+              "inputKey": "value4"
+            },
+            {
+              "name": "Batch name",
+              "type": "string",
+              "inputKey": "value5"
+            }
+          ]
+        },
+        "bindings": {
+          "value1": {
+            "kind": "WORKFLOW_INPUT",
+            "inputName": "productName"
+          },
+          "value2": {
+            "kind": "FLOW_VARIABLE",
+            "name": "matchedShop"
+          },
+          "value3": {
+            "kind": "LITERAL",
+            "value": true
+          },
+          "value4": {
+            "kind": "NODE_OUTPUT",
+            "nodeId": "delay",
+            "field": "durationMs"
+          },
+          "value5": {
+            "kind": "GLOBAL_VARIABLE",
+            "name": "batchName"
+          }
+        },
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 0,
+          "y": 0
+        }
+      },
+      "validation": {
+        "status": "INVALID",
+        "errors": [
+          {
+            "code": "NODE_CONFIG_INVALID",
+            "nodeId": "report2",
+            "path": ["nodes", 3, "config", "fields"]
+          }
+        ]
+      }
+    }
+  ],
+  "definition": {
+    "type": "flow.save_report",
+    "name": "Save Report",
+    "description": "Save selected results for this device execution.",
+    "category": "FLOW",
+    "runtimeHandler": "flow.save_report",
+    "minimumRuntimeVersion": "0.4.0",
+    "defaultTimeoutMs": 1000,
+    "configSchema": {
+      "type": "object",
+      "properties": {
+        "fields": {
+          "type": "array",
+          "minimumItems": 1,
+          "maximumItems": 100,
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100
+              },
+              "type": {
+                "type": "string",
+                "enum": ["string", "number", "boolean"]
+              },
+              "inputKey": {
+                "type": "string",
+                "maxLength": 100,
+                "pattern": "^[a-z][a-zA-Z0-9]*$"
+              }
+            },
+            "required": ["name", "type", "inputKey"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["fields"],
+      "additionalProperties": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "dynamicInputs": {
+        "reportValue": {
+          "bindingKeyFrom": "config.fields[].inputKey",
+          "valueTypeFrom": "config.fields[].type",
+          "bindingKinds": {
+            "LITERAL": {
+              "fields": {
+                "value": {
+                  "types": ["string", "number", "boolean"]
+                }
+              }
+            },
+            "WORKFLOW_INPUT": {
+              "fields": ["inputName"]
+            },
+            "NODE_OUTPUT": {
+              "fields": ["nodeId", "field"]
+            },
+            "FLOW_VARIABLE": {
+              "fields": ["name"]
+            },
+            "GLOBAL_VARIABLE": {
+              "fields": ["name"]
+            }
+          }
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    },
+    "outputPorts": {
+      "ports": ["success", "error"]
+    },
+    "editorHints": {
+      "bindingKinds": [
+        "LITERAL",
+        "WORKFLOW_INPUT",
+        "NODE_OUTPUT",
+        "FLOW_VARIABLE",
+        "GLOBAL_VARIABLE"
+      ]
+    },
+    "capabilities": []
+  },
+  "runtimeIr": {
+    "formatVersion": 1,
+    "minimumRuntimeVersion": "0.4.0",
+    "metadata": {
+      "sourceGraphSchemaVersion": 1
+    },
+    "entryNodeId": "start",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "productName": {
+          "type": "string"
+        }
+      },
+      "required": ["productName"],
+      "additionalProperties": false
+    },
+    "nodes": [
+      {
+        "id": "start",
+        "type": "flow.start",
+        "runtimeHandler": "flow.start",
+        "config": {},
+        "inputs": {},
+        "timeoutMs": 1000,
+        "retryPolicy": {
+          "maxAttempts": 1,
+          "delayMs": 0
+        },
+        "errorPolicy": "STOP"
+      },
+      {
+        "id": "delay",
+        "type": "flow.delay",
+        "runtimeHandler": "flow.delay",
+        "config": {},
+        "inputs": {
+          "durationMs": {
+            "source": "LITERAL",
+            "value": 0
+          }
+        },
+        "timeoutMs": 300000,
+        "retryPolicy": {
+          "maxAttempts": 1,
+          "delayMs": 0
+        },
+        "errorPolicy": "STOP"
+      },
+      {
+        "id": "report",
+        "type": "flow.save_report",
+        "runtimeHandler": "flow.save_report",
+        "config": {
+          "fields": [
+            {
+              "name": "Product name",
+              "type": "string",
+              "inputKey": "value1"
+            },
+            {
+              "name": "Shop name",
+              "type": "string",
+              "inputKey": "value2"
+            },
+            {
+              "name": "Upload successful",
+              "type": "boolean",
+              "inputKey": "value3"
+            },
+            {
+              "name": "Elapsed ms",
+              "type": "number",
+              "inputKey": "value4"
+            },
+            {
+              "name": "Batch name",
+              "type": "string",
+              "inputKey": "value5"
+            }
+          ]
+        },
+        "inputs": {
+          "value1": {
+            "source": "WORKFLOW_INPUT",
+            "inputName": "productName"
+          },
+          "value2": {
+            "source": "FLOW_VARIABLE",
+            "name": "matchedShop"
+          },
+          "value3": {
+            "source": "LITERAL",
+            "value": true
+          },
+          "value4": {
+            "source": "NODE_OUTPUT",
+            "nodeId": "delay",
+            "field": "durationMs"
+          },
+          "value5": {
+            "source": "GLOBAL_VARIABLE",
+            "name": "batchName"
+          }
+        },
+        "timeoutMs": 1000,
+        "retryPolicy": {
+          "maxAttempts": 1,
+          "delayMs": 0
+        },
+        "errorPolicy": "STOP"
+      },
+      {
+        "id": "end",
+        "type": "flow.end",
+        "runtimeHandler": "flow.end",
+        "config": {},
+        "inputs": {},
+        "timeoutMs": 1000,
+        "retryPolicy": {
+          "maxAttempts": 1,
+          "delayMs": 0
+        },
+        "errorPolicy": "STOP"
+      }
+    ],
+    "edges": [
+      {
+        "id": "e1",
+        "sourceNodeId": "start",
+        "sourcePort": "success",
+        "targetNodeId": "delay"
+      },
+      {
+        "id": "e2",
+        "sourceNodeId": "delay",
+        "sourcePort": "success",
+        "targetNodeId": "report"
+      },
+      {
+        "id": "e3",
+        "sourceNodeId": "report",
+        "sourcePort": "success",
+        "targetNodeId": "end"
+      }
+    ],
+    "requiredCapabilities": []
+  },
+  "irCases": [
+    {
+      "name": "wrong handler",
+      "nodeOverride": {
+        "runtimeHandler": "flow.set_variable"
+      }
+    },
+    {
+      "name": "missing input",
+      "removeInput": "value1"
+    },
+    {
+      "name": "wrong literal type",
+      "inputOverride": {
+        "value3": {
+          "source": "LITERAL",
+          "value": "true"
+        }
+      }
+    },
+    {
+      "name": "old Runtime floor",
+      "minimumRuntimeVersion": "0.3.0"
+    },
+    {
+      "name": "unknown config",
+      "configExtra": {
+        "mode": "APPEND"
+      }
+    }
+  ],
+  "nameCases": [
+    {
+      "name": "Unicode label",
+      "value": "Cửa hàng 📷",
+      "valid": true,
+      "valueJson": "\"Cửa hàng 📷\""
+    },
+    {
+      "name": "Unicode scalar maximum",
+      "value": "📷",
+      "repeat": 100,
+      "valid": true,
+      "valueJson": "\"📷\""
+    },
+    {
+      "name": "Unicode scalar over maximum",
+      "value": "📷",
+      "repeat": 101,
+      "valid": false,
+      "valueJson": "\"📷\""
+    },
+    {
+      "name": "own key",
+      "value": "__proto__",
+      "valid": true,
+      "valueJson": "\"__proto__\""
+    },
+    {
+      "name": "empty label",
+      "value": "",
+      "valid": false,
+      "valueJson": "\"\""
+    },
+    {
+      "name": "leading space",
+      "value": " leading",
+      "valid": false,
+      "valueJson": "\" leading\""
+    },
+    {
+      "name": "trailing nonbreaking space",
+      "value": "trailing ",
+      "valid": false,
+      "valueJson": "\"trailing \""
+    },
+    {
+      "name": "leading BOM",
+      "value": "﻿start",
+      "valid": false,
+      "valueJson": "\"﻿start\""
+    },
+    {
+      "name": "Cc control",
+      "value": "ab",
+      "valid": false,
+      "valueJson": "\"ab\""
+    },
+    {
+      "name": "lone surrogate",
+      "value": "\ud800",
+      "valid": false,
+      "valueJson": "\"\\ud800\""
+    }
+  ],
+  "sizeCases": [
+    {
+      "name": "exact byte limit: Result",
+      "fieldName": "Result",
+      "character": "a",
+      "count": 65523,
+      "valid": true
+    },
+    {
+      "name": "one byte over: Result",
+      "fieldName": "Result",
+      "character": "a",
+      "count": 65524,
+      "valid": false
+    },
+    {
+      "name": "exact byte limit: <& 📷",
+      "fieldName": "<& 📷",
+      "character": "a",
+      "count": 65507,
+      "valid": true
+    },
+    {
+      "name": "one byte over: <& 📷",
+      "fieldName": "<& 📷",
+      "character": "a",
+      "count": 65508,
+      "valid": false
+    }
+  ]
+}
