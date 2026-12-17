@@ -47,9 +47,10 @@ type InspectionRequirements struct {
 // Inspection exposes form data, captured identity and optional public requirements.
 // It does not establish that these bytes match an authenticated Backend download.
 type Inspection struct {
-	Requirements *InspectionRequirements `json:"-"`
-	Package      PublicPackage           `json:"-"`
-	InputSchema  json.RawMessage         `json:"-"`
+	RequiredCapabilities []string                `json:"-"`
+	Requirements         *InspectionRequirements `json:"-"`
+	Package              PublicPackage           `json:"-"`
+	InputSchema          json.RawMessage         `json:"-"`
 }
 
 type PublicPackage struct {
@@ -169,7 +170,8 @@ func (v *Verifier) Inspect(ctx context.Context, request InspectionRequest) (*Ins
 	if err != nil {
 		return nil, err
 	}
-	result := &Inspection{Package: checked.Package, InputSchema: checked.InputSchema}
+	result := &Inspection{Package: checked.Package, InputSchema: checked.InputSchema,
+		RequiredCapabilities: slices.Clone(checked.Manifest.RequiredCapabilities)}
 	if checked.Manifest.NetworkRequirements != nil {
 		result.Requirements = &InspectionRequirements{Capabilities: slices.Clone(checked.Manifest.RequiredCapabilities), Network: callapi.CloneRequirements(checked.Manifest.NetworkRequirements)}
 	}

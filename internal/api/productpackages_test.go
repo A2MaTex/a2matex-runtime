@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -93,6 +94,12 @@ func TestPackageSchemaStrictTransport(t *testing.T) {
 			router.ServeHTTP(out, r)
 			if out.Code != tc.status || out.Header().Get("Cache-Control") != "no-store" {
 				t.Fatalf("status=%d body=%s", out.Code, out.Body)
+			}
+			if tc.status == 200 {
+				var body map[string]json.RawMessage
+				if json.Unmarshal(out.Body.Bytes(), &body) != nil || string(body["requiredCapabilities"]) != "[]" {
+					t.Fatal("empty permissions must be present as an array", out.Body.String())
+				}
 			}
 			wantCalls := 0
 			if tc.status == 200 {
@@ -215,8 +222,11 @@ func TestPackageSchemaRealPackage(t *testing.T) {
 			t.Fatal("response mapping")
 		}
 		var shape map[string]json.RawMessage
-		if err := json.Unmarshal(out.Body.Bytes(), &shape); err != nil || len(shape) != 2 {
+		if err := json.Unmarshal(out.Body.Bytes(), &shape); err != nil || len(shape) != 3 {
 			t.Fatal("unexpected response fields")
+		}
+		if !slices.Equal(body.RequiredCapabilities, []string{"android.device.control", "android.screen.capture"}) {
+			t.Fatalf("missing package permissions: %v", body.RequiredCapabilities)
 		}
 		for _, secret := range []string{root, "workflow.enc", "nonce", "manifest", "AQIDBAUGBwgJCgsM"} {
 			if strings.Contains(out.Body.String(), secret) {
@@ -247,13 +257,16 @@ func TestPackageSchemaRealPackage(t *testing.T) {
 func TestPackageSchemaNetworkProjection(t *testing.T) {
 	var logs bytes.Buffer
 	router := packageRouter(packageInspectorFunc(func(context.Context, packagevalidation.InspectionRequest) (*packagevalidation.Inspection, error) {
-		return &packagevalidation.Inspection{InputSchema: json.RawMessage(`{"type":"object"}`), Requirements: &packagevalidation.InspectionRequirements{Capabilities: []string{constants.CallAPINodeType}, Network: &ir.NetworkRequirements{SchemaVersion: 1, Destinations: []ir.NetworkDestination{{Origin: "https://evidence.example.com", UploadsArtifacts: true}}}}}, nil
+		return &packagevalidation.Inspection{RequiredCapabilities: []string{constants.CallAPINodeType}, InputSchema: json.RawMessage(`{"type":"object"}`), Requirements: &packagevalidation.InspectionRequirements{Capabilities: []string{constants.CallAPINodeType}, Network: &ir.NetworkRequirements{SchemaVersion: 1, Destinations: []ir.NetworkDestination{{Origin: "https://evidence.example.com", UploadsArtifacts: true}}}}}, nil
 	}), &logs)
 	out := httptest.NewRecorder()
 	router.ServeHTTP(out, packageRequest(packageSchemaBody))
 	var response packageapi.InputSchemaResponse
 	if out.Code != 200 || json.Unmarshal(out.Body.Bytes(), &response) != nil || response.Requirements == nil || response.Requirements.Network.Destinations[0].Origin != "https://evidence.example.com" {
 		t.Fatal(out.Code, out.Body.String())
+	}
+	if !slices.Equal(response.RequiredCapabilities, response.Requirements.Capabilities) {
+		t.Fatal("network permissions differ from package permissions")
 	}
 	if strings.Contains(out.Body.String(), "requestPath") || strings.Contains(logs.String(), "evidence.example.com") {
 		t.Fatal("private configuration logged")

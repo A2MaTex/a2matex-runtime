@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -97,6 +98,21 @@ func TestInspectPackageWithoutExpectedHash(t *testing.T) {
 	if err := json.Unmarshal(entries[constants.ProductPackageManifestEntry], &manifest); err != nil {
 		t.Fatal(err)
 	}
+	if result.RequiredCapabilities == nil || !slices.Equal(result.RequiredCapabilities, manifest.RequiredCapabilities) || result.Requirements != nil {
+		t.Fatal("non-network inspection must expose manifest permissions")
+	}
+	t.Run("no permissions", func(t *testing.T) {
+		_, emptyEntries := fixture(t)
+		emptyManifest := manifest
+		emptyManifest.RequiredCapabilities = []string{}
+		emptyEntries[constants.ProductPackageManifestEntry] = encode(t, emptyManifest)
+		emptyRequest, _ := install(t, pack(t, emptyEntries))
+		inspected, err := v.Inspect(t.Context(), InspectionRequest{DirectoryHeaderValues: emptyRequest.ReadRequest.DirectoryHeaderValues,
+			PackageRef: reference, LauncherVersion: "0.1.0"})
+		if err != nil || inspected.RequiredCapabilities == nil || len(inspected.RequiredCapabilities) != 0 || inspected.Requirements != nil {
+			t.Fatalf("empty permissions: %+v %v", inspected, err)
+		}
+	})
 	manifest.ReleaseID = productID
 	entries[constants.ProductPackageManifestEntry] = encode(t, manifest)
 	repacked := pack(t, entries)
@@ -678,6 +694,13 @@ func TestCallAPIPackageRequirements(t *testing.T) {
 	}
 	if got.Requirements == nil || len(got.Requirements.Capabilities) != 3 || got.Requirements.Network.Destinations[0].Origin != "https://evidence.example.com" {
 		t.Fatal(got)
+	}
+	if !slices.Equal(got.RequiredCapabilities, m.RequiredCapabilities) || !slices.Equal(got.RequiredCapabilities, got.Requirements.Capabilities) {
+		t.Fatal("network inspection must preserve all manifest permissions")
+	}
+	got.RequiredCapabilities[0] = "changed"
+	if !slices.Equal(got.Requirements.Capabilities, m.RequiredCapabilities) {
+		t.Fatal("public permission arrays share mutable storage")
 	}
 	got.Requirements.Network.Destinations[0].Origin = "changed"
 	again, err := supported.Inspect(t.Context(), selection)

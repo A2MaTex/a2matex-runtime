@@ -12,7 +12,8 @@ type InputSchemaRequest struct {
 }
 
 type InputSchemaResponse struct {
-	Requirements *packagevalidation.InspectionRequirements `json:"requirements,omitempty"`
-	Package      packagevalidation.PublicPackage           `json:"package"`
-	InputSchema  json.RawMessage                           `json:"inputSchema"`
+	RequiredCapabilities []string                                  `json:"requiredCapabilities"`
+	Requirements         *packagevalidation.InspectionRequirements `json:"requirements,omitempty"`
+	Package              packagevalidation.PublicPackage           `json:"package"`
+	InputSchema          json.RawMessage                           `json:"inputSchema"`
 }
