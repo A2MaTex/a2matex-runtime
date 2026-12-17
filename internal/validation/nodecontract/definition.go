@@ -8,6 +8,7 @@ import (
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/callapi"
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/elementquery"
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/ir"
+	"github.com/A2MaTex/a2matex-runtime/internal/execution/report"
 	"github.com/A2MaTex/a2matex-runtime/pkg/constants"
 )
 
@@ -49,6 +50,14 @@ func (r *Registry) inputFieldFor(nodeType string, config ir.Object, name string,
 		}
 		return field, true
 	}
+	if nodeType == constants.SaveReportNodeType {
+		c, _, _ := report.DecodeConfig(context.Background(), config)
+		if c == nil {
+			return compiledField{}, false
+		}
+		kind, known := c.Inputs()[name]
+		return compiledField{FieldSchema: FieldSchema{Type: FieldType(kind)}}, known
+	}
 	if field, ok := definition.inputs[name]; ok {
 		return field, true
 	}
@@ -80,7 +89,7 @@ func (r *Registry) Input(nodeType string, config ir.Object, name string) (InputC
 		return InputContract{}, false
 	}
 	required := slices.Contains(r.catalog[nodeType].InputSchema.Required, name)
-	if nodeType == constants.CallAPINodeType || targetingInputs[nodeType] != nil || (nodeType == switchType && name != "value") {
+	if nodeType == constants.SaveReportNodeType || nodeType == constants.CallAPINodeType || targetingInputs[nodeType] != nil || (nodeType == switchType && name != "value") {
 		required = true
 	}
 	return InputContract{Schema: cloneFieldSchema(field.FieldSchema), Required: required,
@@ -97,6 +106,9 @@ func (r *Registry) ValidInputValue(nodeType string, config ir.Object, name strin
 		return ok && callapi.ValidValue(value, in.Location)
 	}
 	field, known := r.inputField(nodeType, config, name)
+	if nodeType == constants.SaveReportNodeType {
+		return known && report.ValidValue(value, string(field.Type))
+	}
 	return known && validValue(value, field) && (nodeType != constants.FindItemNodeType || elementquery.ValidFindInput(value))
 }
 

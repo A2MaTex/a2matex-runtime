@@ -33,9 +33,10 @@ type FieldSchema struct {
 }
 
 type ConfigSchema struct {
-	Properties    map[string]FieldSchema
-	Required      []string
-	DynamicInputs map[string]json.RawMessage
+	AdditionalProperties *bool
+	Properties           map[string]FieldSchema
+	Required             []string
+	DynamicInputs        map[string]json.RawMessage
 }
 
 type Contract struct {
@@ -112,6 +113,7 @@ func NewDefaultRegistry() (*Registry, error) {
 			OutputPorts: []string{"success", "error"},
 		},
 		empty(constants.CallAPINodeType, "success", "error"),
+		empty(constants.SaveReportNodeType, "success", "error"),
 		empty("utility.log", "success", "error"),
 		empty("android.launch_app", "success", "error"),
 		empty("android.tap", "success", "error"),

@@ -42,11 +42,14 @@ func validateView(graph *graphView, registry *Registry, inputs *WorkflowInputs, 
 			if err := validateFindConfig(graph.ctx, node, index, report); err != nil {
 				return err
 			}
-		} else if node.Type != switchType {
+		} else if node.Type != switchType && node.Type != constants.SaveReportNodeType {
 			for _, finding := range validateNode(node, index, contract) {
 				report(finding)
 			}
 		}
+	}
+	if err := validateReports(graph, report); err != nil {
+		return err
 	}
 	nodes := make(map[string]nodeView, len(graph.Nodes))
 	for _, node := range graph.Nodes {

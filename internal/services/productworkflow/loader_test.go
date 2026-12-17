@@ -25,6 +25,7 @@ import (
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/ir"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/registry"
 	reader "github.com/A2MaTex/a2matex-runtime/internal/platform/productpackage"
+	"github.com/A2MaTex/a2matex-runtime/internal/validation"
 	"github.com/A2MaTex/a2matex-runtime/internal/validation/nodecontract"
 	packagevalidation "github.com/A2MaTex/a2matex-runtime/internal/validation/productpackage"
 	"github.com/A2MaTex/a2matex-runtime/internal/validation/runtimeir"
@@ -202,8 +203,8 @@ func packageFor(t *testing.T, r Request, plaintext []byte, change func(*packagev
 		t.Fatal(err)
 	}
 	_, v := dependencies(t, "")
-	if m.NetworkRequirements != nil {
-		_, v = dependenciesAtVersion(t, "", "0.4.0", true)
+	if m.NetworkRequirements != nil || m.MinimumRuntimeVersion == "0.4.0" {
+		_, v = dependenciesAtVersion(t, "", "0.4.0", m.NetworkRequirements != nil)
 	}
 	return capture(t, v, buffer.Bytes())
 }
@@ -588,5 +589,63 @@ func TestCallAPIAuthorizedPackageConsistency(t *testing.T) {
 				t.Fatal("requirements not cleared")
 			}
 		})
+	}
+}
+
+func TestSaveReportProtectedContractAndReadiness(t *testing.T) {
+	raw, err := os.ReadFile("../../validation/testdata/save-report-parity.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var f struct{ RuntimeIR, InputSchema json.RawMessage }
+	if err := json.Unmarshal(raw, &f); err != nil {
+		t.Fatal(err)
+	}
+	_, r, _ := request(t, 0)
+	r.Package.InputSchema = bytes.Clone(f.InputSchema)
+	r.Package = packageFor(t, r, f.RuntimeIR, func(m *packagevalidation.Manifest) {
+		m.MinimumRuntimeVersion = "0.4.0"
+		m.InputSchema.SHA256 = digest(f.InputSchema)
+	})
+	r.Expected = r.Package.Package
+	r.DeviceInputs = []json.RawMessage{json.RawMessage(`{"productName":"PRIVATE"}`)}
+	plain, err := decrypt(t.Context(), r.ContentKey, r.Package.Nonce, r.Package.Snapshot.WorkflowBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer clear(plain)
+	if !bytes.Equal(plain, f.RuntimeIR) {
+		t.Fatal("package changed the Backend IR")
+	}
+	definitions, err := nodecontract.NewDefaultRegistry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc ir.Document
+	if err := json.Unmarshal(plain, &doc); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkConsistency(r.Package, &doc); err != nil {
+		t.Fatal(err)
+	}
+	var findings []validation.Diagnostic
+	schema, err := nodecontract.DecodeWorkflowInputs(t.Context(), doc.InputSchema, nil, func(d validation.Diagnostic) { findings = append(findings, d) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := definitions.ValidateIR(t.Context(), &doc, schema, true, func(d validation.Diagnostic) { findings = append(findings, d) }); err != nil || len(findings) != 0 {
+		t.Fatal(findings, err)
+	}
+	// The real decrypt/IR pipeline must still reject until an executable handler exists.
+	loader, _ := dependenciesAtVersion(t, "", "0.4.0", false)
+	assertFailure(t, loader, r, xerror.ErrProductPackageInvalid)
+	public, err := json.Marshal(r.Package)
+	if err != nil || string(public) != "{}" {
+		t.Fatal("private report contract serialized", err)
+	}
+	doc.Nodes[2].Config["mode"] = json.RawMessage(`"APPEND"`)
+	findings = nil
+	if _, err := definitions.ValidateIR(t.Context(), &doc, schema, true, func(d validation.Diagnostic) { findings = append(findings, d) }); err != nil || len(findings) != 1 || findings[0].Code != validation.CodeNodeConfigInvalid {
+		t.Fatal(findings, err)
 	}
 }

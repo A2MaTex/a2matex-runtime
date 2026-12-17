@@ -9,6 +9,7 @@ import (
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/callapi"
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/elementquery"
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/ir"
+	reportcontract "github.com/A2MaTex/a2matex-runtime/internal/execution/report"
 	"github.com/A2MaTex/a2matex-runtime/internal/validation"
 	"github.com/A2MaTex/a2matex-runtime/pkg/constants"
 )
@@ -76,6 +77,15 @@ func validateBindings(graph *graphView, registry *Registry, nodes map[string]nod
 			}
 			requestInputs = c.Inputs()
 		}
+		isReport := node.Type == constants.SaveReportNodeType
+		var reportInputs map[string]string
+		if isReport {
+			config := graph.reports[index]
+			if config == nil {
+				continue
+			}
+			reportInputs = config.Inputs()
+		}
 		set := node.Type == setVariableType
 		isSwitch := node.Type == switchType
 		var rules map[string]string
@@ -110,6 +120,12 @@ func validateBindings(graph *graphView, registry *Registry, nodes map[string]nod
 			}
 			slices.Sort(requiredFields)
 		}
+		if isReport {
+			requiredFields = make([]string, 0, len(reportInputs))
+			for _, field := range graph.reports[index].Fields {
+				requiredFields = append(requiredFields, field.InputKey)
+			}
+		}
 		for _, field := range requiredFields {
 			if !targeting && node.Inputs[field] == nil {
 				report(field)
@@ -133,7 +149,14 @@ func validateBindings(graph *graphView, registry *Registry, nodes map[string]nod
 			var binding ir.Object
 			_ = json.Unmarshal(raw, &binding)
 			kind := bindingString(binding[node.form.source])
-			input, knownInput := registry.inputFieldFor(node.Type, node.Config, field, requestInputs)
+			var input compiledField
+			var knownInput bool
+			if isReport {
+				kind, known := reportInputs[field]
+				input, knownInput = compiledField{FieldSchema: FieldSchema{Type: FieldType(kind)}}, known
+			} else {
+				input, knownInput = registry.inputFieldFor(node.Type, node.Config, field, requestInputs)
+			}
 			if targeting && (!knownInput || binding == nil || kind == bindingLiteral) {
 				continue // Selected-mode validation owns fields and literal diagnostics.
 			}
@@ -147,6 +170,8 @@ func validateBindings(graph *graphView, registry *Registry, nodes map[string]nod
 				if requestInputs != nil {
 					in, ok := requestInputs[field]
 					valid = ok && callapi.ValidValue(binding["value"], in.Location)
+				} else if isReport {
+					valid = reportcontract.ValidValue(binding["value"], string(input.Type))
 				} else if knownInput {
 					valid = validValue(binding["value"], input) && (!isFind || elementquery.ValidFindInput(binding["value"]))
 				}
@@ -173,8 +198,8 @@ func validateBindings(graph *graphView, registry *Registry, nodes map[string]nod
 				}
 				name := bindingString(binding["inputName"])
 				sourceType := workflowInputs.Properties[name]
-				required := node.Type == constants.CallAPINodeType || targeting || slices.Contains(definition.InputSchema.Required, field) || (node.form.source == "source" && isSwitch && fields[field])
-				if sourceType == "" || (knownInput && input.Type != "" && sourceType != input.Type) ||
+				required := isReport || node.Type == constants.CallAPINodeType || targeting || slices.Contains(definition.InputSchema.Required, field) || (node.form.source == "source" && isSwitch && fields[field])
+				if sourceType == "" || (knownInput && input.Type != "" && !bindingTypesCompatible(isReport, input.Type, sourceType)) ||
 					(required && !workflowInputs.Required[name]) {
 					report(field)
 				} else if isSwitch {
@@ -196,7 +221,7 @@ func validateBindings(graph *graphView, registry *Registry, nodes map[string]nod
 			if mapped := responseOutputs[producer][outputField]; mapped != "" {
 				output, requiredOutput = mapped, true
 			}
-			if !requiredOutput || output == "" || (knownInput && input.Type != "" && input.Type != output) || producer == node.ID {
+			if !requiredOutput || output == "" || (knownInput && input.Type != "" && !bindingTypesCompatible(isReport, input.Type, output)) || producer == node.ID {
 				report(field)
 				continue
 			}
@@ -309,4 +334,11 @@ func ScalarType(raw json.RawMessage) (FieldType, bool) {
 		return FieldTypeNumber, !math.IsNaN(value) && !math.IsInf(value, 0)
 	}
 	return "", false
+}
+
+func bindingTypesCompatible(isReport bool, expected, actual FieldType) bool {
+	if isReport {
+		return reportcontract.AcceptsType(string(expected), string(actual))
+	}
+	return expected == actual
 }

@@ -723,3 +723,111 @@ func TestDynamicTargetingIndependentAdmission(t *testing.T) {
 		})
 	}
 }
+
+func TestSaveReportIRParityAndUnavailableHandler(t *testing.T) {
+	data, err := os.ReadFile("../testdata/save-report-parity.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fixture struct {
+		RuntimeIR json.RawMessage
+		IRCases   []struct {
+			Name                  string
+			NodeOverride          ir.Object
+			RemoveInput           string
+			InputOverride         ir.Object
+			MinimumRuntimeVersion string
+			ConfigExtra           ir.Object
+		}
+	}
+	if err := json.Unmarshal(data, &fixture); err != nil {
+		t.Fatal(err)
+	}
+	if len(fixture.IRCases) != 5 {
+		t.Fatal("incomplete IR fixture")
+	}
+	v, calls := admission(t, "0.4.0")
+	got := check(t, v, fixture.RuntimeIR, json.RawMessage(`{"productName":"PRIVATE"}`))
+	if len(got.Validation.Errors) != 1 {
+		t.Fatal(got.Validation)
+	}
+	wantCode(t, got, validation.CodeNodeRuntimeHandlerUnavailable)
+	for _, tc := range fixture.IRCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			var doc ir.Document
+			if err := json.Unmarshal(fixture.RuntimeIR, &doc); err != nil {
+				t.Fatal(err)
+			}
+			n := &doc.Nodes[2]
+			var expected validation.Code
+			switch tc.Name {
+			case "wrong handler":
+				encoded := raw(n)
+				var object ir.Object
+				json.Unmarshal(encoded, &object)
+				for key, value := range tc.NodeOverride {
+					object[key] = value
+				}
+				if err := json.Unmarshal(raw(object), n); err != nil {
+					t.Fatal(err)
+				}
+				expected = validation.CodeNodeRuntimeHandlerInvalid
+			case "missing input":
+				delete(n.Inputs, tc.RemoveInput)
+				expected = validation.CodeNodeValueBindingInvalid
+			case "wrong literal type":
+				for key, value := range tc.InputOverride {
+					n.Inputs[key] = value
+				}
+				expected = validation.CodeNodeValueBindingInvalid
+			case "old Runtime floor":
+				doc.MinimumRuntimeVersion = tc.MinimumRuntimeVersion
+				expected = validation.CodeRuntimeIRMinimumVersionInvalid
+			case "unknown config":
+				for key, value := range tc.ConfigExtra {
+					n.Config[key] = value
+				}
+				expected = validation.CodeNodeConfigInvalid
+			default:
+				t.Fatal("unknown IR fixture operation", tc.Name)
+			}
+			wantCode(t, check(t, v, raw(doc), json.RawMessage(`{"productName":"PRIVATE"}`)), expected)
+		})
+	}
+	// Integer input widening must reach actual value validation, without loosening other nodes.
+	var doc ir.Document
+	json.Unmarshal(fixture.RuntimeIR, &doc)
+	doc.InputSchema = json.RawMessage(`{"type":"object","properties":{"count":{"type":"integer"}},"required":["count"],"additionalProperties":false}`)
+	doc.Nodes[2].Inputs["value1"] = literal("product")
+	doc.Nodes[2].Inputs["value4"] = json.RawMessage(`{"source":"WORKFLOW_INPUT","inputName":"count"}`)
+	got = check(t, v, raw(doc), json.RawMessage(`{"count":1}`))
+	if len(got.Validation.Errors) != 1 {
+		t.Fatal(got.Validation)
+	}
+	wantCode(t, got, validation.CodeNodeRuntimeHandlerUnavailable)
+	got = check(t, v, raw(doc), json.RawMessage(`{"count":9007199254740992}`))
+	if len(got.Validation.Errors) < 2 {
+		t.Fatal("unsafe resolved value escaped validation", got.Validation)
+	}
+	// Shared semantics are also callable before handler readiness (e.g. authoring).
+	definitions, err := nodecontract.NewDefaultRegistry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var findings []validation.Diagnostic
+	schema, err := nodecontract.DecodeWorkflowInputs(t.Context(), doc.InputSchema, nil, func(d validation.Diagnostic) { findings = append(findings, d) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := definitions.ValidateIR(t.Context(), &doc, schema, true, func(d validation.Diagnostic) { findings = append(findings, d) }); err != nil || len(findings) != 0 {
+		t.Fatal(findings, err)
+	}
+	if calls.Load() != 0 {
+		t.Fatal("admission dispatched a handler")
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := v.Validate(ctx, fixture.RuntimeIR, []json.RawMessage{json.RawMessage(`{}`)}); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+}

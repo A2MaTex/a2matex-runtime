@@ -5,6 +5,7 @@ import (
 	"math"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -59,26 +60,27 @@ func TestDefaultRegistryContainsApprovedContracts(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantPorts := map[string][]string{
-		"flow.start":              {"success"},
-		"flow.end":                {},
-		"flow.delay":              {"success", "error"},
-		setVariableType:           {"success", "error"},
-		waitVariableType:          {"success", "error"},
-		switchType:                {"error"},
-		"utility.log":             {"success", "error"},
-		constants.CallAPINodeType: {"success", "error"},
-		"android.launch_app":      {"success", "error"},
-		"android.tap":             {"success", "error"},
-		"android.swipe":           {"success", "error"},
-		"android.long_press":      {"success", "error"},
-		"android.input_text":      {"success", "error"},
-		"android.read_text":       {"success", "error"},
-		"android.check_element":   {"success", "error"},
-		"android.find_item":       {"success", "error"},
-		"android.key_event":       {"success", "error"},
-		"android.press_back":      {"success", "error"},
-		"android.press_home":      {"success", "error"},
-		"android.screenshot":      {"success", "error"},
+		"flow.start":                 {"success"},
+		"flow.end":                   {},
+		"flow.delay":                 {"success", "error"},
+		setVariableType:              {"success", "error"},
+		waitVariableType:             {"success", "error"},
+		switchType:                   {"error"},
+		"utility.log":                {"success", "error"},
+		constants.SaveReportNodeType: {"success", "error"},
+		constants.CallAPINodeType:    {"success", "error"},
+		"android.launch_app":         {"success", "error"},
+		"android.tap":                {"success", "error"},
+		"android.swipe":              {"success", "error"},
+		"android.long_press":         {"success", "error"},
+		"android.input_text":         {"success", "error"},
+		"android.read_text":          {"success", "error"},
+		"android.check_element":      {"success", "error"},
+		"android.find_item":          {"success", "error"},
+		"android.key_event":          {"success", "error"},
+		"android.press_back":         {"success", "error"},
+		"android.press_home":         {"success", "error"},
+		"android.screenshot":         {"success", "error"},
 	}
 	if len(registry.contracts) != len(wantPorts) {
 		t.Fatalf("contract count = %d, want %d", len(registry.contracts), len(wantPorts))
@@ -101,8 +103,8 @@ func TestDefaultRegistryContainsApprovedContracts(t *testing.T) {
 			}
 		}
 
-		// Nested contracts are covered by Find parity tests.
-		if nodeType == constants.FindItemNodeType || nodeType == constants.CallAPINodeType {
+		// Nested contracts are covered by their Backend parity tests.
+		if nodeType == constants.FindItemNodeType || nodeType == constants.CallAPINodeType || nodeType == constants.SaveReportNodeType {
 			continue
 		}
 		empty := &editorgraph.Graph{Nodes: []editorgraph.Node{testContractNode("node", nodeType, map[string]any{})}}
@@ -333,5 +335,87 @@ func TestCallAPIInstalledMetadataAndOutputs(t *testing.T) {
 	output["responseText"], _ = json.Marshal(strings.Repeat("📷", constants.CallAPIMaxResponseTextBytes/4+1))
 	if registry.ValidOutput(constants.CallAPINodeType, output) {
 		t.Fatal("UTF-8 byte bound ignored")
+	}
+}
+
+func TestSaveReportInstalledContractAndIsolation(t *testing.T) {
+	data, err := os.ReadFile("../testdata/save-report-parity.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fixture struct{ Definition map[string]any }
+	if err := json.Unmarshal(data, &fixture); err != nil {
+		t.Fatal(err)
+	}
+	var definitions []map[string]any
+	if err := json.Unmarshal(catalogV1, &definitions); err != nil {
+		t.Fatal(err)
+	}
+	var installed map[string]any
+	for _, node := range definitions {
+		if node["type"] == constants.SaveReportNodeType {
+			installed = node
+		}
+	}
+	expected := make(map[string]any)
+	for _, key := range []string{"type", "runtimeHandler", "defaultTimeoutMs", "minimumRuntimeVersion", "capabilities", "inputSchema", "outputSchema"} {
+		expected[key] = fixture.Definition[key]
+	}
+	expected["bindingKinds"] = fixture.Definition["editorHints"].(map[string]any)["bindingKinds"]
+	if !reflect.DeepEqual(installed, expected) {
+		t.Fatal("Backend projection mismatch")
+	}
+	encoded, err := json.Marshal(installed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var node catalogNode
+	if err := json.Unmarshal(encoded, &node); err != nil || !validReportDefinition(node) {
+		t.Fatal(err)
+	}
+	for _, mutation := range []func(*catalogNode){
+		func(n *catalogNode) { n.RuntimeHandler = "other.node" },
+		func(n *catalogNode) { n.MinimumRuntimeVersion = "0.3.0" },
+		func(n *catalogNode) {
+			n.InputSchema.DynamicInputs = map[string]json.RawMessage{"reportValue": json.RawMessage(`{}`)}
+		},
+		func(n *catalogNode) {
+			n.OutputSchema.Properties = map[string]FieldSchema{"saved": {Type: FieldTypeBoolean}}
+		},
+		func(n *catalogNode) { n.BindingKinds = []string{bindingLiteral} },
+		func(n *catalogNode) { n.Capabilities = []string{"network.http.request"} },
+		func(n *catalogNode) { b := true; n.InputSchema.AdditionalProperties = &b },
+	} {
+		var copy catalogNode
+		if err := json.Unmarshal(encoded, &copy); err != nil {
+			t.Fatal(err)
+		}
+		mutation(&copy)
+		if validReportDefinition(copy) {
+			t.Fatal("corrupt definition accepted")
+		}
+	}
+	registry, err := NewDefaultRegistry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	config := ir.Object{"fields": json.RawMessage(`[{"name":"Result","type":"number","inputKey":"result"}]`)}
+	input, known := registry.Input(constants.SaveReportNodeType, config, "result")
+	if !known || !input.Required || input.Schema.Type != FieldTypeNumber || len(input.Sources) != 5 {
+		t.Fatal(input, known)
+	}
+	input.Sources[0] = "BAD"
+	next, _ := registry.Input(constants.SaveReportNodeType, config, "result")
+	if slices.Contains(next.Sources, "BAD") {
+		t.Fatal("shared binding kinds mutated")
+	}
+	if _, known := registry.Input(constants.SaveReportNodeType, ir.Object{"fields": json.RawMessage(`[{"name":"Other","type":"string","inputKey":"other"}]`)}, "result"); known {
+		t.Fatal("input leaked between configs")
+	}
+	if !registry.ValidInputValue(constants.SaveReportNodeType, config, "result", json.RawMessage(`0`)) || registry.ValidInputValue(constants.SaveReportNodeType, config, "result", json.RawMessage(`9007199254740992`)) {
+		t.Fatal("scalar validation")
+	}
+	if !registry.ValidOutput(constants.SaveReportNodeType, ir.Object{}) || registry.ValidOutput(constants.SaveReportNodeType, ir.Object{"saved": json.RawMessage(`true`)}) {
+		t.Fatal("report values exposed as output")
 	}
 }
