@@ -32,6 +32,7 @@ type RetryDecision struct {
 
 type FinishAttemptRequest struct {
 	AttemptRef
+	Report            *ReportWrite      `json:"-"`
 	PublisherMessage  *PublisherMessage // Selected from immutable policy after final outcome decisions.
 	NodeType          string
 	Artifact          *Artifact // Staged metadata for a successful Screenshot.
@@ -69,7 +70,8 @@ type CheckpointState struct {
 	LatestSequence                        int64
 	HasActiveAttempt                      bool
 	Attempt                               *CheckpointAttempt
-	Artifact                              *Artifact // Populated during commit read-back.
+	Artifact                              *Artifact    // Populated during commit read-back.
+	Report                                *ReportState `json:"-"` // Only report-aware read-back populates this.
 }
 
 type DeviceCheckpoint struct {
@@ -87,6 +89,8 @@ type CheckpointTx interface {
 	StartDevice(ctx context.Context, request BeginAttemptRequest) error
 	FinalizeAttempt(ctx context.Context, request FinishAttemptRequest) error
 	InsertArtifact(context.Context, Artifact) error
+	ReportState(context.Context, AttemptRef) (ReportState, error)
+	ReplaceDeviceReport(context.Context, AttemptRef, DeviceReport) error
 	UpdateCheckpointDevice(ctx context.Context, device DeviceCheckpoint) error
 	OtherDeviceStatuses(ctx context.Context, ref AttemptRef) ([]string, error)
 	UpdateCheckpointGroup(ctx context.Context, runGroupID, status string, now time.Time) error
@@ -97,5 +101,6 @@ type CheckpointRepository interface {
 	CancellationRepository
 	WithCheckpointTx(context.Context, func(CheckpointTx) error) error
 	ReadCheckpoint(context.Context, AttemptRef) (CheckpointState, int64, error)
+	ReadReportCheckpoint(context.Context, AttemptRef) (CheckpointState, int64, error)
 	NotifyRecoveredCheckpoint()
 }

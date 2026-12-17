@@ -8,11 +8,12 @@ import (
 )
 
 type Admission struct {
-	Product    *ProductProvenance
-	RequestID  string
-	RunGroupID string
-	Now        time.Time
-	Devices    []AdmissionDevice
+	ReportSchema json.RawMessage `json:"-"`
+	Product      *ProductProvenance
+	RequestID    string
+	RunGroupID   string
+	Now          time.Time
+	Devices      []AdmissionDevice
 }
 
 type AdmissionDevice struct {
@@ -22,9 +23,10 @@ type AdmissionDevice struct {
 }
 
 type AdmissionResult struct {
-	Snapshot    *Snapshot // Frozen transaction boundary for confirmed CREATED admissions.
-	Disposition constants.AdmissionDisposition
-	RunGroupID  string
+	ReportSchema json.RawMessage `json:"-"` // Stored schema only for confirmed CREATED admissions.
+	Snapshot     *Snapshot       // Frozen transaction boundary for confirmed CREATED admissions.
+	Disposition  constants.AdmissionDisposition
+	RunGroupID   string
 }
 
 type Snapshot struct {

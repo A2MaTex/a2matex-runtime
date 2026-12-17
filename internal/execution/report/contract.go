@@ -35,6 +35,32 @@ type Config struct {
 
 var inputKey = regexp.MustCompile(constants.WorkflowFieldNamePattern)
 
+// DecodeColumns validates present stored schema bytes. SQL NULL is handled by the caller.
+func DecodeColumns(ctx context.Context, raw json.RawMessage) ([]Column, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	var fields []ir.Object
+	if json.Unmarshal(raw, &fields) != nil || len(fields) < 1 || len(fields) > constants.ReportMaxFields {
+		return nil, xerror.ErrReportInvalid
+	}
+	columns := make([]Column, 0, len(fields))
+	names := make(map[string]bool, len(fields))
+	for _, field := range fields {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		name, valid := ir.DecodeScalarString(field["name"])
+		kind, _ := ir.DecodeScalarString(field["type"])
+		if len(field) != 2 || !valid || !validName(name) || names[name] || !validType(kind) {
+			return nil, xerror.ErrReportInvalid
+		}
+		names[name] = true
+		columns = append(columns, Column{Name: name, Type: kind})
+	}
+	return columns, nil
+}
+
 // DecodeConfig preserves raw string validation and never repairs authoring data.
 func DecodeConfig(ctx context.Context, raw ir.Object) (*Config, []Path, error) {
 	if err := ctx.Err(); err != nil {

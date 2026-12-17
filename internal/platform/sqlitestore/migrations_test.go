@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -15,7 +16,7 @@ import (
 	"github.com/pressly/goose/v3"
 )
 
-func migrationFiles(t *testing.T) fstest.MapFS {
+func migrationFiles(t *testing.T, omit ...string) fstest.MapFS {
 	t.Helper()
 	files := fstest.MapFS{}
 	entries, err := fs.ReadDir(migrations, "migrations")
@@ -24,6 +25,9 @@ func migrationFiles(t *testing.T) fstest.MapFS {
 	}
 	for _, entry := range entries {
 		name := "migrations/" + entry.Name()
+		if slices.Contains(omit, name) {
+			continue
+		}
 		data, err := fs.ReadFile(migrations, name)
 		if err != nil {
 			t.Fatal(err)
@@ -42,7 +46,7 @@ func TestJ13MigrationPreservesMessagesAndGuardsDown(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer db.Close()
-			old := migrationFiles(t)
+			old := migrationFiles(t, "migrations/20261217093853_device_reports.sql")
 			delete(old, filename)
 			if _, err = migrate(t.Context(), db, old); err != nil {
 				t.Fatal(err)
@@ -56,7 +60,7 @@ func TestJ13MigrationPreservesMessagesAndGuardsDown(t *testing.T) {
 			migrationExec(t, db, `INSERT INTO execution_events VALUES(2,'PUBLISHER_MESSAGE','g','d',NULL,NULL,3,'{"outcome":"SUCCESS","message":"Đã hoàn thành"}')`)
 			migrationExec(t, db, `UPDATE event_stream_state SET last_committed_cursor=2`)
 			before := migrationHistory(t, db)
-			broken := migrationFiles(t)
+			broken := migrationFiles(t, "migrations/20261217093853_device_reports.sql")
 			text := strings.Replace(string(broken[filename].Data), "CREATE INDEX execution_events_node_attempt_id ON execution_events (node_attempt_id);", "SELECT nonexistent_column FROM execution_events;", 1)
 			broken[filename] = &fstest.MapFile{Data: []byte(text)}
 			if _, err = migrate(t.Context(), db, broken); err == nil {
@@ -65,7 +69,7 @@ func TestJ13MigrationPreservesMessagesAndGuardsDown(t *testing.T) {
 			if !reflect.DeepEqual(before, migrationHistory(t, db)) {
 				t.Fatal("failed migration changed history")
 			}
-			if _, err = migrate(t.Context(), db, migrations); err != nil {
+			if _, err = migrate(t.Context(), db, migrationFiles(t, "migrations/20261217093853_device_reports.sql")); err != nil {
 				t.Fatal(err)
 			}
 			assertForeignKeys(t, db)
@@ -79,7 +83,7 @@ func TestJ13MigrationPreservesMessagesAndGuardsDown(t *testing.T) {
 					t.Fatal("legacy permission default", phase, reason, err)
 				}
 			}
-			source, _ := fs.Sub(migrations, "migrations")
+			source, _ := fs.Sub(migrationFiles(t, "migrations/20261217093853_device_reports.sql"), "migrations")
 			provider, err := goose.NewProvider(goose.DialectSQLite3, db, source, goose.WithDisableGlobalRegistry(true))
 			if err != nil {
 				t.Fatal(err)
@@ -98,7 +102,7 @@ func TestJ13MigrationPreservesMessagesAndGuardsDown(t *testing.T) {
 
 func TestPublisherMessageMigrationPreservationAndDowngrade(t *testing.T) {
 	const filename = "migrations/20261206013159_publisher_messages.sql"
-	publisherFiles := migrationFiles(t)
+	publisherFiles := migrationFiles(t, "migrations/20261217093853_device_reports.sql")
 	delete(publisherFiles, "migrations/20261206121218_product_authorization_signals.sql")
 	for _, hasMessage := range []bool{false, true} {
 		t.Run(map[bool]string{false: "round trip", true: "retained message blocks down"}[hasMessage], func(t *testing.T) {
@@ -107,7 +111,7 @@ func TestPublisherMessageMigrationPreservationAndDowngrade(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Cleanup(func() { _ = db.Close() })
-			old := migrationFiles(t)
+			old := migrationFiles(t, "migrations/20261217093853_device_reports.sql")
 			delete(old, "migrations/20261206121218_product_authorization_signals.sql")
 			delete(old, filename)
 			if _, err := migrate(t.Context(), db, old); err != nil {
@@ -197,12 +201,12 @@ func seedMigrationHistory(t *testing.T, db *sql.DB) {
 	t.Helper()
 	for _, statement := range []string{
 		`INSERT INTO run_groups(id,request_id,status,created_at,execution_kind) VALUES ('g','request','RUNNING',1,'PRODUCT')`,
-		`INSERT INTO device_executions VALUES ('d','g','device',0,'RUNNING','switch',1,1,NULL,NULL)`,
+		`INSERT INTO device_executions(id,run_group_id,adb_serial,admission_ordinal,status,next_node_id,created_at,started_at,finished_at,terminal_error_json) VALUES ('d','g','device',0,'RUNNING','switch',1,1,NULL,NULL)`,
 		`INSERT INTO node_attempts VALUES ('a','d',1,'tap',1,'SUCCEEDED',1,2,'{"value":"preserve bytes"}',NULL)`,
 		`INSERT INTO execution_events VALUES (1,'NODE_ATTEMPT_STATE_CHANGED','g','d','a','tap',2,'{"status":"SUCCEEDED"}')`,
 		`UPDATE event_stream_state SET last_committed_cursor=1 WHERE id=1`,
 		`INSERT INTO artifacts VALUES ('image','a','image.png','image/png',100,10,10,'digest',2)`,
-		`INSERT INTO product_run_provenance VALUES ('g','product','release','1.0.0','package','ir','root','session','family',1,10,20)`,
+		`INSERT INTO product_run_provenance(run_group_id,product_id,release_id,release_version,package_hash,runtime_ir_hash,package_root_hash,runtime_session_id,lease_family_id,lease_sequence,refresh_after,expires_at) VALUES ('g','product','release','1.0.0','package','ir','root','session','family',1,10,20)`,
 		`INSERT INTO product_authorization_mutations VALUES ('mutation','RENEW','g','session','family','lease',2,'digest',1)`,
 	} {
 		migrationExec(t, db, statement)
@@ -215,6 +219,12 @@ func migrationHistory(t *testing.T, db *sql.DB) map[string]string {
 	result := map[string]string{}
 	for _, table := range []string{"run_groups", "device_executions", "node_attempts", "execution_events", "event_stream_state", "artifacts", "product_run_provenance", "product_authorization_mutations"} {
 		columnsToRead := "*"
+		if table == "run_groups" {
+			columnsToRead = "id,request_id,status,created_at,finished_at,execution_kind"
+		}
+		if table == "device_executions" {
+			columnsToRead = "id,run_group_id,adb_serial,admission_ordinal,status,next_node_id,created_at,started_at,finished_at,terminal_error_json"
+		}
 		if table == "product_run_provenance" {
 			columnsToRead = "run_group_id,product_id,release_id,release_version,package_hash,runtime_ir_hash,package_root_hash,runtime_session_id,lease_family_id,lease_sequence,refresh_after,expires_at"
 		}
@@ -552,5 +562,84 @@ func TestArtifactRetentionIndexMigrationPreservesRowsAndDown(t *testing.T) {
 	}
 	if !reflect.DeepEqual(before, migrationHistory(t, db)) {
 		t.Fatal("artifact index Down discarded data")
+	}
+}
+
+func TestDeviceReportsMigrationAndGuardedDown(t *testing.T) {
+	const filename = "migrations/20261217093853_device_reports.sql"
+	for _, mode := range []string{"empty", "schema only", "saved report"} {
+		t.Run(mode, func(t *testing.T) {
+			db, err := openDatabase(t.Context(), filepath.Join(t.TempDir(), databaseName))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer db.Close()
+			old := migrationFiles(t, filename)
+			if _, err := migrate(t.Context(), db, old); err != nil {
+				t.Fatal(err)
+			}
+			seedMigrationHistory(t, db)
+			before := migrationHistory(t, db)
+			broken := migrationFiles(t)
+			broken[filename].Data = []byte(strings.Replace(string(broken[filename].Data), "-- +goose Down", "SELECT nonexistent_column FROM run_groups;\n-- +goose Down", 1))
+			if _, err := migrate(t.Context(), db, broken); err == nil {
+				t.Fatal("failed Up committed")
+			}
+			var columns int
+			if err := db.QueryRow(`SELECT count(*) FROM pragma_table_info('run_groups') WHERE name='report_schema_json'`).Scan(&columns); err != nil || columns != 0 {
+				t.Fatal("partial migration", columns, err)
+			}
+			result, err := migrate(t.Context(), db, migrations)
+			if err != nil || len(result.Applied) != 1 || result.Version != deviceReportsVersion {
+				t.Fatal(result, err)
+			}
+			if !reflect.DeepEqual(before, migrationHistory(t, db)) {
+				t.Fatal("Up changed history")
+			}
+			var schema, values sql.NullString
+			var sequence, updated sql.NullInt64
+			if err := db.QueryRow(`SELECT g.report_schema_json,d.report_values_json,d.report_sequence,d.report_updated_at FROM run_groups g JOIN device_executions d ON d.run_group_id=g.id`).Scan(&schema, &values, &sequence, &updated); err != nil || schema.Valid || values.Valid || sequence.Valid || updated.Valid {
+				t.Fatal("NULL defaults", err)
+			}
+			if _, err := db.Exec(`UPDATE device_executions SET report_sequence=1 WHERE id='d'`); err == nil {
+				t.Fatal("partial tuple accepted")
+			}
+			if mode != "empty" {
+				migrationExec(t, db, `UPDATE run_groups SET report_schema_json='[{"name":"Result","type":"string"}]' WHERE id='g'`)
+			}
+			if mode == "saved report" {
+				migrationExec(t, db, `UPDATE device_executions SET report_values_json='{"Result":"PRIVATE"}',report_sequence=1,report_updated_at=3 WHERE id='d'`)
+			}
+			source, err := fs.Sub(migrations, "migrations")
+			if err != nil {
+				t.Fatal(err)
+			}
+			provider, err := goose.NewProvider(goose.DialectSQLite3, db, source, goose.WithDisableGlobalRegistry(true))
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = provider.Down(t.Context())
+			if (err != nil) != (mode != "empty") {
+				t.Fatal("Down guard", mode, err)
+			}
+			version, err := provider.GetDBVersion(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if (version == deviceReportsVersion) != (mode != "empty") {
+				t.Fatal("Down ledger", version)
+			}
+			if !reflect.DeepEqual(before, migrationHistory(t, db)) {
+				t.Fatal("Down changed history")
+			}
+			assertForeignKeys(t, db)
+			if mode != "empty" {
+				if err := verifySchema(t.Context(), db, version); err != nil {
+					t.Fatal(err)
+				}
+			} else if _, err := migrate(t.Context(), db, migrations); err != nil {
+				t.Fatal(err)
+			}
+		})
 	}
 }

@@ -7,13 +7,16 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"os"
 	"reflect"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/A2MaTex/a2matex-runtime/internal/execution"
+	runnerpkg "github.com/A2MaTex/a2matex-runtime/internal/execution/runner"
 	"github.com/A2MaTex/a2matex-runtime/internal/platform/adb"
 	"github.com/A2MaTex/a2matex-runtime/internal/platform/sqlitestore"
 	"github.com/A2MaTex/a2matex-runtime/internal/repositories"
@@ -507,5 +510,88 @@ func TestSQLiteTerminalReplayWhileAnotherRunIsActive(t *testing.T) {
 	active, err := f.repo.ActiveSnapshot(t.Context())
 	if err != nil || active.RunGroup.ID != second.RunGroupID || f.calls.Load() != 0 {
 		t.Fatalf("replay disturbed active run: %+v %v", active, err)
+	}
+}
+
+type schemaConfirmationRepo struct {
+	*repositories.ExecutionRepository
+	mode string
+}
+
+func (r schemaConfirmationRepo) Admit(ctx context.Context, a execution.Admission) (execution.AdmissionResult, error) {
+	if r.mode == "rollback" {
+		return execution.AdmissionResult{}, xerror.ErrExecutionPersistence
+	}
+	got, err := r.ExecutionRepository.Admit(ctx, a)
+	if err == nil && got.Disposition == constants.AdmissionCreated {
+		switch r.mode {
+		case "missing":
+			got.ReportSchema = nil
+		case "tampered":
+			got.ReportSchema = json.RawMessage(`[]`)
+		case "unknown":
+			return execution.AdmissionResult{}, xerror.ErrExecutionCommitUnknown
+		}
+	}
+	return got, err
+}
+func TestReportAdmissionConfirmationAndReplay(t *testing.T) {
+	for _, mode := range []string{"confirmed", "missing", "tampered", "rollback", "unknown"} {
+		t.Run(mode, func(t *testing.T) {
+			f := fixture(t, 2)
+			raw, err := os.ReadFile("../../validation/testdata/save-report-parity.json")
+			if err != nil {
+				t.Fatal(err)
+			}
+			var data struct{ RuntimeIR json.RawMessage }
+			if err := json.Unmarshal(raw, &data); err != nil {
+				t.Fatal(err)
+			}
+			f.req.RuntimeIR = data.RuntimeIR
+			for i := range f.req.Devices {
+				f.req.Devices[i].Inputs = json.RawMessage(`{"productName":"PRIVATE"}`)
+			}
+			validator, runner, calls := components(t, true)
+			runner.Checkpoints = f.checkpoints
+			f.deps.Validator, f.deps.Runner = validator, runner
+			f.deps.Repository = schemaConfirmationRepo{ExecutionRepository: f.repo, mode: mode}
+			var trace []string
+			dispatched := 0
+			owner := startOwner{trace: &trace, dispatch: func(id string, _ *runnerpkg.Runner, _ []runnerpkg.Request) error {
+				dispatched++
+				var schema string
+				if err := f.store.DB().QueryRow(`SELECT report_schema_json FROM run_groups WHERE id=?`, id).Scan(&schema); err != nil || !strings.Contains(schema, `"name":"Product name"`) {
+					t.Fatal("handoff before schema confirmation", schema, err)
+				}
+				return nil
+			}}
+			starter, err := runadmission.NewStarter(service(t, f.deps), owner)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := starter.Start(t.Context(), f.req)
+			if (err == nil) != (mode == "confirmed") {
+				t.Fatal(got, err)
+			}
+			if calls.Load() != 0 || (dispatched == 1) != (mode == "confirmed") {
+				t.Fatal("unexpected handler/handoff", calls.Load(), dispatched)
+			}
+			var groups int
+			if err := f.store.DB().QueryRow(`SELECT count(*) FROM run_groups`).Scan(&groups); err != nil || (groups == 0) != (mode == "rollback") {
+				t.Fatal(groups, err)
+			}
+			if mode == "confirmed" {
+				f.req.RuntimeIR = json.RawMessage(`bad`)
+				f.req.Devices = nil
+				replay, err := starter.Start(t.Context(), f.req)
+				if err != nil || replay.Disposition != constants.AdmissionExisting || dispatched != 1 {
+					t.Fatal("replay revalidated/dispatched", replay, err)
+				}
+				encoded, err := json.Marshal(replay.Snapshot)
+				if err != nil || strings.Contains(string(encoded), "report_schema") || strings.Contains(string(encoded), "PRIVATE") {
+					t.Fatal("report admission metadata leaked", err)
+				}
+			}
+		})
 	}
 }

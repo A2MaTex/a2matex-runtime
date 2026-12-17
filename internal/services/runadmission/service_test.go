@@ -73,7 +73,7 @@ func (c unusedCheckpoints) FinishAttempt(context.Context, execution.FinishAttemp
 	return execution.CheckpointResult{}, xerror.ErrExecutionPersistence
 }
 
-func components(t *testing.T) (*runtimeir.Validator, runner.Dependencies, *atomic.Int32) {
+func components(t *testing.T, reporting ...bool) (*runtimeir.Validator, runner.Dependencies, *atomic.Int32) {
 	t.Helper()
 	catalog, err := nodecontract.NewDefaultRegistry()
 	if err != nil {
@@ -84,13 +84,19 @@ func components(t *testing.T) (*runtimeir.Validator, runner.Dependencies, *atomi
 		calls.Add(1)
 		return nil, errors.New("admission invoked a handler")
 	}
-	handlers, err := registry.New(catalog, []registry.Registration{
+	entries := []registry.Registration{
 		{Type: "flow.start", RuntimeHandler: "flow.start", Run: handler}, {Type: "flow.delay", RuntimeHandler: "flow.delay", Run: handler}, {Type: "flow.end", RuntimeHandler: "flow.end", Run: handler},
-	})
+	}
+	version := "0.1.0"
+	if len(reporting) > 0 && reporting[0] {
+		version = "0.4.0"
+		entries = append(entries, registry.Registration{Type: constants.SaveReportNodeType, RuntimeHandler: constants.SaveReportNodeType, Run: handler})
+	}
+	handlers, err := registry.New(catalog, entries)
 	if err != nil {
 		t.Fatal(err)
 	}
-	validator, err := runtimeir.New(catalog, handlers, "0.1.0")
+	validator, err := runtimeir.New(catalog, handlers, version)
 	if err != nil {
 		t.Fatal(err)
 	}

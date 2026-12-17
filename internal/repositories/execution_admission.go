@@ -1,6 +1,7 @@
 package repositories
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -79,7 +80,14 @@ func (s *ExecutionRepository) Admit(ctx context.Context, admission execution.Adm
 		if err := readSnapshot(ctx, tx, &snapshot, runColumns+"WHERE id = ?", admission.RunGroupID); err != nil {
 			return err
 		}
-		result = execution.AdmissionResult{Disposition: constants.AdmissionCreated, RunGroupID: admission.RunGroupID, Snapshot: &snapshot}
+		var schema []byte
+		if err := tx.QueryRowContext(ctx, "SELECT report_schema_json FROM run_groups WHERE id=?", admission.RunGroupID).Scan(&schema); err != nil {
+			return storageError(ctx, "confirm_admitted_report_schema", err)
+		}
+		if !bytes.Equal(schema, admission.ReportSchema) {
+			return xerror.WithOperation("confirm_admitted_report_schema", xerror.ErrExecutionPersistence)
+		}
+		result = execution.AdmissionResult{Disposition: constants.AdmissionCreated, RunGroupID: admission.RunGroupID, Snapshot: &snapshot, ReportSchema: bytes.Clone(schema)}
 		return nil
 	})
 	if err != nil {
@@ -94,8 +102,8 @@ func insertAdmission(ctx context.Context, tx Tx, admission execution.Admission) 
 	if admission.Product != nil {
 		kind = constants.ExecutionKindProduct
 	}
-	const group = "INSERT INTO run_groups(id,request_id,status,created_at,execution_kind) VALUES (?,?,'RUNNING',?,?)"
-	if _, err := tx.ExecContext(ctx, group, admission.RunGroupID, admission.RequestID, now, kind); err != nil {
+	const group = "INSERT INTO run_groups(id,request_id,status,created_at,execution_kind,report_schema_json) VALUES (?,?,'RUNNING',?,?,?)"
+	if _, err := tx.ExecContext(ctx, group, admission.RunGroupID, admission.RequestID, now, kind, nullableJSON(admission.ReportSchema)); err != nil {
 		return storageError(ctx, "insert_run_group", err)
 	}
 	if admission.Product != nil {

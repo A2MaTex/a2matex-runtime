@@ -11,6 +11,7 @@ import (
 	"crypto/rsa"
 	"crypto/sha256"
 	"crypto/x509"
+	"database/sql"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -107,7 +108,7 @@ func must(t *testing.T, err error) {
 	}
 }
 func hash(b []byte) string { h := sha256.Sum256(b); return hex.EncodeToString(h[:]) }
-func setup(t *testing.T, hold bool, blocked bool) *fixture {
+func setup(t *testing.T, hold bool, blocked bool, reporting ...bool) *fixture {
 	t.Helper()
 	root := t.TempDir()
 	t.Setenv("XDG_STATE_HOME", root)
@@ -124,7 +125,7 @@ func setup(t *testing.T, hold bool, blocked bool) *fixture {
 	must(t, f.owner.Start(context.Background()))
 	catalog, err := nodecontract.NewDefaultRegistry()
 	must(t, err)
-	handlers, err := registry.New(catalog, []registry.Registration{{Type: "flow.start", RuntimeHandler: "flow.start", Run: func(ctx context.Context, call registry.Invocation) (map[string]any, error) {
+	entries := []registry.Registration{{Type: "flow.start", RuntimeHandler: "flow.start", Run: func(ctx context.Context, call registry.Invocation) (map[string]any, error) {
 		if f.startHook != nil {
 			if err := f.startHook(ctx, call); err != nil {
 				return nil, err
@@ -155,13 +156,23 @@ func setup(t *testing.T, hold bool, blocked bool) *fixture {
 		}},
 		{Type: "android.read_text", RuntimeHandler: "android.read_text", Run: readtext.NewReadText(f).Invoke},
 		{Type: "android.check_element", RuntimeHandler: "android.check_element", Run: checkelement.NewCheckElement(f).Invoke},
-		{Type: "flow.set_variable", RuntimeHandler: "flow.set_variable", Run: setvariable.Invoke}})
+		{Type: "flow.set_variable", RuntimeHandler: "flow.set_variable", Run: setvariable.Invoke}}
+	version := "0.3.0"
+	if len(reporting) > 0 && reporting[0] {
+		version = "0.4.0"
+		entries = append(entries, registry.Registration{Type: constants.SaveReportNodeType, RuntimeHandler: constants.SaveReportNodeType, Run: func(context.Context, registry.Invocation) (map[string]any, error) {
+			f.calls.Add(1)
+			t.Error("admission test executed the Save Report stub")
+			return nil, xerror.ErrExecutionInvalidInput
+		}})
+	}
+	handlers, err := registry.New(catalog, entries)
 	must(t, err)
-	validator, err := runtimeir.New(catalog, handlers, "0.3.0")
+	validator, err := runtimeir.New(catalog, handlers, version)
 	must(t, err)
 	loader, err := productworkflow.New(validator)
 	must(t, err)
-	packages, err := packagevalidation.New(catalog, handlers, "0.3.0")
+	packages, err := packagevalidation.New(catalog, handlers, version)
 	must(t, err)
 	f.sessions, err = productsession.New(packages, productrun.NewReauthorizationSource(f.repo, f.owner), slog.New(slog.NewTextHandler(io.Discard, nil)))
 	must(t, err)
@@ -640,6 +651,12 @@ func (r *faultRepository) Admit(ctx context.Context, a execution.Admission) (exe
 	}
 	result, err := r.ExecutionRepository.Admit(ctx, a)
 	if err == nil {
+		if r.mode == "missing report schema" {
+			result.ReportSchema = nil
+		}
+		if r.mode == "wrong report schema" {
+			result.ReportSchema = json.RawMessage(`[{"name":"Wrong","type":"string"}]`)
+		}
 		r.committed.Store(true)
 		if r.cancel != nil {
 			r.cancel()
@@ -737,4 +754,45 @@ func (f *fixture) QueryElement(ctx context.Context, serial, selector string) (ad
 		return adb.ElementQueryResult{}, errors.New("unexpected query")
 	}
 	return f.query(ctx, serial, selector)
+}
+
+func TestProtectedReportSchemaConfirmation(t *testing.T) {
+	for _, mode := range []string{"confirmed", "missing report schema", "wrong report schema"} {
+		t.Run(mode, func(t *testing.T) {
+			f := setup(t, true, false, true)
+			f.workflowChange = func(doc map[string]any) {
+				node := doc["nodes"].([]any)[1].(map[string]any)
+				node["type"], node["runtimeHandler"] = constants.SaveReportNodeType, constants.SaveReportNodeType
+				node["config"] = map[string]any{"fields": []any{map[string]any{"name": "Result", "type": "string", "inputKey": "value1"}}}
+				node["inputs"] = map[string]any{"value1": map[string]any{"source": "LITERAL", "value": "PRIVATE"}}
+				doc["minimumRuntimeVersion"] = "0.4.0"
+			}
+			f.install(t, true)
+			// A real owner may start the workflow, but the test never reaches the report stub.
+			f.startHook = func(ctx context.Context, _ registry.Invocation) error { <-ctx.Done(); return ctx.Err() }
+			f.expectFailure = mode != "confirmed"
+			repository := &faultRepository{ExecutionRepository: f.repo, mode: mode}
+			f.service = productrun.New(f.sessions, f.verifier, f.loader, f.admission, repository, f.owner)
+			_, err := f.service.Start(t.Context(), f.request(t, time.Minute, 1))
+			if (err == nil) != (mode == "confirmed") {
+				t.Fatal(mode, err)
+			}
+			var schema string
+			var report sql.NullString
+			must(t, f.store.DB().QueryRow(`SELECT g.report_schema_json,d.report_values_json FROM run_groups g JOIN device_executions d ON d.run_group_id=g.id`).Scan(&schema, &report))
+			if schema != `[{"name":"Result","type":"string"}]` || report.Valid {
+				t.Fatal("Product schema admission", schema, report)
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+			defer cancel()
+			deadline, _ := ctx.Deadline()
+			f.owner.PrepareStop(constants.ExecutionStopIntentional, deadline)
+			if err := f.owner.Shutdown(ctx); err != nil && !f.expectFailure {
+				t.Fatal(err)
+			}
+			if f.calls.Load() != 0 {
+				t.Fatal("report handler executed")
+			}
+		})
+	}
 }
