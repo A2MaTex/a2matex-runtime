@@ -14,6 +14,7 @@ import (
 	"github.com/A2MaTex/a2matex-runtime/internal/api/productpackages"
 	"github.com/A2MaTex/a2matex-runtime/internal/api/productruns"
 	"github.com/A2MaTex/a2matex-runtime/internal/api/productsessions"
+	"github.com/A2MaTex/a2matex-runtime/internal/api/reports"
 	"github.com/A2MaTex/a2matex-runtime/internal/api/runs"
 	"github.com/A2MaTex/a2matex-runtime/internal/api/workflowvalidation"
 	"github.com/A2MaTex/a2matex-runtime/internal/auth"
@@ -74,6 +75,10 @@ func initializeAppWithOwner(cfg config.Config, info buildinfo.Info, owner *disco
 		httpserver.New,
 		sqlitestore.New,
 		repositories.NewExecutionRepository,
+		wire.Bind(new(services.ReportReadRepository), new(*repositories.ExecutionRepository)),
+		services.NewReportService,
+		wire.Bind(new(reports.Reader), new(*services.ReportService)),
+		reports.NewHandler,
 		wire.Bind(new(runs.SnapshotReader), new(*repositories.ExecutionRepository)),
 		wire.Bind(new(attempts.Reader), new(*repositories.ExecutionRepository)),
 		attempts.NewHandler,

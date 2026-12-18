@@ -6,6 +6,7 @@ const (
 	ReportMaxFields          = RuntimeIRMaxFields
 	ReportNameMaxCharacters  = 100
 	ReportMaxBytes           = 64 * 1024
+	ReportDefaultPageSize    = 20
 	ReportTypeString         = "string"
 	ReportTypeNumber         = "number"
 	ReportTypeBoolean        = "boolean"

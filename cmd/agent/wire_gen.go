@@ -15,6 +15,7 @@ import (
 	"github.com/A2MaTex/a2matex-runtime/internal/api/productpackages"
 	"github.com/A2MaTex/a2matex-runtime/internal/api/productruns"
 	"github.com/A2MaTex/a2matex-runtime/internal/api/productsessions"
+	"github.com/A2MaTex/a2matex-runtime/internal/api/reports"
 	"github.com/A2MaTex/a2matex-runtime/internal/api/runs"
 	"github.com/A2MaTex/a2matex-runtime/internal/api/workflowvalidation"
 	"github.com/A2MaTex/a2matex-runtime/internal/auth"
@@ -106,7 +107,9 @@ func initializeAppWithOwner(cfg config.Config, info buildinfo.Info, owner *disco
 		return nil, err
 	}
 	productrunsHandler := productruns.NewHandler(productrunService)
-	httpHandler := api.NewHandler(info, session, handler, devicesHandler, runsHandler, attemptsHandler, artifactsHandler, eventsHandler, registryRegistry, logger, productpackagesHandler, productsessionsHandler, productrunsHandler)
+	reportService := services.NewReportService(executionRepository)
+	reportsHandler := reports.NewHandler(reportService)
+	httpHandler := api.NewHandler(info, session, handler, devicesHandler, runsHandler, attemptsHandler, artifactsHandler, eventsHandler, registryRegistry, logger, productpackagesHandler, productsessionsHandler, productrunsHandler, reportsHandler)
 	server := httpserver.New(cfg, httpHandler)
 	publisher := discovery.NewOwnerPublisher(cfg, session, owner)
 	executionRecovery := services.NewExecutionRecovery(executionRepository, logger)

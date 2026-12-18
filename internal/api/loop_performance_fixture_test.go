@@ -338,7 +338,7 @@ func newT11Fixture(t *testing.T, count int, body string, period time.Duration, a
 	compiler := validationservice.New(catalog)
 	f.router = newRouter(buildinfo.Current(), session, workflowvalidation.NewHandler(compiler), nil,
 		runs.NewHandler(f.repo, starter, f.lifetime), attemptapi.NewHandler(f.repo), artifactapi.NewHandler(f.artifacts, logger),
-		events.NewHandler(eventdelivery.New(f.repo), logger), handlers.SupportedNodes(), logger, nil, nil, nil)
+		events.NewHandler(eventdelivery.New(f.repo), logger), handlers.SupportedNodes(), logger, nil, nil, nil, nil)
 	// NewServer's default address is loopback. Do not inherit a user listener/store.
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
 	t11Require(t, err)

@@ -60,7 +60,7 @@ func sessionRouter(t *testing.T, preparer sessionapi.Preparer, trust *executionl
 		t.Fatal(err)
 	}
 	return newRouter(buildinfo.Info{}, exactAuthorizationVerifier{}, nil, nil, nil, nil, nil, nil, nil,
-		slog.New(slog.NewJSONHandler(output, nil)), nil, handler, nil)
+		slog.New(slog.NewJSONHandler(output, nil)), nil, handler, nil, nil)
 }
 
 func preparationRequest(body, root string) *http.Request {

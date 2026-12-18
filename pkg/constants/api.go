@@ -42,6 +42,7 @@ const (
 	APIErrorMessageADBUnavailable        = "unable to refresh Android devices"
 	APIErrorMessageSnapshotReadFailed    = "unable to read execution snapshot"
 	APIErrorMessageAttemptReadFailed     = "unable to read node attempt history"
+	APIErrorMessageReportReadFailed      = "unable to read execution reports"
 	APIErrorMessageArtifactReadFailed    = "unable to read screenshot artifact"
 	APIErrorMessageEventReadFailed       = "unable to read execution events"
 	APIErrorMessageEventCursorExpired    = "event history has expired; refresh the execution snapshot"
