@@ -7,8 +7,8 @@ Start → Delay → Set Flow variable → Set Run-group variable → Save Report
 ```
 
 Reports are durable selected results. Flow and Run-group variables remain in RAM.
-T48's report retrieval API and the Studio report configuration/display are not
-implemented here. Use DataGrip or the read-only query below to inspect results.
+The T48 GET APIs now return saved reports. Studio report configuration/display
+remains later work. You can inspect the result with Postman or DataGrip below.
 
 ## Run with Postman
 
@@ -59,7 +59,55 @@ different Product/Flow label/Duration/Passed values, and `Shared ready: true` in
 both reports. Each device writes the same shared boolean, so this demo does not
 depend on cross-device write ordering.
 
-## Inspect the saved result
+## Read the report with Postman
+
+Use the same local Bearer token as the run request and send a GET with no body:
+
+```text
+GET {{baseUrl}}/runs/{runGroupId}/reports
+```
+
+Expect `200` with runGroupId, status, the six ordered columns, devices, and
+nextAfterOrdinal. Each device has deviceExecutionId, adbSerial, status and a
+nullable report containing values and updatedAt. Compare the values with the
+sample below. A device that has not saved yet has `report: null`; false, zero and
+empty strings are actual values. The page still includes failed devices and
+their earlier saved report. An old workflow without Save Report returns
+`columns: []` and null reports.
+
+For the two-device demo, test pagination:
+
+```text
+GET {{baseUrl}}/runs/{runGroupId}/reports?limit=1
+GET {{baseUrl}}/runs/{runGroupId}/reports?afterOrdinal=0&limit=1
+```
+
+The first page returns the first device and nextAfterOrdinal 0. The second
+returns the other device and nextAfterOrdinal null. Always use the returned
+cursor unchanged; it is an admission ordinal, not an event cursor or report
+sequence. With only one device, the first page's cursor is already null.
+Omitting afterOrdinal starts at the first device; explicitly sending 0 skips it.
+Default page size is 20, maximum 100. A cursor beyond the last device returns
+`devices: []`, with columns/status still present and a null cursor.
+
+For an executed encrypted Product, use:
+
+```text
+GET {{baseUrl}}/product-runs/{runGroupId}/reports
+```
+
+Both routes use the Runtime's local token. Historical Product reads need no
+Cloud token, lease, package directory or key envelope. Reading a Product ID
+through /runs, or a Development ID through /product-runs, returns 404. limit=0
+returns 400; removing the local token returns 401.
+
+While an active run is visible, refresh from the first page at most once every
+two seconds, one request at a time. nextAfterOrdinal does not tell which earlier
+devices changed. Refresh after terminal status and stop polling. After Runtime
+restart, obtain the new session token and reread the old run ID: saved reports
+remain, but the old workflow and RAM variables are not restored.
+
+## Inspect the database result
 
 Open the Runtime database in DataGrip:
 

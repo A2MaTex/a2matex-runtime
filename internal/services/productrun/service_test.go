@@ -19,6 +19,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -29,6 +30,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/A2MaTex/a2matex-runtime/internal/api/middleware"
+	reportapi "github.com/A2MaTex/a2matex-runtime/internal/api/reports"
+	"github.com/A2MaTex/a2matex-runtime/internal/auth"
 	"github.com/A2MaTex/a2matex-runtime/internal/execution"
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/bindings"
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/invocation"
@@ -59,6 +63,7 @@ import (
 	"github.com/A2MaTex/a2matex-runtime/internal/validation/runtimeir"
 	"github.com/A2MaTex/a2matex-runtime/pkg/constants"
 	xerror "github.com/A2MaTex/a2matex-runtime/pkg/x-error"
+	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 )
 
@@ -836,5 +841,36 @@ func TestProtectedSaveReportActualExecutionAndPrivacy(t *testing.T) {
 	must(t, f.store.DB().QueryRow("SELECT count(*) FROM node_attempts").Scan(&attempts))
 	if attempts != 3 {
 		t.Fatal("protected replay redispatched", attempts)
+	}
+	// Report reads are independent of the completed run's owner and package.
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	deadline, _ := ctx.Deadline()
+	f.owner.PrepareStop(constants.ExecutionStopIntentional, deadline)
+	must(t, f.owner.Shutdown(ctx))
+	must(t, os.Remove(filepath.Join(f.packageRoot, filepath.FromSlash(f.ref))))
+	f.source.offline = true
+	session, err := auth.NewSession()
+	must(t, err)
+	router := gin.New()
+	router.Use(middleware.Authentication(session))
+	h := reportapi.NewHandler(services.NewReportService(f.repo))
+	router.GET("/product-runs/:runGroupId/reports", h.Product)
+	router.GET("/runs/:runGroupId/reports", h.Development)
+	for _, kind := range []string{"product-runs", "runs"} {
+		req := httptest.NewRequest("GET", "/"+kind+"/"+started.Snapshot.RunGroup.ID+"/reports", nil)
+		req.Header.Set("Authorization", "Bearer "+session.ConnectionToken())
+		out := httptest.NewRecorder()
+		router.ServeHTTP(out, req)
+		if kind == "runs" {
+			if out.Code != 404 {
+				t.Fatal("Product leaked through Development read", out.Code)
+			}
+			continue
+		}
+		var page execution.ReportPage
+		if out.Code != 200 || json.Unmarshal(out.Body.Bytes(), &page) != nil || len(page.Devices) != 1 || page.Devices[0].Report == nil || string(page.Devices[0].Report.Values) != values {
+			t.Fatal("protected historical report", out.Code, out.Body.String())
+		}
 	}
 }

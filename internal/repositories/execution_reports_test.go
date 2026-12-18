@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -17,6 +19,133 @@ import (
 
 const reportSchema = `[{"name":"Result","type":"string"},{"name":"Count","type":"number"},{"name":"OK","type":"boolean"}]`
 const reportValues = `{"Result":"PRIVATE Việt 📷","Count":0,"OK":false}`
+
+func TestReportPagePaginationAndKindIsolation(t *testing.T) {
+	repo := recoveryFixture(t)
+	a := testAdmission(0)
+	a.Devices = make([]execution.AdmissionDevice, 128)
+	for i := range a.Devices {
+		a.Devices[i] = execution.AdmissionDevice{DeviceExecutionID: testExecutionID(200 + i), ADBSerial: fmt.Sprintf("device-%03d", i), EntryNodeID: "start_01"}
+	}
+	if _, err := repo.Admit(t.Context(), a); err != nil {
+		t.Fatal(err)
+	}
+	s := services.NewReportService(repo)
+	q := execution.ReportQuery{RunGroupID: a.RunGroupID, Kind: constants.ExecutionKindDevelopment, AfterOrdinal: -1, Limit: 100}
+	page, err := s.Reports(t.Context(), q)
+	if err != nil || len(page.Devices) != 100 || len(page.Columns) != 0 || page.NextAfterOrdinal == nil || *page.NextAfterOrdinal != 99 {
+		t.Fatal(page.NextAfterOrdinal, err)
+	}
+	for i, row := range page.Devices {
+		if row.DeviceExecutionID != a.Devices[i].DeviceExecutionID || row.Report != nil {
+			t.Fatal("order/no report")
+		}
+	}
+	q.AfterOrdinal = *page.NextAfterOrdinal
+	page, err = s.Reports(t.Context(), q)
+	if err != nil || len(page.Devices) != 28 || page.NextAfterOrdinal != nil || page.Devices[0].DeviceExecutionID != a.Devices[100].DeviceExecutionID {
+		t.Fatal(page.NextAfterOrdinal, err)
+	}
+	q.Limit = 28
+	page, err = s.Reports(t.Context(), q)
+	if err != nil || len(page.Devices) != 28 || page.NextAfterOrdinal != nil {
+		t.Fatal("exact full final page", err)
+	}
+	q.Limit = 1
+	q.AfterOrdinal = 0
+	page, err = s.Reports(t.Context(), q)
+	if err != nil || page.Devices[0].DeviceExecutionID != a.Devices[1].DeviceExecutionID {
+		t.Fatal("explicit ordinal zero", err)
+	}
+	q.AfterOrdinal = math.MaxInt64
+	page, err = s.Reports(t.Context(), q)
+	if err != nil || page.Devices == nil || len(page.Devices) != 0 || page.Columns == nil || page.NextAfterOrdinal != nil {
+		t.Fatal("empty page", err)
+	}
+	q.Kind = constants.ExecutionKindProduct
+	if _, err := s.Reports(t.Context(), q); !errors.Is(err, xerror.ErrExecutionNotFound) {
+		t.Fatal("wrong-kind disclosure", err)
+	}
+	q.Kind = constants.ExecutionKindDevelopment
+	q.RunGroupID = testExecutionID(900)
+	if _, err := s.Reports(t.Context(), q); !errors.Is(err, xerror.ErrExecutionNotFound) {
+		t.Fatal("missing group", err)
+	}
+	q.RunGroupID = a.RunGroupID
+	for _, limit := range []int{0, 101} {
+		q.Limit = limit
+		if _, err := repo.ReadReportPage(t.Context(), q); !errors.Is(err, xerror.ErrExecutionInvalidInput) {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestReportPageSelectedValidationAndConcurrentCommit(t *testing.T) {
+	repo, cp, a := reportCheckpointFixture(t)
+	begin := beginFixture(a, 0, 50)
+	if _, err := cp.BeginAttempt(t.Context(), begin); err != nil {
+		t.Fatal(err)
+	}
+	requireReportFinish(t, cp, reportFinish(begin))
+	s := services.NewReportService(repo)
+	q := execution.ReportQuery{RunGroupID: a.RunGroupID, Kind: constants.ExecutionKindDevelopment, AfterOrdinal: -1, Limit: 1}
+	// The malformed second report is not part of the first returned page.
+	_, err := repo.store.DB().Exec(`UPDATE device_executions SET report_values_json='{"Result":null,"Count":0,"OK":false}',report_sequence=1,report_updated_at=created_at WHERE id=?`, a.Devices[1].DeviceExecutionID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page, err := s.Reports(t.Context(), q); err != nil || page.Devices[0].Report == nil || *page.NextAfterOrdinal != 0 {
+		t.Fatal(err)
+	}
+	q.AfterOrdinal = 0
+	if _, err := s.Reports(t.Context(), q); !errors.Is(err, xerror.ErrExecutionPersistence) {
+		t.Fatal("corrupt selected report accepted", err)
+	}
+	q.AfterOrdinal = -1
+	done := make(chan error, 1)
+	go func() {
+		for i := range 20 {
+			status := constants.ExecutionRunning
+			count := 0
+			if i%2 == 0 {
+				status = constants.ExecutionPaused
+				count = 1
+			}
+			err := repo.WithWriteTx(t.Context(), func(tx Tx) error {
+				if _, err := tx.ExecContext(t.Context(), "UPDATE run_groups SET status=? WHERE id=?", status, a.RunGroupID); err != nil {
+					return err
+				}
+				_, err := tx.ExecContext(t.Context(), "UPDATE device_executions SET status=?,report_values_json=? WHERE id=?", status, fmt.Sprintf(`{"Result":"PRIVATE Việt 📷","Count":%d,"OK":false}`, count), a.Devices[0].DeviceExecutionID)
+				return err
+			})
+			if err != nil {
+				done <- err
+				return
+			}
+		}
+		done <- nil
+	}()
+	for range 20 {
+		page, err := s.Reports(t.Context(), q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var values struct{ Count int }
+		if err := json.Unmarshal(page.Devices[0].Report.Values, &values); err != nil {
+			t.Fatal(err)
+		}
+		want := 0
+		if page.Status == constants.ExecutionPaused {
+			want = 1
+		}
+		if page.Status != page.Devices[0].Status || values.Count != want {
+			t.Fatal("torn report page", page.Status, values)
+		}
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+}
 
 func reportCheckpointFixture(t *testing.T) (*ExecutionRepository, *services.CheckpointService, execution.Admission) {
 	t.Helper()
@@ -199,6 +328,10 @@ func TestDeviceReportReplacementDurabilityAndPrivacy(t *testing.T) {
 	after := storedReport(t, repo, next.AttemptRef)
 	if after.Report.Sequence != current.Report.Sequence || !bytes.Equal(after.Report.Values, current.Report.Values) {
 		t.Fatal("reopen/pruning lost report")
+	}
+	public, err := services.NewReportService(repo).Reports(t.Context(), execution.ReportQuery{RunGroupID: a.RunGroupID, Kind: constants.ExecutionKindDevelopment, AfterOrdinal: -1, Limit: 20})
+	if err != nil || public.Status != constants.ExecutionCancelled || len(public.Devices) != 2 || public.Devices[0].Report == nil || !bytes.Equal(public.Devices[0].Report.Values, current.Report.Values) {
+		t.Fatal("historical report read after cancellation/prune/reopen", err)
 	}
 	if err := repo.store.DB().QueryRow(`SELECT count(*) FROM device_executions WHERE report_values_json IS NOT NULL`).Scan(&count); err != nil || count != 2 {
 		t.Fatal("report history grew", count, err)
@@ -453,5 +586,9 @@ func TestReportRollbackRetainsPreviousSnapshot(t *testing.T) {
 	after := storedReport(t, repo, first.AttemptRef)
 	if after.Report.Sequence != before.Report.Sequence || after.Report.UpdatedAt != before.Report.UpdatedAt || !bytes.Equal(after.Report.Values, before.Report.Values) {
 		t.Fatal("rollback lost previous report")
+	}
+	page, err := services.NewReportService(repo).Reports(t.Context(), execution.ReportQuery{RunGroupID: a.RunGroupID, Kind: constants.ExecutionKindDevelopment, AfterOrdinal: -1, Limit: 1})
+	if err != nil || page.Devices[0].Report == nil || !bytes.Equal(page.Devices[0].Report.Values, before.Report.Values) {
+		t.Fatal("report read exposed rolled-back replacement", err)
 	}
 }

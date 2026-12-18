@@ -19,6 +19,7 @@ import (
 
 	attemptapi "github.com/A2MaTex/a2matex-runtime/internal/api/attempts"
 	eventapi "github.com/A2MaTex/a2matex-runtime/internal/api/events"
+	reportapi "github.com/A2MaTex/a2matex-runtime/internal/api/reports"
 	"github.com/A2MaTex/a2matex-runtime/internal/api/runs"
 	"github.com/A2MaTex/a2matex-runtime/internal/api/workflowvalidation"
 	"github.com/A2MaTex/a2matex-runtime/internal/auth"
@@ -32,6 +33,7 @@ import (
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/delay"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/end"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/registry"
+	"github.com/A2MaTex/a2matex-runtime/internal/handlers/savereport"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/setvariable"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/start"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/switcher"
@@ -276,7 +278,7 @@ func startStore(t *testing.T, tapHandlers ...registry.Handler) *startFixture {
 	if len(tapHandlers) > 0 {
 		tapRun = tapHandlers[0]
 	}
-	handlers, err := registry.New(catalog, []registry.Registration{{Type: "flow.start", RuntimeHandler: "flow.start", Run: start.Invoke}, {Type: "flow.delay", RuntimeHandler: "flow.delay", Run: delayRun}, {Type: "flow.end", RuntimeHandler: "flow.end", Run: end.Invoke}, {Type: constants.SwitchNodeType, RuntimeHandler: constants.SwitchNodeType, Run: switcher.Invoke}, {Type: constants.SetVariableNodeType, RuntimeHandler: constants.SetVariableNodeType, Run: setvariable.Invoke}, {Type: "android.tap", RuntimeHandler: "android.tap", Run: tapRun}})
+	handlers, err := registry.New(catalog, []registry.Registration{{Type: "flow.start", RuntimeHandler: "flow.start", Run: start.Invoke}, {Type: "flow.delay", RuntimeHandler: "flow.delay", Run: delayRun}, {Type: "flow.end", RuntimeHandler: "flow.end", Run: end.Invoke}, {Type: constants.SwitchNodeType, RuntimeHandler: constants.SwitchNodeType, Run: switcher.Invoke}, {Type: constants.SetVariableNodeType, RuntimeHandler: constants.SetVariableNodeType, Run: setvariable.Invoke}, {Type: "android.tap", RuntimeHandler: "android.tap", Run: tapRun}, {Type: constants.SaveReportNodeType, RuntimeHandler: constants.SaveReportNodeType, Run: savereport.Invoke}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -310,7 +312,7 @@ func startStore(t *testing.T, tapHandlers ...registry.Handler) *startFixture {
 	}
 	f.token = session.ConnectionToken()
 	f.router = newRouter(buildinfo.Current(), session, workflowvalidation.NewHandler(validationservice.New(catalog)), nil,
-		runs.NewHandler(f.repo, starter, f.lifetime), attemptapi.NewHandler(f.repo), nil, eventapi.NewHandler(eventdelivery.New(f.repo), slog.New(slog.NewJSONHandler(&f.logs, nil))), handlers.SupportedNodes(), slog.New(slog.NewJSONHandler(&f.logs, nil)), nil, nil, nil)
+		runs.NewHandler(f.repo, starter, f.lifetime), attemptapi.NewHandler(f.repo), nil, eventapi.NewHandler(eventdelivery.New(f.repo), slog.New(slog.NewJSONHandler(&f.logs, nil))), handlers.SupportedNodes(), slog.New(slog.NewJSONHandler(&f.logs, nil)), nil, nil, nil, reportapi.NewHandler(services.NewReportService(f.repo)))
 	raw, err := os.ReadFile("../execution/runner/testdata/workflow.json")
 	if err != nil {
 		t.Fatal(err)

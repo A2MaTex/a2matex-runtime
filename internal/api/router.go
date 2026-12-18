@@ -15,6 +15,7 @@ import (
 	"github.com/A2MaTex/a2matex-runtime/internal/api/productpackages"
 	"github.com/A2MaTex/a2matex-runtime/internal/api/productruns"
 	"github.com/A2MaTex/a2matex-runtime/internal/api/productsessions"
+	"github.com/A2MaTex/a2matex-runtime/internal/api/reports"
 	"github.com/A2MaTex/a2matex-runtime/internal/api/runs"
 	"github.com/A2MaTex/a2matex-runtime/internal/api/workflowvalidation"
 	"github.com/A2MaTex/a2matex-runtime/internal/buildinfo"
@@ -37,10 +38,11 @@ func NewHandler(
 	productPackages *productpackages.Handler,
 	productSessions *productsessions.Handler,
 	productRuns *productruns.Handler,
+	reportReads *reports.Handler,
 ) http.Handler {
 	gin.SetMode(gin.ReleaseMode)
 
-	return newRouter(info, verifier, workflowValidation, deviceInventory, runSnapshots, attemptHistory, artifactDownloads, eventStream, handlers.SupportedNodes(), logger, productPackages, productSessions, productRuns)
+	return newRouter(info, verifier, workflowValidation, deviceInventory, runSnapshots, attemptHistory, artifactDownloads, eventStream, handlers.SupportedNodes(), logger, productPackages, productSessions, productRuns, reportReads)
 }
 
 func newRouter(
@@ -57,6 +59,7 @@ func newRouter(
 	productPackages *productpackages.Handler,
 	productSessions *productsessions.Handler,
 	productRuns *productruns.Handler,
+	reportReads *reports.Handler,
 ) *gin.Engine {
 	router := gin.New()
 	router.RedirectTrailingSlash = false
@@ -79,6 +82,7 @@ func newRouter(
 		v1.POST("/runs", runSnapshots.Start)
 		v1.GET("/runs/active", runSnapshots.Active)
 		v1.GET("/runs/:runGroupId", runSnapshots.ByID)
+		v1.GET("/runs/:runGroupId/reports", reportReads.Development)
 		v1.POST("/runs/:runGroupId/actions", runSnapshots.Action)
 		v1.GET("/device-executions/:deviceExecutionId/attempts", attemptHistory.ByDeviceExecution)
 		v1.GET("/artifacts/:artifactId", artifactDownloads.ByID)
@@ -89,6 +93,7 @@ func newRouter(
 		v1.POST("/product-runs", productRuns.Start)
 		v1.GET("/product-runs/active", productRuns.Active)
 		v1.GET("/product-runs/:runGroupId", productRuns.ByID)
+		v1.GET("/product-runs/:runGroupId/reports", reportReads.Product)
 		v1.GET("/product-runs/:runGroupId/authorization", productRuns.Authorization)
 		v1.POST("/product-runs/:runGroupId/actions", productRuns.Action)
 		v1.POST("/product-runs/:runGroupId/authorization/renew", productRuns.Renew)

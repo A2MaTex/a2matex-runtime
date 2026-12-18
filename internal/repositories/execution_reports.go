@@ -9,6 +9,62 @@ import (
 	xerror "github.com/A2MaTex/a2matex-runtime/pkg/x-error"
 )
 
+// ReadReportPage releases its read transaction before callers validate or encode JSON.
+func (s *ExecutionRepository) ReadReportPage(ctx context.Context, query execution.ReportQuery) (execution.StoredReportPage, error) {
+	if !query.Valid() {
+		return execution.StoredReportPage{}, xerror.ErrExecutionInvalidInput
+	}
+	page := execution.StoredReportPage{Devices: make([]execution.StoredDeviceReport, 0, query.Limit)}
+	err := s.withReadTx(ctx, func(tx Tx) error {
+		var schema sql.NullString
+		err := tx.QueryRowContext(ctx, `SELECT status,report_schema_json FROM run_groups WHERE id=? AND execution_kind=?`, query.RunGroupID, query.Kind).Scan(&page.Status, &schema)
+		if errors.Is(err, sql.ErrNoRows) {
+			return xerror.ErrExecutionNotFound
+		}
+		if err != nil {
+			return storageError(ctx, "read_report_group", err)
+		}
+		if schema.Valid {
+			page.Schema = []byte(schema.String)
+		}
+		const devices = `SELECT id,adb_serial,status,admission_ordinal,created_at,report_values_json,report_sequence,report_updated_at
+			FROM device_executions WHERE run_group_id=? AND admission_ordinal>? ORDER BY admission_ordinal LIMIT ?`
+		rows, err := tx.QueryContext(ctx, devices, query.RunGroupID, query.AfterOrdinal, query.Limit+1)
+		if err != nil {
+			return storageError(ctx, "read_report_page", err)
+		}
+		defer rows.Close()
+		for rows.Next() {
+			if len(page.Devices) == query.Limit {
+				next := page.Devices[len(page.Devices)-1].Ordinal
+				page.NextAfterOrdinal = &next
+				break
+			}
+			var device execution.StoredDeviceReport
+			var values sql.NullString
+			var sequence, updated sql.NullInt64
+			if err := rows.Scan(&device.ID, &device.ADBSerial, &device.Status, &device.Ordinal, &device.CreatedAt, &values, &sequence, &updated); err != nil {
+				return storageError(ctx, "decode_report_device", err)
+			}
+			if values.Valid != sequence.Valid || values.Valid != updated.Valid {
+				return xerror.WithOperation("read_report_page", xerror.ErrExecutionPersistence)
+			}
+			if values.Valid {
+				device.Report = &execution.DeviceReport{Values: []byte(values.String), Sequence: sequence.Int64, UpdatedAt: updated.Int64}
+			}
+			page.Devices = append(page.Devices, device)
+		}
+		if err := rows.Err(); err != nil {
+			return storageError(ctx, "read_report_page", err)
+		}
+		return nil
+	})
+	if err != nil {
+		return execution.StoredReportPage{}, err
+	}
+	return page, nil
+}
+
 // ReportState performs structural scanning only; services validate the stored contract.
 func (tx Tx) ReportState(ctx context.Context, ref execution.AttemptRef) (execution.ReportState, error) {
 	const query = `SELECT g.report_schema_json, d.report_values_json, d.report_sequence, d.report_updated_at
