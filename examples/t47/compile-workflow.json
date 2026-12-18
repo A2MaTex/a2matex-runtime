@@ -1,0 +1,208 @@
+{
+  "editorGraph": {
+    "schemaVersion": 1,
+    "entryNodeId": "start",
+    "nodes": [
+      {
+        "id": "start",
+        "type": "flow.start",
+        "config": {},
+        "bindings": {},
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 0,
+          "y": 0
+        }
+      },
+      {
+        "id": "delay",
+        "type": "flow.delay",
+        "config": {},
+        "bindings": {
+          "durationMs": {
+            "kind": "WORKFLOW_INPUT",
+            "inputName": "duration"
+          }
+        },
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 220,
+          "y": 0
+        }
+      },
+      {
+        "id": "set-flow",
+        "type": "flow.set_variable",
+        "config": {
+          "scope": "FLOW",
+          "name": "label"
+        },
+        "bindings": {
+          "value": {
+            "kind": "WORKFLOW_INPUT",
+            "inputName": "productName"
+          }
+        },
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 440,
+          "y": 0
+        }
+      },
+      {
+        "id": "set-shared",
+        "type": "flow.set_variable",
+        "config": {
+          "scope": "RUN_GROUP",
+          "name": "ready"
+        },
+        "bindings": {
+          "value": {
+            "kind": "LITERAL",
+            "value": true
+          }
+        },
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 660,
+          "y": 0
+        }
+      },
+      {
+        "id": "save",
+        "type": "flow.save_report",
+        "config": {
+          "fields": [
+            {
+              "name": "Label",
+              "type": "string",
+              "inputKey": "value1"
+            },
+            {
+              "name": "Product",
+              "type": "string",
+              "inputKey": "value2"
+            },
+            {
+              "name": "Duration",
+              "type": "number",
+              "inputKey": "value3"
+            },
+            {
+              "name": "Flow label",
+              "type": "string",
+              "inputKey": "value4"
+            },
+            {
+              "name": "Shared ready",
+              "type": "boolean",
+              "inputKey": "value5"
+            },
+            {
+              "name": "Passed",
+              "type": "boolean",
+              "inputKey": "value6"
+            }
+          ]
+        },
+        "bindings": {
+          "value1": {
+            "kind": "LITERAL",
+            "value": "Report demo"
+          },
+          "value2": {
+            "kind": "WORKFLOW_INPUT",
+            "inputName": "productName"
+          },
+          "value3": {
+            "kind": "NODE_OUTPUT",
+            "nodeId": "delay",
+            "field": "durationMs"
+          },
+          "value4": {
+            "kind": "FLOW_VARIABLE",
+            "name": "label"
+          },
+          "value5": {
+            "kind": "GLOBAL_VARIABLE",
+            "name": "ready"
+          },
+          "value6": {
+            "kind": "WORKFLOW_INPUT",
+            "inputName": "passed"
+          }
+        },
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 880,
+          "y": 0
+        }
+      },
+      {
+        "id": "end",
+        "type": "flow.end",
+        "config": {},
+        "bindings": {},
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 1100,
+          "y": 0
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e1",
+        "sourceNodeId": "start",
+        "sourcePort": "success",
+        "targetNodeId": "delay"
+      },
+      {
+        "id": "e2",
+        "sourceNodeId": "delay",
+        "sourcePort": "success",
+        "targetNodeId": "set-flow"
+      },
+      {
+        "id": "e3",
+        "sourceNodeId": "set-flow",
+        "sourcePort": "success",
+        "targetNodeId": "set-shared"
+      },
+      {
+        "id": "e4",
+        "sourceNodeId": "set-shared",
+        "sourcePort": "success",
+        "targetNodeId": "save"
+      },
+      {
+        "id": "e5",
+        "sourceNodeId": "save",
+        "sourcePort": "success",
+        "targetNodeId": "end"
+      }
+    ]
+  },
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "productName": {
+        "type": "string"
+      },
+      "duration": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 1000
+      },
+      "passed": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "productName",
+      "duration",
+      "passed"
+    ],
+    "additionalProperties": false
+  }
+}

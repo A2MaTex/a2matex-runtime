@@ -12,6 +12,7 @@ import (
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/longpress"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/readtext"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/registry"
+	"github.com/A2MaTex/a2matex-runtime/internal/handlers/savereport"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/screenshot"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/setvariable"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/start"
@@ -27,6 +28,7 @@ func newHandlerRegistry(catalog *nodecontract.Registry, dispatcher *adb.Dispatch
 	keyEvents := keyevent.NewKeyEvents(dispatcher)
 	return registry.New(catalog, []registry.Registration{
 		{Type: constants.CallAPINodeType, RuntimeHandler: constants.CallAPINodeType, Run: callapi.Invoke},
+		{Type: constants.SaveReportNodeType, RuntimeHandler: constants.SaveReportNodeType, Run: savereport.Invoke},
 		{Type: "flow.start", RuntimeHandler: "flow.start", Run: start.Invoke},
 		{Type: "flow.set_variable", RuntimeHandler: "flow.set_variable", Run: setvariable.Invoke},
 		{Type: "flow.switch", RuntimeHandler: "flow.switch", Run: switcher.Invoke},

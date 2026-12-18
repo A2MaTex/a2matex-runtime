@@ -1,0 +1,12 @@
+[
+  {
+    "productName": "Sách tiếng Việt 📚",
+    "duration": 0,
+    "passed": false
+  },
+  {
+    "productName": "Second device",
+    "duration": 1,
+    "passed": true
+  }
+]

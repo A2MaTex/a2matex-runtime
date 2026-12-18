@@ -13,11 +13,13 @@ import (
 	"github.com/A2MaTex/a2matex-runtime/internal/execution"
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/bindings"
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/ir"
+	"github.com/A2MaTex/a2matex-runtime/internal/execution/report"
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/retry"
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/routing"
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/variables"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/end"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/registry"
+	"github.com/A2MaTex/a2matex-runtime/internal/handlers/savereport"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/switcher"
 	"github.com/A2MaTex/a2matex-runtime/internal/platform/sqlitestore"
 	"github.com/A2MaTex/a2matex-runtime/internal/repositories"
@@ -42,7 +44,18 @@ func storeFixture(t *testing.T, r Request) (*repositories.ExecutionRepository, *
 		}
 	})
 	repo := repositories.NewExecutionRepository(store)
-	_, err := repo.Admit(t.Context(), execution.Admission{RequestID: uuid.NewString(), RunGroupID: r.Ref.RunGroupID, Now: time.Now().Add(-time.Second),
+	var schema json.RawMessage
+	if r.Node.Type == constants.SaveReportNodeType {
+		config, issues, err := report.DecodeConfig(t.Context(), r.Node.Config)
+		if err != nil || len(issues) != 0 {
+			t.Fatal(issues, err)
+		}
+		schema, err = json.Marshal(config.Columns())
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, err := repo.Admit(t.Context(), execution.Admission{RequestID: uuid.NewString(), RunGroupID: r.Ref.RunGroupID, Now: time.Now().Add(-time.Second), ReportSchema: schema,
 		Devices: []execution.AdmissionDevice{{DeviceExecutionID: r.Ref.DeviceExecutionID, ADBSerial: r.ADBSerial, EntryNodeID: r.Node.ID}}})
 	if err != nil {
 		t.Fatal(err)
@@ -54,6 +67,119 @@ func storeFixture(t *testing.T, r Request) (*repositories.ExecutionRepository, *
 		}
 	})
 	return repo, checkpoints, store
+}
+
+func reportRequest() Request {
+	r := requestFor(constants.SaveReportNodeType)
+	r.Node.Config = ir.Object{"fields": json.RawMessage(`[{"name":"Result","type":"string","inputKey":"v"}]`)}
+	r.Node.Inputs = ir.Object{"v": json.RawMessage(`{"source":"LITERAL","value":"PRIVATE saved"}`)}
+	return r
+}
+
+func TestReportFinalOutcomePreservesConfirmedValues(t *testing.T) {
+	for _, mode := range []string{"missing output", "missing variable", "wrong type", "oversize", "cancel", "timeout"} {
+		for _, policy := range []string{constants.ErrorPolicyStop, constants.ErrorPolicyErrorBranch} {
+			t.Run(mode+"/"+policy, func(t *testing.T) {
+				r := reportRequest()
+				repo, cp, store := storeFixture(t, r)
+				got, err := coordinator(t, dependencies(t, r, savereport.Invoke, cp)).Run(t.Context(), r)
+				if err != nil || !got.Finished || got.Outcome.Status != constants.ExecutionSucceeded {
+					t.Fatal(got, err)
+				}
+				bridge := execution.AttemptRef{RunGroupID: r.Ref.RunGroupID, DeviceExecutionID: r.Ref.DeviceExecutionID, NodeID: "end", AttemptID: uuid.NewString()}
+				if _, err := cp.BeginAttempt(t.Context(), execution.BeginAttemptRequest{AttemptRef: bridge, ExpectedDeviceStatus: constants.ExecutionRunning, ExpectedSequence: 1, AttemptNumber: 1, MaxAttempts: 1, Now: time.Now()}); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := cp.FinishAttempt(t.Context(), execution.FinishAttemptRequest{AttemptRef: bridge, NodeType: constants.SwitchNodeType, Status: constants.ExecutionSucceeded, Output: json.RawMessage(`{}`), NextNodeID: r.Node.ID, Now: time.Now()}); err != nil {
+					t.Fatal(err)
+				}
+				r.Ref.AttemptID = uuid.NewString()
+				r.ExpectedSequence = 2
+				r.ExpectedDeviceStatus = constants.ExecutionRunning
+				r.Node.ErrorPolicy = policy
+				cancelled := false
+				r.Control = func() Control { return Control{GroupCancellation: cancelled} }
+				switch mode {
+				case "missing output":
+					r.Node.Inputs["v"] = json.RawMessage(`{"source":"NODE_OUTPUT","nodeId":"producer","field":"text"}`)
+				case "missing variable":
+					r.Node.Inputs["v"] = json.RawMessage(`{"source":"FLOW_VARIABLE","name":"missing"}`)
+					r.Values.Variables = bindings.VariableView{RunGroupID: r.Ref.RunGroupID, DeviceExecutionID: r.Ref.DeviceExecutionID, Lookup: func(context.Context, constants.VariableScope, string) (json.RawMessage, bool, error) {
+						return nil, false, nil
+					}}
+				case "wrong type":
+					r.Node.Inputs["v"] = json.RawMessage(`{"source":"LITERAL","value":false}`)
+				case "oversize":
+					raw, _ := json.Marshal(map[string]any{"source": "LITERAL", "value": strings.Repeat("x", constants.ReportMaxBytes)})
+					r.Node.Inputs["v"] = raw
+				case "timeout":
+					r.Node.TimeoutMS = 1
+				}
+				calls := 0
+				handler := func(ctx context.Context, call registry.Invocation) (map[string]any, error) {
+					calls++
+					out, err := savereport.Invoke(ctx, call)
+					if mode == "cancel" {
+						cancelled = true
+					}
+					if mode == "timeout" {
+						<-ctx.Done()
+					}
+					return out, err
+				}
+				got, err = coordinator(t, dependencies(t, r, handler, cp)).Run(t.Context(), r)
+				if err != nil || !got.Finished || got.Outcome.Status == constants.ExecutionSucceeded || got.Retry != nil {
+					t.Fatal(got, err)
+				}
+				if mode != "cancel" && ((policy == constants.ErrorPolicyErrorBranch && got.NextNodeID != "end") || (policy == constants.ErrorPolicyStop && got.NextNodeID != "")) {
+					t.Fatal("error route", got)
+				}
+				var raw []byte
+				var sequence int64
+				if err := store.DB().QueryRowContext(t.Context(), "SELECT report_values_json,report_sequence FROM device_executions WHERE id=?", r.Ref.DeviceExecutionID).Scan(&raw, &sequence); err != nil {
+					t.Fatal(err)
+				}
+				if string(raw) != `{"Result":"PRIVATE saved"}` || sequence != 1 {
+					t.Fatal("failed save replaced confirmed report")
+				}
+				if got.Outcome.Output != nil || len(storedAttempts(t, repo, r)) != 3 || calls > 1 {
+					t.Fatal("failed visit retained output or redispatched")
+				}
+			})
+		}
+	}
+}
+
+func TestReportUncertainFinishDoesNotRedispatch(t *testing.T) {
+	for _, commit := range []bool{false, true} {
+		t.Run(map[bool]string{false: "rollback", true: "committed"}[commit], func(t *testing.T) {
+			r := reportRequest()
+			repo, _, store := storeFixture(t, r)
+			uncertain := &uncertainRepository{ExecutionRepository: repo, at: 2, commit: commit}
+			cp := services.NewCheckpointService(uncertain, nil)
+			t.Cleanup(func() { _ = cp.Shutdown(context.Background()) })
+			calls := 0
+			handler := func(ctx context.Context, call registry.Invocation) (map[string]any, error) {
+				calls++
+				return savereport.Invoke(ctx, call)
+			}
+			got, err := coordinator(t, dependencies(t, r, handler, cp)).Run(t.Context(), r)
+			if calls != 1 || uncertain.writes != 2 || uncertain.readbacks != 1 {
+				t.Fatal("report dispatch/read-back count", calls, uncertain)
+			}
+			if commit {
+				if err != nil || !got.Finished || got.NextNodeID != "end" {
+					t.Fatal(got, err)
+				}
+			} else if err == nil || got.Finished || got.NextNodeID != "" {
+				t.Fatal("unconfirmed continuation", got, err)
+			}
+			var saved int
+			if err := store.DB().QueryRowContext(t.Context(), "SELECT count(*) FROM device_executions WHERE report_values_json IS NOT NULL").Scan(&saved); err != nil || saved != map[bool]int{false: 0, true: 1}[commit] {
+				t.Fatal(saved, err)
+			}
+		})
+	}
 }
 
 func httpRequest() Request {
@@ -818,6 +944,11 @@ func (r *uncertainRepository) WithCheckpointTx(ctx context.Context, operation fu
 func (r *uncertainRepository) ReadCheckpoint(ctx context.Context, ref execution.AttemptRef) (execution.CheckpointState, int64, error) {
 	r.readbacks++
 	return r.ExecutionRepository.ReadCheckpoint(ctx, ref)
+}
+
+func (r *uncertainRepository) ReadReportCheckpoint(ctx context.Context, ref execution.AttemptRef) (execution.CheckpointState, int64, error) {
+	r.readbacks++
+	return r.ExecutionRepository.ReadReportCheckpoint(ctx, ref)
 }
 
 func TestSQLiteUncertainCommitReadback(t *testing.T) {

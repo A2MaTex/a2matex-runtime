@@ -21,6 +21,11 @@ func (c *Coordinator) completion(ctx context.Context, request Request, observati
 	var checked json.RawMessage
 	if stageError == nil && observation.HandlerError == nil && observation.AttemptError == nil && observation.ParentError == nil {
 		checked, stageError = c.dependencies.Outputs.ValidateNode(ctx, request.Node, observation.Output)
+		if stageError == nil && request.Node.Type == constants.SaveReportNodeType && observation.Report == nil {
+			stageError = xerror.WithOperation("stage_report_values", xerror.CommandError{
+				Code: constants.InternalError, Message: "Save Report staging contract is invalid",
+			})
+		}
 	}
 	persisted := checked
 	if request.Node.Type == constants.CallAPINodeType {
@@ -75,6 +80,10 @@ func (c *Coordinator) completion(ctx context.Context, request Request, observati
 	finish := execution.FinishAttemptRequest{AttemptRef: request.Ref, NodeType: request.Node.Type,
 		Status: outcome.Status, Output: outcome.Output, NextNodeID: next, Retry: decision,
 		GroupCancellation: control.GroupCancellation, Now: now, ShutdownDeadline: control.ShutdownDeadline}
+	if request.Node.Type == constants.SaveReportNodeType && outcome.Status == constants.ExecutionSucceeded &&
+		decision == nil && !control.GroupCancellation {
+		finish.Report = observation.Report
+	}
 	if request.Node.Type == constants.CallAPINodeType {
 		if outcome.Status == constants.ExecutionSucceeded {
 			finish.Output = persisted

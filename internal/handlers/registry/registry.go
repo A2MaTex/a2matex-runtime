@@ -19,6 +19,10 @@ type Invocation struct {
 	Inputs    map[string]json.RawMessage
 	// StageScreenshot is supplied by the runner for the active Screenshot attempt.
 	StageScreenshot func(context.Context, []byte) (string, error)
+	// StageReport transfers one complete report during the synchronous invocation.
+	// Only Save Report receives it; the invoker owns and copies the private stage.
+	// Handlers must not retain it or call it from another goroutine.
+	StageReport func(context.Context, json.RawMessage) error
 	// ResolveInput and SelectPort are synchronous, attempt-scoped Switch capabilities.
 	// Handlers must not retain these callbacks or call them from another goroutine.
 	ResolveInput func(context.Context, string) (json.RawMessage, error)
