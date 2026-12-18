@@ -2,7 +2,9 @@
 package invocation
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"time"
 
 	"github.com/A2MaTex/a2matex-runtime/internal/execution"
@@ -22,6 +24,7 @@ type Observation struct {
 	AttemptError error
 	ParentError  error
 	HTTPSummary  *execution.HTTPAttemptSummary
+	Report       *execution.ReportWrite `json:"-"`
 }
 
 type Invoker struct {
@@ -96,6 +99,25 @@ func (i *Invoker) Invoke(ctx context.Context, node ir.Node, call registry.Invoca
 	var httpSummary *execution.HTTPAttemptSummary
 	var httpError error
 	closed := false
+	var report *execution.ReportWrite
+	var reportError error
+	call.StageReport = nil
+	if node.Type == constants.SaveReportNodeType {
+		call.StageReport = func(callbackCtx context.Context, values json.RawMessage) error {
+			if closed || report != nil || reportError != nil || len(values) == 0 || len(values) > constants.ReportMaxBytes {
+				reportError = reportStageError()
+				return reportError
+			}
+			for _, checkedCtx := range []context.Context{ctx, attemptCtx, callbackCtx} {
+				if err := contextError(checkedCtx); err != nil {
+					reportError = xerror.WithOperation("stage_report_values", err)
+					return reportError
+				}
+			}
+			report = &execution.ReportWrite{Values: bytes.Clone(values)}
+			return nil
+		}
+	}
 	call.ObserveHTTP = nil
 	if node.Type != constants.CallAPINodeType {
 		call.AcquireHTTPArtifacts, call.SendHTTP = nil, nil
@@ -113,6 +135,13 @@ func (i *Invoker) Invoke(ctx context.Context, node ir.Node, call registry.Invoca
 	}
 	output, handlerError := run(attemptCtx, call)
 	closed = true
+	if node.Type == constants.SaveReportNodeType && report == nil && handlerError == nil &&
+		contextError(attemptCtx) == nil && contextError(ctx) == nil && reportError == nil {
+		reportError = reportStageError()
+	}
+	if reportError != nil {
+		handlerError = reportError
+	}
 	if node.Type == constants.CallAPINodeType && httpSummary == nil {
 		httpSummary = &execution.HTTPAttemptSummary{RemoteOutcome: constants.CallAPIRemoteUnknown}
 		httpError = &xerror.OperationError{Operation: operation, Detail: "invocation_http_evidence_missing", Err: xerror.ErrInvocationInvalid}
@@ -135,8 +164,15 @@ func (i *Invoker) Invoke(ctx context.Context, node ir.Node, call registry.Invoca
 	if observation.HandlerError == nil && observation.AttemptError == nil && observation.ParentError == nil {
 		observation.Output = output
 		observation.SelectedPort = selected
+		observation.Report = report
 	}
 	return observation, nil
+}
+
+func reportStageError() error {
+	return xerror.WithOperation("stage_report_values", xerror.CommandError{
+		Code: constants.InternalError, Message: "Save Report staging contract is invalid",
+	})
 }
 
 func contextError(ctx context.Context) error {

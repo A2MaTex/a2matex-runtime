@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -16,12 +17,90 @@ import (
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/ir"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/delay"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/registry"
+	"github.com/A2MaTex/a2matex-runtime/internal/handlers/savereport"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/switcher"
 	"github.com/A2MaTex/a2matex-runtime/internal/validation"
 	"github.com/A2MaTex/a2matex-runtime/internal/validation/nodecontract"
 	"github.com/A2MaTex/a2matex-runtime/pkg/constants"
 	xerror "github.com/A2MaTex/a2matex-runtime/pkg/x-error"
 )
+
+func TestReportStageOwnershipAndLifecycle(t *testing.T) {
+	for _, mode := range []string{"success", "missing", "duplicate", "empty", "failure", "cancel", "timeout", "callback cancel"} {
+		t.Run(mode, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				var retained func(context.Context, json.RawMessage) error
+				i := invoker(t, constants.SaveReportNodeType, func(attempt context.Context, call registry.Invocation) (map[string]any, error) {
+					retained = call.StageReport
+					if mode == "missing" {
+						return map[string]any{}, nil
+					}
+					value := json.RawMessage(`{"Result":"PRIVATE"}`)
+					if mode == "empty" {
+						value = nil
+					}
+					stageCtx := attempt
+					if mode == "callback cancel" {
+						var stop context.CancelFunc
+						stageCtx, stop = context.WithCancel(attempt)
+						stop()
+					}
+					_ = call.StageReport(stageCtx, value)
+					if len(value) > 0 {
+						value[0] = 'x'
+					}
+					if mode == "duplicate" {
+						_ = call.StageReport(attempt, json.RawMessage(`{}`))
+					}
+					if mode == "cancel" {
+						cancel()
+					}
+					if mode == "timeout" {
+						<-attempt.Done()
+					}
+					if mode == "failure" {
+						return nil, errors.New("controlled failure")
+					}
+					return map[string]any{}, nil
+				})
+				got, err := i.Invoke(ctx, node(constants.SaveReportNodeType, 1), registry.Invocation{StageReport: func(context.Context, json.RawMessage) error { t.Fatal("caller stage used"); return nil }})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if mode == "success" {
+					if got.Report == nil || string(got.Report.Values) != `{"Result":"PRIVATE"}` || got.Output == nil || got.HandlerError != nil {
+						t.Fatal("stage lost or aliased")
+					}
+				} else if got.Report != nil || got.Output != nil || (got.HandlerError == nil && got.AttemptError == nil && got.ParentError == nil) {
+					t.Fatal("invalid stage exposed", mode)
+				}
+				wire, err := json.Marshal(got)
+				if err != nil || strings.Contains(string(wire), "PRIVATE") {
+					t.Fatal("report leaked through JSON", err)
+				}
+				if retained(t.Context(), json.RawMessage(`{}`)) == nil {
+					t.Fatal("closed stage accepted")
+				}
+			})
+		})
+	}
+	ordinary := invoker(t, "flow.start", func(_ context.Context, call registry.Invocation) (map[string]any, error) {
+		if call.StageReport != nil {
+			t.Fatal("ordinary node received report authority")
+		}
+		return map[string]any{}, nil
+	})
+	if _, err := ordinary.Invoke(t.Context(), node("flow.start", 1000), registry.Invocation{StageReport: func(context.Context, json.RawMessage) error { t.Fatal("caller"); return nil }}); err != nil {
+		t.Fatal(err)
+	}
+	i := invoker(t, constants.SaveReportNodeType, savereport.Invoke)
+	got, err := i.Invoke(t.Context(), node(constants.SaveReportNodeType, 1000), registry.Invocation{Config: map[string]json.RawMessage{"fields": json.RawMessage(`[{"name":"Result","type":"string","inputKey":"v"}]`)}, Inputs: map[string]json.RawMessage{"v": json.RawMessage(`"PRIVATE"`)}})
+	if err != nil || got.HandlerError != nil || got.Report == nil || len(got.Output) != 0 {
+		t.Fatal(got, err)
+	}
+}
 
 func TestHTTPObservationOwnershipAndLifecycle(t *testing.T) {
 	for _, scenario := range []string{"success", "failure", "duplicate", "invalid", "missing", "cancel", "timeout"} {

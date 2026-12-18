@@ -45,6 +45,7 @@ func TestBuiltInHandlers(t *testing.T) {
 		{Type: "android.tap", RuntimeHandler: "android.tap"},
 		{Type: "flow.delay", RuntimeHandler: "flow.delay"},
 		{Type: "flow.end", RuntimeHandler: "flow.end"},
+		{Type: constants.SaveReportNodeType, RuntimeHandler: constants.SaveReportNodeType},
 		{Type: "flow.set_variable", RuntimeHandler: "flow.set_variable"},
 		{Type: "flow.start", RuntimeHandler: "flow.start"},
 		{Type: "flow.switch", RuntimeHandler: "flow.switch"},
@@ -53,8 +54,8 @@ func TestBuiltInHandlers(t *testing.T) {
 	if got := handlers.SupportedNodes(); !reflect.DeepEqual(got, wantSupported) {
 		t.Fatalf("supported nodes = %v, want %v", got, wantSupported)
 	}
-	if _, enabled := handlers.Lookup(constants.SaveReportNodeType, constants.SaveReportNodeType); enabled {
-		t.Fatal("Save Report advertised before T47")
+	if _, enabled := handlers.Lookup(constants.SaveReportNodeType, constants.SaveReportNodeType); !enabled {
+		t.Fatal("Save Report handler is unavailable")
 	}
 	for _, nodeType := range []string{"flow.delay", "flow.end", "flow.start"} {
 		t.Run(nodeType, func(t *testing.T) {

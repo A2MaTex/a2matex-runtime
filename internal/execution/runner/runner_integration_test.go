@@ -24,6 +24,7 @@ import (
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/callapi"
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/invocation"
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/ir"
+	"github.com/A2MaTex/a2matex-runtime/internal/execution/report"
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/variables"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/delay"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/end"
@@ -79,6 +80,9 @@ func initializeIntegration(t *testing.T, doc *ir.Document, inputs []string, hand
 		devices[i] = execution.AdmissionDevice{DeviceExecutionID: id, ADBSerial: serial, EntryNodeID: doc.EntryNodeID}
 		bySerial[serial] = id
 		rawInputs[i] = json.RawMessage(`{"duration":` + value + `}`)
+		if strings.HasPrefix(value, "{") {
+			rawInputs[i] = json.RawMessage(value)
+		}
 	}
 	if handler == nil {
 		handler = delay.Invoke
@@ -140,7 +144,18 @@ func initializeIntegration(t *testing.T, doc *ir.Document, inputs []string, hand
 	if err != nil {
 		t.Fatal(err)
 	}
-	admitted, err := f.repo.Admit(t.Context(), execution.Admission{RequestID: uuid.NewString(), RunGroupID: groupID, Now: time.Now().Add(-time.Second), Devices: devices})
+	var reportSchema json.RawMessage
+	columns, err := report.DocumentColumns(t.Context(), checked.Document)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if columns != nil {
+		reportSchema, err = json.Marshal(columns)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	admitted, err := f.repo.Admit(t.Context(), execution.Admission{RequestID: uuid.NewString(), RunGroupID: groupID, Now: time.Now().Add(-time.Second), Devices: devices, ReportSchema: reportSchema})
 	if err != nil || admitted.Disposition != constants.AdmissionCreated {
 		t.Fatalf("D2 admission: %+v %v", admitted, err)
 	}

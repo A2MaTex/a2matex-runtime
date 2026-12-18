@@ -39,6 +39,7 @@ import (
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/end"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/readtext"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/registry"
+	"github.com/A2MaTex/a2matex-runtime/internal/handlers/savereport"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/setvariable"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/start"
 	"github.com/A2MaTex/a2matex-runtime/internal/handlers/switcher"
@@ -160,10 +161,9 @@ func setup(t *testing.T, hold bool, blocked bool, reporting ...bool) *fixture {
 	version := "0.3.0"
 	if len(reporting) > 0 && reporting[0] {
 		version = "0.4.0"
-		entries = append(entries, registry.Registration{Type: constants.SaveReportNodeType, RuntimeHandler: constants.SaveReportNodeType, Run: func(context.Context, registry.Invocation) (map[string]any, error) {
+		entries = append(entries, registry.Registration{Type: constants.SaveReportNodeType, RuntimeHandler: constants.SaveReportNodeType, Run: func(ctx context.Context, call registry.Invocation) (map[string]any, error) {
 			f.calls.Add(1)
-			t.Error("admission test executed the Save Report stub")
-			return nil, xerror.ErrExecutionInvalidInput
+			return savereport.Invoke(ctx, call)
 		}})
 	}
 	handlers, err := registry.New(catalog, entries)
@@ -768,7 +768,7 @@ func TestProtectedReportSchemaConfirmation(t *testing.T) {
 				doc["minimumRuntimeVersion"] = "0.4.0"
 			}
 			f.install(t, true)
-			// A real owner may start the workflow, but the test never reaches the report stub.
+			// Admission confirmation is checked before the real Save Report can run.
 			f.startHook = func(ctx context.Context, _ registry.Invocation) error { <-ctx.Done(); return ctx.Err() }
 			f.expectFailure = mode != "confirmed"
 			repository := &faultRepository{ExecutionRepository: f.repo, mode: mode}
@@ -794,5 +794,47 @@ func TestProtectedReportSchemaConfirmation(t *testing.T) {
 				t.Fatal("report handler executed")
 			}
 		})
+	}
+}
+
+func TestProtectedSaveReportActualExecutionAndPrivacy(t *testing.T) {
+	f := setup(t, false, false, true)
+	f.workflowChange = func(doc map[string]any) {
+		node := doc["nodes"].([]any)[1].(map[string]any)
+		node["type"], node["runtimeHandler"] = constants.SaveReportNodeType, constants.SaveReportNodeType
+		node["timeoutMs"] = 1000
+		node["config"] = map[string]any{"fields": []any{map[string]any{"name": "Result", "type": "string", "inputKey": "value1"}}}
+		node["inputs"] = map[string]any{"value1": map[string]any{"source": "LITERAL", "value": "PRIVATE protected Việt"}}
+		doc["minimumRuntimeVersion"] = "0.4.0"
+	}
+	f.install(t, true)
+	request := f.request(t, time.Minute, 1)
+	started, err := f.service.Start(t.Context(), request)
+	must(t, err)
+	snapshot := f.wait(t, started.Snapshot.RunGroup.ID, constants.ExecutionSucceeded)
+	var values string
+	must(t, f.store.DB().QueryRow("SELECT report_values_json FROM device_executions WHERE run_group_id=?", started.Snapshot.RunGroup.ID).Scan(&values))
+	if values != `{"Result":"PRIVATE protected Việt"}` {
+		t.Fatal("protected report not saved")
+	}
+	wire, err := json.Marshal(snapshot)
+	must(t, err)
+	page, err := f.repo.ReplayEvents(t.Context(), 0, constants.MaxEventPageSize)
+	must(t, err)
+	events, err := json.Marshal(page)
+	must(t, err)
+	if bytes.Contains(append(wire, events...), []byte("PRIVATE")) {
+		t.Fatal("protected report escaped read boundary")
+	}
+	replayed, err := f.service.Start(t.Context(), request)
+	must(t, err)
+	if replayed.Snapshot.RunGroup.ID != started.Snapshot.RunGroup.ID {
+		t.Fatal("replay created new group")
+	}
+	var attempts int
+	// Assert no redispatch using total attempts: Start, Save Report and End.
+	must(t, f.store.DB().QueryRow("SELECT count(*) FROM node_attempts").Scan(&attempts))
+	if attempts != 3 {
+		t.Fatal("protected replay redispatched", attempts)
 	}
 }
