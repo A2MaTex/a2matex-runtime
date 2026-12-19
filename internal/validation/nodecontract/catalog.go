@@ -88,6 +88,9 @@ func (r *Registry) installCatalog() error {
 		if node.Type == constants.SaveReportNodeType && !validReportDefinition(node) {
 			return fmt.Errorf("invalid installed Save Report definition")
 		}
+		if node.Type == constants.SetVariableNodeType && !validVariableDefinition(node) {
+			return fmt.Errorf("invalid installed Set Variable definition")
+		}
 		r.catalog[node.Type] = node
 	}
 	if len(r.catalog) != len(r.contracts) {

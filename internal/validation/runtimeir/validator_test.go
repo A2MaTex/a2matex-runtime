@@ -556,6 +556,7 @@ func TestDeviceInputs(t *testing.T) {
 		})
 	}
 	d = target(t, "flow.set_variable", ir.Object{"name": raw("price"), "scope": raw("FLOW")}, ir.Object{"value": source("WORKFLOW_INPUT", map[string]any{"inputName": "price"})})
+	d.MinimumRuntimeVersion = "0.1.0" // Existing implicit assignment IR stays compatible.
 	d.InputSchema = raw(map[string]any{"type": "object", "properties": map[string]any{"price": map[string]any{"type": "number", "minimum": 0.5}}, "required": []string{"price"}, "additionalProperties": false})
 	wantValid(t, check(t, v, raw(d), []byte(`{"price":1.25}`)))
 	d = target(t, "android.input_text", ir.Object{}, ir.Object{"text": source("WORKFLOW_INPUT", map[string]any{"inputName": "text"})})

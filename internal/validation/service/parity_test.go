@@ -1056,7 +1056,7 @@ func TestReadTextCompilationExample(t *testing.T) {
 	if err := json.Unmarshal(got.RuntimeIR, &doc); err != nil {
 		t.Fatal(err)
 	}
-	if doc.MinimumRuntimeVersion != "0.3.0" || len(doc.Nodes) != 5 || doc.Nodes[2].Type != "android.read_text" || doc.Nodes[2].TimeoutMS != 30000 {
+	if doc.MinimumRuntimeVersion != "0.5.0" || len(doc.Nodes) != 5 || doc.Nodes[2].Type != "android.read_text" || doc.Nodes[2].TimeoutMS != 30000 {
 		t.Fatalf("%+v", doc)
 	}
 }
@@ -1078,7 +1078,7 @@ func TestCheckElementCompilationExample(t *testing.T) {
 	if err := json.Unmarshal(got.RuntimeIR, &doc); err != nil {
 		t.Fatal(err)
 	}
-	if doc.MinimumRuntimeVersion != "0.3.0" || len(doc.Nodes) != 7 || doc.Nodes[2].Type != "android.check_element" || doc.Nodes[2].TimeoutMS != 330000 {
+	if doc.MinimumRuntimeVersion != "0.5.0" || len(doc.Nodes) != 7 || doc.Nodes[2].Type != "android.check_element" || doc.Nodes[2].TimeoutMS != 330000 {
 		t.Fatalf("%+v", doc)
 	}
 }
@@ -1096,7 +1096,11 @@ func TestDynamicTargetingBackendParity(t *testing.T) {
 			}
 			result, err := defaultService(t).Compile(request.EditorGraph, request.InputSchema)
 			var document ir.Document
-			if err != nil || result.Validation.Status != validation.StatusValid || json.Unmarshal(result.RuntimeIR, &document) != nil || document.MinimumRuntimeVersion != "0.4.0" {
+			minimum := "0.4.0"
+			if name == "compile-variables" {
+				minimum = "0.5.0"
+			}
+			if err != nil || result.Validation.Status != validation.StatusValid || json.Unmarshal(result.RuntimeIR, &document) != nil || document.MinimumRuntimeVersion != minimum {
 				t.Fatal(result, err)
 			}
 		})

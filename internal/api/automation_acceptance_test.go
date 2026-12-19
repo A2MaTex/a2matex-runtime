@@ -299,6 +299,14 @@ func TestAutomationIntegratedAcceptance(t *testing.T) {
 				}
 				var document map[string]any
 				t11Require(t, json.Unmarshal(f.request.RuntimeIR, &document))
+				if c.Source == "compile-integrated-loop.json" || c.Source == "compile-forever-loop.json" {
+					if document["minimumRuntimeVersion"] != constants.RuntimeIRVariableOperationsMinimumVersion {
+						t.Fatal("updated Set Variable definition floor missing")
+					}
+					// This archived T23 digest predates the Set Variable definition upgrade.
+					// Verify its original content separately from today's explicit floor check.
+					document["minimumRuntimeVersion"] = "0.3.0"
+				}
 				canonical, err := json.Marshal(document)
 				t11Require(t, err)
 				digest := sha256.Sum256(canonical)

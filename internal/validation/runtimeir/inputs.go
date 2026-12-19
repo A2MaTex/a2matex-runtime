@@ -8,6 +8,7 @@ import (
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/callapi"
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/ir"
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/report"
+	"github.com/A2MaTex/a2matex-runtime/internal/execution/variableoperation"
 	"github.com/A2MaTex/a2matex-runtime/internal/platform/adb"
 	"github.com/A2MaTex/a2matex-runtime/internal/validation"
 	"github.com/A2MaTex/a2matex-runtime/internal/validation/nodecontract"
@@ -58,6 +59,17 @@ func (c *checks) validateInputs(document *ir.Document, schema *nodecontract.Work
 			}
 		}
 		var reportInputs map[string]string
+		var variableInputs map[string]variableoperation.Input
+		if node.Type == constants.SetVariableNodeType {
+			config, _, _ := variableoperation.DecodeConfig(c.ctx, node.Config)
+			if config == nil {
+				continue
+			}
+			variableInputs = make(map[string]variableoperation.Input)
+			for _, input := range config.Inputs() {
+				variableInputs[input.Key] = input
+			}
+		}
 		if node.Type == constants.SaveReportNodeType {
 			config, _, _ := report.DecodeConfig(c.ctx, node.Config)
 			if config == nil {
@@ -66,6 +78,10 @@ func (c *checks) validateInputs(document *ir.Document, schema *nodecontract.Work
 			reportInputs = config.Inputs()
 		}
 		valueValid := func(name string, raw json.RawMessage) bool {
+			if variableInputs != nil {
+				input, known := variableInputs[name]
+				return known && variableoperation.ValidValue(raw, input.Numeric)
+			}
 			if reportInputs != nil {
 				kind, known := reportInputs[name]
 				return known && report.ValidValue(raw, kind)
@@ -98,7 +114,15 @@ func (c *checks) validateInputs(document *ir.Document, schema *nodecontract.Work
 			inputName := sourceString(source["inputName"])
 			var contract nodecontract.InputContract
 			var known bool
-			if reportInputs != nil {
+			if variableInputs != nil {
+				input, found := variableInputs[name]
+				known = found
+				if input.Numeric {
+					contract.Schema.Type = nodecontract.FieldTypeNumber
+				}
+				contract.Required = true
+				contract.Sources = []string{constants.InputSourceWorkflowInput}
+			} else if reportInputs != nil {
 				kind, found := reportInputs[name]
 				known = found
 				contract.Schema.Type = nodecontract.FieldType(kind)
@@ -118,6 +142,9 @@ func (c *checks) validateInputs(document *ir.Document, schema *nodecontract.Work
 			compatible := contract.Schema.Type == fieldType
 			if node.Type == constants.SaveReportNodeType {
 				compatible = report.AcceptsType(string(contract.Schema.Type), string(fieldType))
+			}
+			if node.Type == constants.SetVariableNodeType {
+				compatible = variableoperation.AcceptsType(string(fieldType), contract.Schema.Type == nodecontract.FieldTypeNumber)
 			}
 			if contract.Schema.Type != "" && !compatible {
 				continue

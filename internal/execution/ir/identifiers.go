@@ -52,6 +52,13 @@ func ValidVersion(value string) bool { return version.MatchString(value) }
 // MinimumRuntimeVersion combines a trusted definition floor with node policy.
 func (n Node) MinimumRuntimeVersion(definitionVersion string) string {
 	minimum := definitionVersion
+	if n.Type == constants.SetVariableNodeType {
+		if _, explicit := n.Config["operation"]; explicit {
+			if comparison, valid := CompareVersions(constants.RuntimeIRVariableOperationsMinimumVersion, minimum); valid && comparison > 0 {
+				minimum = constants.RuntimeIRVariableOperationsMinimumVersion
+			}
+		}
+	}
 	if n.PostDelayMS > 0 {
 		if comparison, valid := CompareVersions(constants.RuntimeIRPostDelayMinimumVersion, minimum); valid && comparison > 0 {
 			minimum = constants.RuntimeIRPostDelayMinimumVersion

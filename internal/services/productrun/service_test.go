@@ -163,9 +163,8 @@ func setup(t *testing.T, hold bool, blocked bool, reporting ...bool) *fixture {
 		{Type: "android.read_text", RuntimeHandler: "android.read_text", Run: readtext.NewReadText(f).Invoke},
 		{Type: "android.check_element", RuntimeHandler: "android.check_element", Run: checkelement.NewCheckElement(f).Invoke},
 		{Type: "flow.set_variable", RuntimeHandler: "flow.set_variable", Run: setvariable.Invoke}}
-	version := "0.3.0"
+	version := constants.RuntimeIRVariableOperationsMinimumVersion
 	if len(reporting) > 0 && reporting[0] {
-		version = "0.4.0"
 		entries = append(entries, registry.Registration{Type: constants.SaveReportNodeType, RuntimeHandler: constants.SaveReportNodeType, Run: func(ctx context.Context, call registry.Invocation) (map[string]any, error) {
 			f.calls.Add(1)
 			return savereport.Invoke(ctx, call)

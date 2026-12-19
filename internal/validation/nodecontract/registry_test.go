@@ -52,6 +52,42 @@ func TestRegistryValidOutput(t *testing.T) {
 	}
 }
 
+func TestSetVariableInstalledMetadataStrictness(t *testing.T) {
+	r, err := NewDefaultRegistry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoded, err := json.Marshal(r.catalog[constants.SetVariableNodeType])
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, mutate := range []func(*catalogNode){
+		func(n *catalogNode) { n.MinimumRuntimeVersion = "0.4.0" },
+		func(n *catalogNode) { n.InputSchema.Required = []string{"value"} },
+		func(n *catalogNode) { n.InputSchema.DynamicInputs["extra"] = []byte(`{}`) },
+		func(n *catalogNode) {
+			n.InputSchema.DynamicInputs["variableOperand"] = []byte(`{"bindingKeysFrom":[]}`)
+		},
+		func(n *catalogNode) {
+			f := n.InputSchema.Properties["value"]
+			f.Type = FieldTypeString
+			n.InputSchema.Properties["value"] = f
+		},
+	} {
+		var node catalogNode
+		if err := json.Unmarshal(encoded, &node); err != nil {
+			t.Fatal(err)
+		}
+		if !validVariableDefinition(node) {
+			t.Fatal("valid installed contract rejected")
+		}
+		mutate(&node)
+		if validVariableDefinition(node) {
+			t.Fatal("malformed installed contract accepted")
+		}
+	}
+}
+
 func TestDefaultRegistryContainsApprovedContracts(t *testing.T) {
 	t.Parallel()
 
@@ -115,7 +151,8 @@ func TestDefaultRegistryContainsApprovedContracts(t *testing.T) {
 			wantConfigErrors = 1
 		case setVariableType:
 			wantConfigErrors = 2
-			wantBindingErrors = 1
+			// Invalid config suppresses speculative operand errors.
+			wantBindingErrors = 0
 		case waitVariableType, "android.key_event":
 			wantConfigErrors = 1
 		case "flow.delay", "utility.log", "android.launch_app", "android.input_text", "android.read_text", "android.check_element":

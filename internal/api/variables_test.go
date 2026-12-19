@@ -60,8 +60,17 @@ func compileLoopExample(t *testing.T, f *startFixture, filename string, change .
 		t.Fatal(out.Code, out.Body.String(), err)
 	}
 	var document ir.Document
-	if err := json.Unmarshal(result.RuntimeIR, &document); err != nil || document.MinimumRuntimeVersion != "0.2.0" {
+	if err := json.Unmarshal(result.RuntimeIR, &document); err != nil {
 		t.Fatal("loop version", document, err)
+	}
+	minimum := constants.RuntimeIRControlledLoopMinimumVersion
+	for _, node := range document.Nodes {
+		if node.Type == constants.SetVariableNodeType {
+			minimum = constants.RuntimeIRVariableOperationsMinimumVersion
+		}
+	}
+	if document.MinimumRuntimeVersion != minimum {
+		t.Fatal("loop version", document)
 	}
 	return result.RuntimeIR, example.EditorGraph
 }

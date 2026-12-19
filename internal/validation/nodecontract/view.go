@@ -6,6 +6,7 @@ import (
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/callapi"
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/ir"
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/report"
+	"github.com/A2MaTex/a2matex-runtime/internal/execution/variableoperation"
 	"github.com/A2MaTex/a2matex-runtime/internal/validation"
 	"github.com/A2MaTex/a2matex-runtime/internal/validation/editorgraph"
 )
@@ -35,6 +36,7 @@ type graphView struct {
 	dominance   bool
 	requests    map[int]*callapi.Config
 	reports     map[int]*report.Config
+	variables   map[int]*variableoperation.Config
 }
 
 func Validate(graph *editorgraph.Graph, registry *Registry) []validation.Diagnostic {
