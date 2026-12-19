@@ -125,6 +125,16 @@ func (r *Resolver) Resolve(ctx context.Context, node ir.Node, field string, valu
 // ResolveInputs assembles an ordinary node's supplied inputs in lexical field order.
 // Admission owns required-field presence; a failure returns no partial map.
 func (r *Resolver) ResolveInputs(ctx context.Context, node ir.Node, values Values) (ir.Object, error) {
+	return r.resolveInputs(ctx, node, values, false)
+}
+
+// ResolveNonVariableInputs captures immutable sources before the variable-store gate.
+// Deferred fields must later be resolved through a trusted locked VariableView.
+func (r *Resolver) ResolveNonVariableInputs(ctx context.Context, node ir.Node, values Values) (ir.Object, error) {
+	return r.resolveInputs(ctx, node, values, true)
+}
+
+func (r *Resolver) resolveInputs(ctx context.Context, node ir.Node, values Values, deferVariables bool) (ir.Object, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, xerror.WithOperation("resolve_node_inputs", err)
 	}
@@ -138,6 +148,15 @@ func (r *Resolver) ResolveInputs(ctx context.Context, node ir.Node, values Value
 	slices.Sort(fields)
 	resolved := make(ir.Object, len(fields))
 	for _, field := range fields {
+		if deferVariables {
+			var source ir.Object
+			if json.Unmarshal(node.Inputs[field], &source) == nil {
+				kind, _ := ir.DecodeScalarString(source["source"])
+				if kind == constants.InputSourceFlowVariable || kind == constants.InputSourceGlobalVariable {
+					continue
+				}
+			}
+		}
 		value, err := r.Resolve(ctx, node, field, values)
 		if err != nil {
 			return nil, xerror.WithOperation("resolve_node_inputs", err)

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -115,7 +116,7 @@ func TestAssignmentSQLiteCreateReplaceAndReadOnce(t *testing.T) {
 	deps := dependencies(t, r, setvariable.Invoke, checkpoints)
 	deps.Routes = routes
 	got, err := coordinator(t, deps).Run(t.Context(), r)
-	if err != nil || !got.Finished || reads != 1 {
+	if err != nil || !got.Finished || reads != 0 {
 		t.Fatal(got, reads, err)
 	}
 	events, err := repo.ReplayEvents(t.Context(), 0, constants.MaxEventPageSize)
@@ -265,17 +266,21 @@ func TestAssignmentStopWhileWaitingForStore(t *testing.T) {
 				<-held
 				ctx, cancel := context.WithCancel(t.Context())
 				defer cancel()
-				cp := &checkpointStub{}
-				handled := make(chan struct{})
+				began := make(chan struct{})
+				cp := &checkpointStub{begin: func(context.Context, execution.BeginAttemptRequest) (execution.CheckpointResult, error) {
+					close(began)
+					return execution.CheckpointResult{Disposition: constants.CheckpointCommitted, Sequence: 1, Cursor: "3"}, nil
+				}}
+				calls := 0
 				c := coordinator(t, dependencies(t, r, func(ctx context.Context, call registry.Invocation) (map[string]any, error) {
-					defer close(handled)
+					calls++
 					return setvariable.Invoke(ctx, call)
 				}, cp))
 				done := make(chan struct{})
 				var got Result
 				var runErr error
 				go func() { defer close(done); got, runErr = c.Run(ctx, r) }()
-				<-handled
+				<-began
 				synctest.Wait()
 				accepted.Store(name != "owner loss")
 				if name != "control only" {
@@ -284,6 +289,9 @@ func TestAssignmentStopWhileWaitingForStore(t *testing.T) {
 				close(release)
 				<-holdingDone
 				<-done
+				if calls != 0 {
+					t.Fatal("cancelled waiter invoked handler", calls)
+				}
 				if name == "owner loss" {
 					if !errors.Is(runErr, context.Canceled) || cp.finishes != 0 {
 						t.Fatal(got, runErr, cp.finishes)
@@ -312,6 +320,9 @@ func TestAssignmentSourcesAndNonSuccessDoNotMutate(t *testing.T) {
 					case "handler error":
 						return nil, xerror.CommandError{Code: constants.CommandInputUnsupported, Message: "controlled invalid value"}
 					case "bad output":
+						if _, err := setvariable.Invoke(ctx, call); err != nil {
+							return nil, err
+						}
 						return map[string]any{"value": 1}, nil
 					case "deadline":
 						<-ctx.Done()
@@ -422,6 +433,11 @@ func TestAssignmentRealSQLiteFaultBoundary(t *testing.T) {
 	for _, name := range []string{"confirmed readback", "unconfirmed rollback", "transaction rollback"} {
 		t.Run(name, func(t *testing.T) {
 			r := variableRequest(t)
+			seedVariable(t, r, "score", "1")
+			r.Node.Config["operation"] = []byte(`"CALCULATE"`)
+			r.Node.Config["initialInputKey"] = []byte(`"initial"`)
+			r.Node.Config["steps"] = []byte(`[{"operator":"ADD","inputKey":"increment"}]`)
+			r.Node.Inputs = ir.Object{"initial": []byte(`{"source":"FLOW_VARIABLE","name":"score"}`), "increment": []byte(`{"source":"LITERAL","value":29}`)}
 			repo, normal, db := storeFixture(t, r)
 			var cp Checkpoints = normal
 			fault := &uncertainVariableRepository{ExecutionRepository: repo, commit: name == "confirmed readback"}
@@ -432,7 +448,15 @@ func TestAssignmentRealSQLiteFaultBoundary(t *testing.T) {
 			} else {
 				cp = services.NewCheckpointService(fault, nil)
 			}
-			got, err := coordinator(t, dependencies(t, r, setvariable.Invoke, cp)).Run(t.Context(), r)
+			calls := 0
+			handler := func(ctx context.Context, call registry.Invocation) (map[string]any, error) {
+				calls++
+				return setvariable.Invoke(ctx, call)
+			}
+			got, err := coordinator(t, dependencies(t, r, handler, cp)).Run(t.Context(), r)
+			if calls != 1 {
+				t.Fatal("operation evaluated again after checkpoint", calls)
+			}
 			value, found, readErr := r.VariableStore.Get(t.Context(), r.Ref.DeviceExecutionID, constants.VariableScopeFlow, "score")
 			rows := storedAttempts(t, repo, r)
 			if len(rows) != 1 {
@@ -569,6 +593,236 @@ func TestAssignmentCrossDevicePublicationWithSQLite(t *testing.T) {
 					t.Fatal("other device did not see last confirmed replacement", string(got), found, err)
 				}
 			}
+		})
+	}
+}
+
+func TestVariableOperationsSQLiteAndFailurePreservation(t *testing.T) {
+	for _, tc := range []struct{ name, config, inputs, want, code string }{
+		{"assign", `{"name":"score","scope":"FLOW","operation":"ASSIGN"}`, `{"value":{"source":"LITERAL","value":false}}`, `false`, ""},
+		{"convert", `{"name":"score","scope":"FLOW","operation":"CONVERT","targetType":"number"}`, `{"value":{"source":"WORKFLOW_INPUT","inputName":"numericText"}}`, `12.5`, ""},
+		{"calculate", `{"name":"score","scope":"FLOW","operation":"CALCULATE","initialInputKey":"initial","steps":[{"operator":"ADD","inputKey":"add"},{"operator":"MULTIPLY","inputKey":"multiply"}]}`, `{"initial":{"source":"FLOW_VARIABLE","name":"score"},"add":{"source":"LITERAL","value":2},"multiply":{"source":"NODE_OUTPUT","nodeId":"delay","field":"durationMs"}}`, `9`, ""},
+		{"build text", `{"name":"score","scope":"FLOW","operation":"BUILD_TEXT","parts":[{"inputKey":"prefix"},{"inputKey":"count"},{"inputKey":"suffix"}]}`, `{"prefix":{"source":"LITERAL","value":"Score "},"count":{"source":"FLOW_VARIABLE","name":"score"},"suffix":{"source":"LITERAL","value":" ready"}}`, `"Score 1 ready"`, ""},
+		{"late zero divisor", `{"name":"score","scope":"FLOW","operation":"CALCULATE","initialInputKey":"initial","steps":[{"operator":"ADD","inputKey":"add"},{"operator":"DIVIDE","inputKey":"divide"}]}`, `{"initial":{"source":"FLOW_VARIABLE","name":"score"},"add":{"source":"LITERAL","value":2},"divide":{"source":"LITERAL","value":0}}`, `1`, constants.CommandInputUnsupported},
+		{"conversion failure", `{"name":"score","scope":"FLOW","operation":"CONVERT","targetType":"number"}`, `{"value":{"source":"LITERAL","value":"PRIVATE invalid number"}}`, `1`, constants.CommandInputUnsupported},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := variableRequest(t)
+			seedVariable(t, r, "score", "1")
+			if err := json.Unmarshal([]byte(tc.config), &r.Node.Config); err != nil {
+				t.Fatal(err)
+			}
+			r.Node.Inputs = nil
+			if err := json.Unmarshal([]byte(tc.inputs), &r.Node.Inputs); err != nil {
+				t.Fatal(err)
+			}
+			r.Values.WorkflowInputs = ir.Object{"numericText": []byte(`"12.5"`)}
+			r.Values.CommittedOutputs = map[string]ir.Object{"delay": {"durationMs": []byte(`3`)}}
+			r.Node.ErrorPolicy = constants.ErrorPolicyErrorBranch
+			repo, cp, _ := storeFixture(t, r)
+			calls := 0
+			handler := func(ctx context.Context, call registry.Invocation) (map[string]any, error) {
+				calls++
+				return setvariable.Invoke(ctx, call)
+			}
+			got, err := coordinator(t, dependencies(t, r, handler, cp)).Run(t.Context(), r)
+			if err != nil || !got.Finished || calls != 1 || got.Retry != nil {
+				t.Fatal(got, err, calls)
+			}
+			if tc.code == "" {
+				if got.Outcome.Status != constants.ExecutionSucceeded || string(got.Outcome.Output) != "{}" {
+					t.Fatal(got)
+				}
+			} else if got.Outcome.Status != constants.ExecutionFailed || got.Outcome.Error == nil || got.Outcome.Error.Code != tc.code || got.NextNodeID != "end" {
+				t.Fatal(got)
+			}
+			value, found, err := r.VariableStore.Get(t.Context(), r.Ref.DeviceExecutionID, constants.VariableScopeFlow, "score")
+			if err != nil || !found || string(value) != tc.want {
+				t.Fatal(string(value), found, err)
+			}
+			assertStoredResult(t, repo, r, got)
+			events, err := repo.ReplayEvents(t.Context(), 0, constants.MaxEventPageSize)
+			if err != nil {
+				t.Fatal(err)
+			}
+			wire, err := json.Marshal(events)
+			if err != nil || strings.Contains(string(wire), "PRIVATE") || strings.Contains(string(wire), "Score 1 ready") {
+				t.Fatal("private scalar leaked", err)
+			}
+		})
+	}
+}
+
+func TestVariableOperationsConcurrentSharedUpdates(t *testing.T) {
+	const visits = 8
+	a, b := variableRequest(t), variableRequest(t)
+	b.Ref.RunGroupID = a.Ref.RunGroupID
+	store, err := variables.New(a.Ref.RunGroupID, []string{a.Ref.DeviceExecutionID, b.Ref.DeviceExecutionID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close(context.Background())
+	for name, value := range map[string]string{"score": "0", "history": `""`} {
+		_, err := store.Apply(t.Context(), execution.VariableWrite{AttemptRef: a.Ref, Scope: constants.VariableScopeRunGroup, Name: name, Value: []byte(value)}, func(context.Context) (execution.CheckpointResult, error) {
+			return execution.CheckpointResult{Disposition: constants.CheckpointCommitted, Sequence: 1, Cursor: "1"}, nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	for device, r := range []Request{a, b} {
+		wg.Add(1)
+		go func(device int, r Request) {
+			defer wg.Done()
+			<-start
+			r.VariableStore = store
+			r.Values.Variables = bindings.VariableView{RunGroupID: r.Ref.RunGroupID, DeviceExecutionID: r.Ref.DeviceExecutionID}
+			for visit := range visits {
+				for operation := range 2 {
+					r.Ref.AttemptID = uuid.NewString()
+					r.ExpectedSequence = int64(visit*2 + operation)
+					cp := &checkpointStub{begin: func(_ context.Context, req execution.BeginAttemptRequest) (execution.CheckpointResult, error) {
+						return execution.CheckpointResult{Disposition: constants.CheckpointCommitted, Sequence: req.ExpectedSequence + 1, Cursor: "3"}, nil
+					}, finish: func(context.Context, execution.FinishAttemptRequest) (execution.CheckpointResult, error) {
+						return execution.CheckpointResult{Disposition: constants.CheckpointCommitted, Sequence: r.ExpectedSequence + 1, Cursor: "5"}, nil
+					}}
+					config := `{"name":"score","scope":"RUN_GROUP","operation":"CALCULATE","initialInputKey":"initial","steps":[{"operator":"ADD","inputKey":"increment"}]}`
+					inputs := `{"initial":{"source":"GLOBAL_VARIABLE","name":"score"},"increment":{"source":"LITERAL","value":1}}`
+					if operation == 1 {
+						config = `{"name":"history","scope":"RUN_GROUP","operation":"BUILD_TEXT","parts":[{"inputKey":"previous"},{"inputKey":"tag"}]}`
+						inputs = fmt.Sprintf(`{"previous":{"source":"GLOBAL_VARIABLE","name":"history"},"tag":{"source":"LITERAL","value":"device-%d-visit-%d|"}}`, device, visit)
+					}
+					r.Node.Config, r.Node.Inputs = nil, nil
+					if err := json.Unmarshal([]byte(config), &r.Node.Config); err != nil {
+						t.Error(err)
+						return
+					}
+					if err := json.Unmarshal([]byte(inputs), &r.Node.Inputs); err != nil {
+						t.Error(err)
+						return
+					}
+					got, err := coordinator(t, dependencies(t, r, setvariable.Invoke, cp)).Run(t.Context(), r)
+					if err != nil || !got.Finished || got.Outcome.Status != constants.ExecutionSucceeded {
+						t.Error(got, err)
+						return
+					}
+				}
+			}
+		}(device, r)
+	}
+	close(start)
+	wg.Wait()
+	value, found, err := store.Get(t.Context(), a.Ref.DeviceExecutionID, constants.VariableScopeRunGroup, "score")
+	if err != nil || !found || string(value) != fmt.Sprint(2*visits) {
+		t.Fatal(string(value), found, err)
+	}
+	value, found, err = store.Get(t.Context(), b.Ref.DeviceExecutionID, constants.VariableScopeRunGroup, "history")
+	if err != nil || !found {
+		t.Fatal(found, err)
+	}
+	var history string
+	if err := json.Unmarshal(value, &history); err != nil {
+		t.Fatal(err)
+	}
+	for device := range 2 {
+		for visit := range visits {
+			if strings.Count(history, fmt.Sprintf("device-%d-visit-%d|", device, visit)) != 1 {
+				t.Fatal("lost or duplicated append", history)
+			}
+		}
+	}
+	if _, found, err := store.Get(t.Context(), a.Ref.DeviceExecutionID, constants.VariableScopeFlow, "score"); err != nil || found {
+		t.Fatal("shared write entered Flow scope", found, err)
+	}
+}
+
+func TestVariableOperationDeadlineAndAuthorityBoundaries(t *testing.T) {
+	for _, mode := range []string{"gate timeout", "after invocation timeout", "before invocation timeout", "authority rejected", "accepted cancel before finish"} {
+		t.Run(mode, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				r := variableRequest(t)
+				seedVariable(t, r, "score", "1")
+				r.Node.Config["operation"] = []byte(`"CALCULATE"`)
+				r.Node.Config["initialInputKey"] = []byte(`"initial"`)
+				r.Node.Config["steps"] = []byte(`[{"operator":"ADD","inputKey":"increment"}]`)
+				r.Node.Inputs = ir.Object{"initial": []byte(`{"source":"FLOW_VARIABLE","name":"score"}`), "increment": []byte(`{"source":"LITERAL","value":1}`)}
+				r.Node.ErrorPolicy = constants.ErrorPolicyErrorBranch
+				accepted := false
+				r.Control = func() Control { return Control{GroupCancellation: accepted} }
+				calls := 0
+				handler := func(ctx context.Context, call registry.Invocation) (map[string]any, error) {
+					calls++
+					return setvariable.Invoke(ctx, call)
+				}
+				cp := &checkpointStub{}
+				deps := dependencies(t, r, handler, cp)
+				advanced := false
+				deps.Now = func() time.Time {
+					if calls > 0 && !advanced {
+						advanced = true
+						if mode == "after invocation timeout" {
+							time.Sleep(2 * time.Second)
+						}
+						if mode == "accepted cancel before finish" {
+							accepted = true
+						}
+					}
+					return time.Now()
+				}
+				if mode == "authority rejected" {
+					r.BeforeInvoke = func(context.Context, int64) error { return xerror.ErrProductRunParked }
+				}
+				if mode == "before invocation timeout" {
+					r.BeforeInvoke = func(ctx context.Context, _ int64) error { <-ctx.Done(); return ctx.Err() }
+				}
+				release, held, holderDone := make(chan struct{}), make(chan struct{}), make(chan struct{})
+				if mode == "gate timeout" {
+					go func() {
+						defer close(holderDone)
+						_, err := r.VariableStore.Apply(t.Context(), execution.VariableWrite{AttemptRef: r.Ref, Scope: constants.VariableScopeFlow, Name: "held", Value: []byte(`1`)}, func(context.Context) (execution.CheckpointResult, error) {
+							close(held)
+							<-release
+							return execution.CheckpointResult{Disposition: constants.CheckpointCommitted, Sequence: 1, Cursor: "1"}, nil
+						})
+						if err != nil {
+							t.Error(err)
+						}
+					}()
+					<-held
+				}
+				done := make(chan struct{})
+				var got Result
+				var err error
+				go func() { defer close(done); got, err = coordinator(t, deps).Run(t.Context(), r) }()
+				<-done
+				if mode == "gate timeout" {
+					close(release)
+					<-holderDone
+				}
+				switch mode {
+				case "authority rejected":
+					if !errors.Is(err, xerror.ErrProductRunParked) || cp.finishes != 0 || calls != 0 {
+						t.Fatal(got, err, cp.finishes, calls)
+					}
+				case "accepted cancel before finish":
+					if err != nil || got.Outcome.Status != constants.ExecutionCancelled || cp.finishes != 1 {
+						t.Fatal(got, err, cp.finishes)
+					}
+				default:
+					if err != nil || got.Outcome.Status != constants.ExecutionTimedOut || got.Outcome.Error == nil || got.Outcome.Error.Code != constants.NodeTimedOut || cp.finishes != 1 {
+						t.Fatal(got, err, cp.finishes)
+					}
+					if mode == "gate timeout" && calls != 0 {
+						t.Fatal("waiter invoked handler", calls)
+					}
+				}
+				value, found, err := r.VariableStore.Get(t.Context(), r.Ref.DeviceExecutionID, constants.VariableScopeFlow, "score")
+				if err != nil || !found || string(value) != "1" {
+					t.Fatal("rejection changed or disabled state", string(value), found, err)
+				}
+			})
 		})
 	}
 }

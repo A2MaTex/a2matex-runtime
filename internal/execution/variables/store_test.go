@@ -393,3 +393,51 @@ func TestConcurrentGlobalWritesAndFinalNameSlot(t *testing.T) {
 		t.Fatal("concurrent writers exceeded final slot", successful.Load(), callbacks.Load())
 	}
 }
+
+func TestComputedUpdateLookupAndPrecommitRejection(t *testing.T) {
+	for _, mode := range []string{"prepare rejection", "control rejection", "confirmed"} {
+		t.Run(mode, func(t *testing.T) {
+			store, a, _ := fixture(t)
+			apply(t, store, a, constants.VariableScopeFlow, "score", "1")
+			var retained Lookup
+			checkpoints := 0
+			_, err := store.Update(t.Context(), candidate(store, a, constants.VariableScopeFlow, "score", ""), func(ctx context.Context, lookup Lookup) (json.RawMessage, error) {
+				retained = lookup
+				for range 2 {
+					value, found, err := lookup(ctx, constants.VariableScopeFlow, "score")
+					if err != nil || !found || string(value) != "1" {
+						t.Fatal("locked snapshot aliased", string(value), found, err)
+					}
+					value[0] = '9'
+				}
+				if mode == "prepare rejection" {
+					return nil, context.Canceled
+				}
+				return json.RawMessage(`2`), nil
+			}, func(ctx context.Context) (execution.CheckpointResult, bool, error) {
+				checkpoints++
+				if mode == "control rejection" {
+					return execution.CheckpointResult{}, false, context.Canceled
+				}
+				result, err := committed(ctx)
+				return result, true, err
+			})
+			want := "1"
+			if mode == "confirmed" {
+				want = "2"
+				if err != nil {
+					t.Fatal(err)
+				}
+			} else if !errors.Is(err, context.Canceled) {
+				t.Fatal(err)
+			}
+			if mode == "prepare rejection" && checkpoints != 0 {
+				t.Fatal("rejected preparation persisted")
+			}
+			read(t, store, a, constants.VariableScopeFlow, "score", want, true)
+			if _, _, err := retained(t.Context(), constants.VariableScopeFlow, "score"); !errors.Is(err, xerror.ErrVariableInvalid) {
+				t.Fatal("lookup survived preparation", err)
+			}
+		})
+	}
+}

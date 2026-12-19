@@ -1,0 +1,267 @@
+{
+  "editorGraph": {
+    "schemaVersion": 1,
+    "entryNodeId": "start",
+    "nodes": [
+      {
+        "id": "start",
+        "type": "flow.start",
+        "config": {},
+        "bindings": {},
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 0,
+          "y": 0
+        }
+      },
+      {
+        "id": "initial",
+        "type": "flow.set_variable",
+        "config": {
+          "name": "iteration",
+          "scope": "FLOW",
+          "operation": "ASSIGN"
+        },
+        "bindings": {
+          "value": {
+            "kind": "LITERAL",
+            "value": 1
+          }
+        },
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 220,
+          "y": 0
+        }
+      },
+      {
+        "id": "empty-message",
+        "type": "flow.set_variable",
+        "config": {
+          "name": "message",
+          "scope": "FLOW",
+          "operation": "ASSIGN"
+        },
+        "bindings": {
+          "value": {
+            "kind": "LITERAL",
+            "value": ""
+          }
+        },
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 440,
+          "y": 0
+        }
+      },
+      {
+        "id": "convert",
+        "type": "flow.set_variable",
+        "config": {
+          "name": "amount",
+          "scope": "FLOW",
+          "operation": "CONVERT",
+          "targetType": "number"
+        },
+        "bindings": {
+          "value": {
+            "kind": "WORKFLOW_INPUT",
+            "inputName": "numericText"
+          }
+        },
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 660,
+          "y": 0
+        }
+      },
+      {
+        "id": "calculate",
+        "type": "flow.set_variable",
+        "config": {
+          "name": "iteration",
+          "scope": "FLOW",
+          "operation": "CALCULATE",
+          "initialInputKey": "initial",
+          "steps": [
+            {
+              "operator": "ADD",
+              "inputKey": "increment"
+            },
+            {
+              "operator": "MULTIPLY",
+              "inputKey": "factor"
+            }
+          ]
+        },
+        "bindings": {
+          "initial": {
+            "kind": "FLOW_VARIABLE",
+            "name": "iteration"
+          },
+          "increment": {
+            "kind": "LITERAL",
+            "value": 1
+          },
+          "factor": {
+            "kind": "LITERAL",
+            "value": 2
+          }
+        },
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 880,
+          "y": 0
+        }
+      },
+      {
+        "id": "build-text",
+        "type": "flow.set_variable",
+        "config": {
+          "name": "message",
+          "scope": "FLOW",
+          "operation": "BUILD_TEXT",
+          "parts": [
+            {
+              "inputKey": "prefix"
+            },
+            {
+              "inputKey": "counter"
+            },
+            {
+              "inputKey": "suffix"
+            }
+          ]
+        },
+        "bindings": {
+          "prefix": {
+            "kind": "LITERAL",
+            "value": "Iteration "
+          },
+          "counter": {
+            "kind": "FLOW_VARIABLE",
+            "name": "iteration"
+          },
+          "suffix": {
+            "kind": "LITERAL",
+            "value": " ready"
+          }
+        },
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 1100,
+          "y": 0
+        }
+      },
+      {
+        "id": "report",
+        "type": "flow.save_report",
+        "config": {
+          "fields": [
+            {
+              "name": "Iteration",
+              "type": "number",
+              "inputKey": "iteration"
+            },
+            {
+              "name": "Amount",
+              "type": "number",
+              "inputKey": "amount"
+            },
+            {
+              "name": "Message",
+              "type": "string",
+              "inputKey": "message"
+            }
+          ]
+        },
+        "bindings": {
+          "iteration": {
+            "kind": "FLOW_VARIABLE",
+            "name": "iteration"
+          },
+          "amount": {
+            "kind": "FLOW_VARIABLE",
+            "name": "amount"
+          },
+          "message": {
+            "kind": "FLOW_VARIABLE",
+            "name": "message"
+          }
+        },
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 1320,
+          "y": 0
+        }
+      },
+      {
+        "id": "end",
+        "type": "flow.end",
+        "config": {},
+        "bindings": {},
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 1540,
+          "y": 0
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e1",
+        "sourceNodeId": "start",
+        "sourcePort": "success",
+        "targetNodeId": "initial"
+      },
+      {
+        "id": "e2",
+        "sourceNodeId": "initial",
+        "sourcePort": "success",
+        "targetNodeId": "empty-message"
+      },
+      {
+        "id": "e3",
+        "sourceNodeId": "empty-message",
+        "sourcePort": "success",
+        "targetNodeId": "convert"
+      },
+      {
+        "id": "e4",
+        "sourceNodeId": "convert",
+        "sourcePort": "success",
+        "targetNodeId": "calculate"
+      },
+      {
+        "id": "e5",
+        "sourceNodeId": "calculate",
+        "sourcePort": "success",
+        "targetNodeId": "build-text"
+      },
+      {
+        "id": "e6",
+        "sourceNodeId": "build-text",
+        "sourcePort": "success",
+        "targetNodeId": "report"
+      },
+      {
+        "id": "e7",
+        "sourceNodeId": "report",
+        "sourcePort": "success",
+        "targetNodeId": "end"
+      }
+    ]
+  },
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "numericText": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "numericText"
+    ],
+    "additionalProperties": false
+  }
+}

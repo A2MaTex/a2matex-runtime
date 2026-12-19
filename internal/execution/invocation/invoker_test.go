@@ -638,3 +638,86 @@ func TestConcurrentInvocationsRemainIsolated(t *testing.T) {
 		})
 	}
 }
+
+func TestVariableStageOwnershipAndLifecycle(t *testing.T) {
+	for _, mode := range []string{"success", "missing", "duplicate", "invalid", "failure", "cancel", "timeout", "callback cancel"} {
+		t.Run(mode, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				parent, stop := context.WithCancel(t.Context())
+				defer stop()
+				work, cancel := context.WithTimeout(parent, time.Millisecond)
+				defer cancel()
+				var retained func(context.Context, json.RawMessage) error
+				i := invoker(t, constants.SetVariableNodeType, func(ctx context.Context, call registry.Invocation) (map[string]any, error) {
+					retained = call.StageVariable
+					if mode == "missing" {
+						return map[string]any{}, nil
+					}
+					value := json.RawMessage(`"PRIVATE scalar"`)
+					if mode == "invalid" {
+						value = json.RawMessage(`{}`)
+					}
+					stageCtx := ctx
+					if mode == "callback cancel" {
+						var end context.CancelFunc
+						stageCtx, end = context.WithCancel(ctx)
+						end()
+					}
+					_ = call.StageVariable(stageCtx, value)
+					value[0] = 'x'
+					if mode == "duplicate" {
+						_ = call.StageVariable(ctx, json.RawMessage(`1`))
+					}
+					if mode == "cancel" {
+						stop()
+					}
+					if mode == "timeout" {
+						<-ctx.Done()
+					}
+					if mode == "failure" {
+						return nil, errors.New("controlled failure")
+					}
+					return map[string]any{}, nil
+				})
+				got, err := i.InvokeAttempt(parent, work, node(constants.SetVariableNodeType, 1000), registry.Invocation{
+					StageVariable: func(context.Context, json.RawMessage) error { t.Fatal("caller authority used"); return nil },
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if mode == "success" {
+					if string(got.Variable) != `"PRIVATE scalar"` || got.HandlerError != nil || got.Output == nil {
+						t.Fatal("candidate lost or aliased")
+					}
+				} else if got.Variable != nil || got.Output != nil || (got.HandlerError == nil && got.AttemptError == nil && got.ParentError == nil) {
+					t.Fatal("unsuccessful candidate exposed", mode)
+				}
+				if mode == "timeout" && (!errors.Is(got.AttemptError, context.DeadlineExceeded) || got.ParentError != nil) {
+					t.Fatal("node timeout became parent stop")
+				}
+				wire, err := json.Marshal(got)
+				if err != nil || strings.Contains(string(wire), "PRIVATE") {
+					t.Fatal("candidate leaked", err)
+				}
+				if retained(t.Context(), json.RawMessage(`1`)) == nil {
+					t.Fatal("late stage accepted")
+				}
+				if work.Err() == nil && mode == "success" {
+					// Invocation returns without cancelling a coordinator-owned deadline.
+					if _, ok := work.Deadline(); !ok {
+						t.Fatal("work deadline lost")
+					}
+				}
+			})
+		})
+	}
+	ordinary := invoker(t, "flow.start", func(_ context.Context, call registry.Invocation) (map[string]any, error) {
+		if call.StageVariable != nil {
+			t.Fatal("unrelated node received variable authority")
+		}
+		return map[string]any{}, nil
+	})
+	if _, err := ordinary.Invoke(t.Context(), node("flow.start", 1000), registry.Invocation{StageVariable: func(context.Context, json.RawMessage) error { t.Fatal("caller authority"); return nil }}); err != nil {
+		t.Fatal(err)
+	}
+}

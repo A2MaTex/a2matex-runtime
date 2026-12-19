@@ -25,6 +25,7 @@ type Observation struct {
 	ParentError  error
 	HTTPSummary  *execution.HTTPAttemptSummary
 	Report       *execution.ReportWrite `json:"-"`
+	Variable     json.RawMessage        `json:"-"`
 }
 
 type Invoker struct {
@@ -44,6 +45,22 @@ func New(handlers *registry.Registry) (*Invoker, error) {
 // A nil outer error means a call returned; inspect the observation before accepting output.
 // The caller supplies admitted config and resolved inputs and keeps them immutable during the call.
 func (i *Invoker) Invoke(ctx context.Context, node ir.Node, call registry.Invocation) (Observation, error) {
+	return i.invoke(ctx, nil, node, call)
+}
+
+// InvokeAttempt preserves the caller-owned Set Variable deadline through settlement.
+// Parent cancellation remains distinct from expiry of the node's work budget.
+func (i *Invoker) InvokeAttempt(ctx, attemptCtx context.Context, node ir.Node, call registry.Invocation) (Observation, error) {
+	if attemptCtx == nil || node.Type != constants.SetVariableNodeType {
+		return Observation{}, xerror.WithOperation("invoke_node_handler", xerror.ErrInvocationInvalid)
+	}
+	if _, bounded := attemptCtx.Deadline(); !bounded {
+		return Observation{}, xerror.WithOperation("invoke_node_handler", xerror.ErrInvocationInvalid)
+	}
+	return i.invoke(ctx, attemptCtx, node, call)
+}
+
+func (i *Invoker) invoke(ctx, attemptCtx context.Context, node ir.Node, call registry.Invocation) (Observation, error) {
 	const operation = "invoke_node_handler"
 	fail := func(reason string) (Observation, error) {
 		if err := contextError(ctx); err != nil {
@@ -69,8 +86,11 @@ func (i *Invoker) Invoke(ctx context.Context, node ir.Node, call registry.Invoca
 		return fail("invocation_handler_unavailable")
 	}
 
-	attemptCtx, cancel := context.WithTimeout(ctx, time.Duration(node.TimeoutMS)*time.Millisecond)
-	defer cancel()
+	if attemptCtx == nil {
+		var cancel context.CancelFunc
+		attemptCtx, cancel = context.WithTimeout(ctx, time.Duration(node.TimeoutMS)*time.Millisecond)
+		defer cancel()
+	}
 	if err := contextError(attemptCtx); err != nil {
 		return Observation{}, xerror.WithOperation(operation, err)
 	}
@@ -99,6 +119,29 @@ func (i *Invoker) Invoke(ctx context.Context, node ir.Node, call registry.Invoca
 	var httpSummary *execution.HTTPAttemptSummary
 	var httpError error
 	closed := false
+	var variable json.RawMessage
+	var variableError error
+	call.StageVariable = nil
+	if node.Type == constants.SetVariableNodeType {
+		call.StageVariable = func(callbackCtx context.Context, value json.RawMessage) error {
+			if closed || variable != nil || variableError != nil {
+				variableError = variableStageError()
+				return variableError
+			}
+			for _, checked := range []context.Context{ctx, attemptCtx, callbackCtx} {
+				if err := contextError(checked); err != nil {
+					variableError = xerror.WithOperation("stage_variable_value", err)
+					return variableError
+				}
+			}
+			var err error
+			variable, err = execution.EncodeVariableScalar(value)
+			if err != nil {
+				variableError = variableStageError()
+			}
+			return variableError
+		}
+	}
 	var report *execution.ReportWrite
 	var reportError error
 	call.StageReport = nil
@@ -135,6 +178,13 @@ func (i *Invoker) Invoke(ctx context.Context, node ir.Node, call registry.Invoca
 	}
 	output, handlerError := run(attemptCtx, call)
 	closed = true
+	if node.Type == constants.SetVariableNodeType && variable == nil && handlerError == nil &&
+		contextError(attemptCtx) == nil && contextError(ctx) == nil && variableError == nil {
+		variableError = variableStageError()
+	}
+	if variableError != nil {
+		handlerError = variableError
+	}
 	if node.Type == constants.SaveReportNodeType && report == nil && handlerError == nil &&
 		contextError(attemptCtx) == nil && contextError(ctx) == nil && reportError == nil {
 		reportError = reportStageError()
@@ -165,8 +215,15 @@ func (i *Invoker) Invoke(ctx context.Context, node ir.Node, call registry.Invoca
 		observation.Output = output
 		observation.SelectedPort = selected
 		observation.Report = report
+		observation.Variable = variable
 	}
 	return observation, nil
+}
+
+func variableStageError() error {
+	return xerror.WithOperation("stage_variable_value", xerror.CommandError{
+		Code: constants.InternalError, Message: "Set Variable staging contract is invalid",
+	})
 }
 
 func reportStageError() error {

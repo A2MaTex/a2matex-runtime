@@ -1,0 +1,143 @@
+{
+  "editorGraph": {
+    "schemaVersion": 1,
+    "entryNodeId": "start",
+    "nodes": [
+      {
+        "id": "start",
+        "type": "flow.start",
+        "config": {},
+        "bindings": {},
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 0,
+          "y": 0
+        }
+      },
+      {
+        "id": "initial",
+        "type": "flow.set_variable",
+        "config": {
+          "name": "score",
+          "scope": "FLOW",
+          "operation": "ASSIGN"
+        },
+        "bindings": {
+          "value": {
+            "kind": "LITERAL",
+            "value": 7
+          }
+        },
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 220,
+          "y": 0
+        }
+      },
+      {
+        "id": "divide",
+        "type": "flow.set_variable",
+        "config": {
+          "name": "score",
+          "scope": "FLOW",
+          "operation": "CALCULATE",
+          "initialInputKey": "initial",
+          "steps": [
+            {
+              "operator": "DIVIDE",
+              "inputKey": "divisor"
+            }
+          ]
+        },
+        "bindings": {
+          "initial": {
+            "kind": "FLOW_VARIABLE",
+            "name": "score"
+          },
+          "divisor": {
+            "kind": "LITERAL",
+            "value": 0
+          }
+        },
+        "errorPolicy": "ERROR_BRANCH",
+        "editor": {
+          "x": 440,
+          "y": 0
+        }
+      },
+      {
+        "id": "report",
+        "type": "flow.save_report",
+        "config": {
+          "fields": [
+            {
+              "name": "Score",
+              "type": "number",
+              "inputKey": "score"
+            }
+          ]
+        },
+        "bindings": {
+          "score": {
+            "kind": "FLOW_VARIABLE",
+            "name": "score"
+          }
+        },
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 660,
+          "y": 0
+        }
+      },
+      {
+        "id": "end",
+        "type": "flow.end",
+        "config": {},
+        "bindings": {},
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 880,
+          "y": 0
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e1",
+        "sourceNodeId": "start",
+        "sourcePort": "success",
+        "targetNodeId": "initial"
+      },
+      {
+        "id": "e2",
+        "sourceNodeId": "initial",
+        "sourcePort": "success",
+        "targetNodeId": "divide"
+      },
+      {
+        "id": "e3",
+        "sourceNodeId": "divide",
+        "sourcePort": "success",
+        "targetNodeId": "report"
+      },
+      {
+        "id": "e4",
+        "sourceNodeId": "divide",
+        "sourcePort": "error",
+        "targetNodeId": "report"
+      },
+      {
+        "id": "e5",
+        "sourceNodeId": "report",
+        "sourcePort": "success",
+        "targetNodeId": "end"
+      }
+    ]
+  },
+  "inputSchema": {
+    "type": "object",
+    "properties": {},
+    "required": [],
+    "additionalProperties": false
+  }
+}

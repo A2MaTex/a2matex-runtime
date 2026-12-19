@@ -207,3 +207,107 @@ func TestSaveReportLoopPauseAndAuthority(t *testing.T) {
 		})
 	}
 }
+
+func TestVariableOperationExamplesAndLoopPause(t *testing.T) {
+	for _, tc := range []struct {
+		file, input, want string
+		increments        int
+	}{
+		{"compile-workflow.json", `{"numericText":"12.5"}`, `{"Iteration":4,"Amount":12.5,"Message":"Iteration 4 ready"}`, 0},
+		{"compile-loop.json", `{}`, `{"Iteration":5}`, 4},
+		{"compile-failure.json", `{}`, `{"Score":7}`, 0},
+	} {
+		t.Run(tc.file, func(t *testing.T) {
+			raw, err := os.ReadFile("../../../examples/t55/" + tc.file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var input struct{ EditorGraph, InputSchema json.RawMessage }
+			if err := json.Unmarshal(raw, &input); err != nil {
+				t.Fatal(err)
+			}
+			catalog, _, _ := components(t, nil)
+			compiled, err := validationservice.New(catalog).Compile(input.EditorGraph, input.InputSchema)
+			if err != nil || compiled.Validation.Status != "VALID" {
+				t.Fatal(compiled.Validation, err)
+			}
+			var doc ir.Document
+			if err := json.Unmarshal(compiled.RuntimeIR, &doc); err != nil {
+				t.Fatal(err)
+			}
+			parked, calculateCalls := false, 0
+			registrations := reportRegistrations()
+			registrations[1].Run = func(ctx context.Context, call registry.Invocation) (map[string]any, error) {
+				out, err := setvariable.Invoke(ctx, call)
+				if string(call.Config["operation"]) == `"CALCULATE"` && tc.increments > 0 {
+					calculateCalls++
+					if calculateCalls == 1 {
+						parked = true
+					}
+				}
+				return out, err
+			}
+			f := integrationFixture(t, &doc, []string{tc.input}, nil, nil, registrations...)
+			req := f.requests[0]
+			ram, err := variables.New(req.RunGroupID, []string{req.DeviceExecutionID})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer ram.Close(context.Background())
+			req.VariableStore = ram
+			req.Variables = bindings.VariableView{RunGroupID: req.RunGroupID, DeviceExecutionID: req.DeviceExecutionID, Lookup: func(ctx context.Context, scope constants.VariableScope, name string) (json.RawMessage, bool, error) {
+				return ram.Get(ctx, req.DeviceExecutionID, scope, name)
+			}}
+			req.State = &Continuation{}
+			defer req.State.Close()
+			req.Permission = func(context.Context, int64, execution.Boundary) (bool, error) { return !parked, nil }
+			got, err := f.runner.Run(t.Context(), req)
+			if tc.increments > 0 {
+				if err != nil || !got.Parked || calculateCalls != 1 {
+					t.Fatal("did not pause after first confirmed increment", got, err, calculateCalls)
+				}
+				value, found, err := ram.Get(t.Context(), req.DeviceExecutionID, constants.VariableScopeFlow, "iteration")
+				if err != nil || !found || string(value) != "2" {
+					t.Fatal(string(value), found, err)
+				}
+				parked = false
+				got, err = f.runner.Run(t.Context(), req)
+			}
+			if err != nil || got.DeviceStatus != constants.ExecutionSucceeded || calculateCalls != tc.increments {
+				t.Fatal(got, err, calculateCalls)
+			}
+			if len(req.State.Values.CommittedOutputs) > len(doc.Nodes) {
+				t.Fatal("outputs grew with loop visits")
+			}
+			var rawReport []byte
+			if err := f.store.DB().QueryRowContext(t.Context(), "SELECT report_values_json FROM device_executions WHERE id=?", req.DeviceExecutionID).Scan(&rawReport); err != nil {
+				t.Fatal(err)
+			}
+			var report, want map[string]any
+			if err := json.Unmarshal(rawReport, &report); err != nil {
+				t.Fatal(err)
+			}
+			if err := json.Unmarshal([]byte(tc.want), &want); err != nil {
+				t.Fatal(err)
+			}
+			a, _ := json.Marshal(report)
+			b, _ := json.Marshal(want)
+			if string(a) != string(b) {
+				t.Fatal("wrong report", string(a), string(b))
+			}
+			for _, row := range rows(t, f, 0) {
+				if row.Status == constants.ExecutionSucceeded && string(row.Output) != "{}" && row.NodeID != "condition" {
+					t.Fatal("variable leaked in attempt output")
+				}
+			}
+			page, err := f.repo.ReplayEvents(t.Context(), 0, constants.MaxEventPageSize)
+			if err != nil {
+				t.Fatal(err)
+			}
+			wire, err := json.Marshal(page)
+			if err != nil || strings.Contains(string(wire), "Iteration 4 ready") {
+				t.Fatal("candidate leaked into events", err)
+			}
+		})
+	}
+}

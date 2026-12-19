@@ -33,12 +33,6 @@ func (v *Validator) compatibility(c *checks, document *ir.Document, hasCycle boo
 		} else if _, enabled := v.handlers.Lookup(node.Type, node.RuntimeHandler); !enabled {
 			c.add(validation.NewDiagnostic(validation.CodeNodeRuntimeHandlerUnavailable,
 				validation.Path{"runtimeIr", "nodes", index, "runtimeHandler"}, node.ID, ""))
-		} else if node.Type == constants.SetVariableNodeType {
-			if _, explicit := node.Config["operation"]; explicit {
-				// T55 must integrate atomic evaluation before these operations can run.
-				c.add(validation.NewDiagnostic(validation.CodeNodeRuntimeHandlerUnavailable,
-					validation.Path{"runtimeIr", "nodes", index, "runtimeHandler"}, node.ID, ""))
-			}
 		}
 		base := definition.MinimumRuntimeVersion
 		if node.Type == constants.SetVariableNodeType {

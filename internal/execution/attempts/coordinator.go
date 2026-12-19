@@ -149,6 +149,9 @@ func (c *Coordinator) Run(ctx context.Context, request Request) (Result, error) 
 	}
 	active := Result{Began: true, Sequence: begin.Sequence}
 	delete(request.Values.CommittedOutputs, request.Node.ID)
+	if request.Node.Type == constants.SetVariableNodeType {
+		return c.variable(ctx, request, started, begin.Sequence)
+	}
 	var inputs ir.Object
 	var stageError error
 	if request.Node.Type != constants.SwitchNodeType {
@@ -218,15 +221,11 @@ func (c *Coordinator) Run(ctx context.Context, request Request) (Result, error) 
 		return active, err
 	}
 	var committed execution.CheckpointResult
-	if request.Node.Type == constants.SetVariableNodeType && outcome.Status == constants.ExecutionSucceeded {
-		committed, finish, outcome, err = c.assign(ctx, request, inputs, observation, started, begin.Sequence, finish, outcome)
-	} else {
-		if shot != nil {
-			shot.attach(&finish)
-			shot.submitted = true // D4/D5 now own settlement, including uncertain returns.
-		}
-		committed, err = c.dependencies.Checkpoints.FinishAttempt(ctx, finish)
+	if shot != nil {
+		shot.attach(&finish)
+		shot.submitted = true // D4/D5 now own settlement, including uncertain returns.
 	}
+	committed, err = c.dependencies.Checkpoints.FinishAttempt(ctx, finish)
 	if err != nil {
 		return active, xerror.WithOperation("run_node_attempt", err)
 	}
