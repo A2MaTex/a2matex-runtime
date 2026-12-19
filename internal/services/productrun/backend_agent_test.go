@@ -20,6 +20,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/A2MaTex/a2matex-runtime/internal/buildinfo"
 	"github.com/A2MaTex/a2matex-runtime/internal/execution"
 	"github.com/A2MaTex/a2matex-runtime/internal/services/productrun"
 	"github.com/A2MaTex/a2matex-runtime/pkg/constants"
@@ -29,7 +30,7 @@ import (
 
 func newID() string { return uuid.NewString() }
 func j15Build(ctx context.Context, out, source string) error {
-	cmd := exec.CommandContext(ctx, filepath.Join(runtime.GOROOT(), "bin", "go"), "build", "-buildvcs=false", "-ldflags", "-X github.com/A2MaTex/a2matex-runtime/internal/buildinfo.Version=0.3.0", "-o", out, source)
+	cmd := exec.CommandContext(ctx, filepath.Join(runtime.GOROOT(), "bin", "go"), "build", "-buildvcs=false", "-ldflags", "-X github.com/A2MaTex/a2matex-runtime/internal/buildinfo.Version="+buildinfo.Current().Version, "-o", out, source)
 	if cmd.Run() != nil {
 		return errors.New("build acceptance executable failed")
 	}
@@ -183,9 +184,9 @@ func j15StartAgent(ctx context.Context, binary, config, root string) (*j15Agent,
 		var info struct {
 			Version string `json:"runtimeVersion"`
 		}
-		if e := a.http.call(ctx, "GET", "/runtime-info", nil, &info, 200); e != nil || info.Version != "0.3.0" {
+		if e := a.http.call(ctx, "GET", "/runtime-info", nil, &info, 200); e != nil || info.Version != buildinfo.Current().Version {
 			_ = a.stop(context.WithoutCancel(ctx))
-			return nil, errors.New("J15 requires a ready Runtime 0.3.0 build")
+			return nil, errors.New("J15 requires a ready Runtime matching the current build")
 		}
 	case <-time.After(j15HeaderTimeout):
 		_ = a.stop(context.WithoutCancel(ctx))

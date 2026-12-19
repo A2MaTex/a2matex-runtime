@@ -10,6 +10,7 @@ import (
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/elementquery"
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/ir"
 	reportcontract "github.com/A2MaTex/a2matex-runtime/internal/execution/report"
+	"github.com/A2MaTex/a2matex-runtime/internal/execution/variableoperation"
 	"github.com/A2MaTex/a2matex-runtime/internal/validation"
 	"github.com/A2MaTex/a2matex-runtime/pkg/constants"
 )
@@ -87,6 +88,17 @@ func validateBindings(graph *graphView, registry *Registry, nodes map[string]nod
 			reportInputs = config.Inputs()
 		}
 		set := node.Type == setVariableType
+		var variableInputs map[string]variableoperation.Input
+		if set {
+			config := graph.variables[index]
+			if config == nil {
+				continue
+			}
+			variableInputs = make(map[string]variableoperation.Input)
+			for _, input := range config.Inputs() {
+				variableInputs[input.Key] = input
+			}
+		}
 		isSwitch := node.Type == switchType
 		var rules map[string]string
 		fields := map[string]bool{"value": true}
@@ -113,6 +125,12 @@ func validateBindings(graph *graphView, registry *Registry, nodes map[string]nod
 			emit(validation.NewDiagnostic(validation.CodeNodeValueBindingInvalid, path, node.ID, ""))
 		}
 		requiredFields := definition.InputSchema.Required
+		if set {
+			requiredFields = nil
+			for _, input := range graph.variables[index].Inputs() {
+				requiredFields = append(requiredFields, input.Key)
+			}
+		}
 		if requestInputs != nil {
 			requiredFields = make([]string, 0, len(requestInputs))
 			for key := range requestInputs {
@@ -131,9 +149,6 @@ func validateBindings(graph *graphView, registry *Registry, nodes map[string]nod
 				report(field)
 			}
 		}
-		if set && node.Inputs["value"] == nil {
-			report("value")
-		}
 		if isSwitch {
 			for field, required := range fields {
 				if required && node.Inputs[field] == nil {
@@ -151,7 +166,10 @@ func validateBindings(graph *graphView, registry *Registry, nodes map[string]nod
 			kind := bindingString(binding[node.form.source])
 			var input compiledField
 			var knownInput bool
-			if isReport {
+			if set {
+				in, known := variableInputs[field]
+				input, knownInput = variableField(definition, in), known
+			} else if isReport {
 				kind, known := reportInputs[field]
 				input, knownInput = compiledField{FieldSchema: FieldSchema{Type: FieldType(kind)}}, known
 			} else {
@@ -160,14 +178,16 @@ func validateBindings(graph *graphView, registry *Registry, nodes map[string]nod
 			if targeting && (!knownInput || binding == nil || kind == bindingLiteral) {
 				continue // Selected-mode validation owns fields and literal diagnostics.
 			}
-			if (set && field != "value") || (isSwitch && !fields[field]) ||
-				(!set && !isSwitch && !knownInput) || !slices.Contains(registry.inputKinds(node.Type, input), kind) || !validBindingShape(kind, binding, node.form.source) {
+			if (isSwitch && !fields[field]) ||
+				(!isSwitch && !knownInput) || !slices.Contains(registry.inputKinds(node.Type, input), kind) || !validBindingShape(kind, binding, node.form.source) {
 				report(field)
 				continue
 			}
 			if kind == bindingLiteral {
 				valid := true
-				if requestInputs != nil {
+				if set {
+					valid = variableoperation.ValidValue(binding["value"], variableInputs[field].Numeric)
+				} else if requestInputs != nil {
 					in, ok := requestInputs[field]
 					valid = ok && callapi.ValidValue(binding["value"], in.Location)
 				} else if isReport {
@@ -198,8 +218,12 @@ func validateBindings(graph *graphView, registry *Registry, nodes map[string]nod
 				}
 				name := bindingString(binding["inputName"])
 				sourceType := workflowInputs.Properties[name]
-				required := isReport || node.Type == constants.CallAPINodeType || targeting || slices.Contains(definition.InputSchema.Required, field) || (node.form.source == "source" && isSwitch && fields[field])
-				if sourceType == "" || (knownInput && input.Type != "" && !bindingTypesCompatible(isReport, input.Type, sourceType)) ||
+				required := set || isReport || node.Type == constants.CallAPINodeType || targeting || slices.Contains(definition.InputSchema.Required, field) || (node.form.source == "source" && isSwitch && fields[field])
+				compatible := bindingTypesCompatible(isReport, input.Type, sourceType)
+				if set {
+					compatible = variableoperation.AcceptsType(string(sourceType), variableInputs[field].Numeric)
+				}
+				if sourceType == "" || (knownInput && (set || input.Type != "") && !compatible) ||
 					(required && !workflowInputs.Required[name]) {
 					report(field)
 				} else if isSwitch {
@@ -221,7 +245,11 @@ func validateBindings(graph *graphView, registry *Registry, nodes map[string]nod
 			if mapped := responseOutputs[producer][outputField]; mapped != "" {
 				output, requiredOutput = mapped, true
 			}
-			if !requiredOutput || output == "" || (knownInput && input.Type != "" && !bindingTypesCompatible(isReport, input.Type, output)) || producer == node.ID {
+			compatible := bindingTypesCompatible(isReport, input.Type, output)
+			if set {
+				compatible = variableoperation.AcceptsType(string(output), variableInputs[field].Numeric)
+			}
+			if !requiredOutput || output == "" || (knownInput && (set || input.Type != "") && !compatible) || producer == node.ID {
 				report(field)
 				continue
 			}

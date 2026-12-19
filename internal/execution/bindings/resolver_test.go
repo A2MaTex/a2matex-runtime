@@ -32,7 +32,11 @@ func resolver(t *testing.T) *bindings.Resolver {
 }
 
 func inputNode(kind, field string, source json.RawMessage) ir.Node {
-	return ir.Node{ID: "node", Type: kind, Config: ir.Object{}, Inputs: ir.Object{field: source}}
+	config := ir.Object{}
+	if kind == constants.SetVariableNodeType {
+		config = ir.Object{"name": json.RawMessage(`"result"`), "scope": json.RawMessage(`"FLOW"`)}
+	}
+	return ir.Node{ID: "node", Type: kind, Config: config, Inputs: ir.Object{field: source}}
 }
 
 func literal(value string) json.RawMessage {

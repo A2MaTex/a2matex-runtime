@@ -9,7 +9,53 @@ import (
 	"github.com/A2MaTex/a2matex-runtime/internal/validation"
 	"github.com/A2MaTex/a2matex-runtime/internal/validation/nodecontract"
 	validationservice "github.com/A2MaTex/a2matex-runtime/internal/validation/service"
+	"github.com/A2MaTex/a2matex-runtime/pkg/constants"
 )
+
+func TestVariableOperationReadinessAndAssignmentCompatibility(t *testing.T) {
+	for _, build := range []string{"0.4.0", "0.5.0"} {
+		v, calls := admission(t, build)
+		old := target(t, constants.SetVariableNodeType, ir.Object{"name": raw("iteration"), "scope": raw("FLOW")}, ir.Object{"value": literal(1)})
+		old.MinimumRuntimeVersion = "0.1.0"
+		wantValid(t, check(t, v, raw(old)))
+		for _, operation := range []string{constants.VariableOperationAssign, constants.VariableOperationConvert, constants.VariableOperationCalculate, constants.VariableOperationBuildText} {
+			doc := *old
+			doc.Nodes = append([]ir.Node(nil), old.Nodes...)
+			config := ir.Object{"name": raw("iteration"), "scope": raw("FLOW"), "operation": raw(operation)}
+			inputs := ir.Object{"value": literal(1)}
+			switch operation {
+			case constants.VariableOperationConvert:
+				config["targetType"] = raw("number")
+			case constants.VariableOperationCalculate:
+				config["initialInputKey"] = raw("initial")
+				config["steps"] = raw([]map[string]string{{"operator": "ADD", "inputKey": "increment"}})
+				inputs = ir.Object{"initial": literal(1), "increment": source("WORKFLOW_INPUT", map[string]any{"inputName": "increment"})}
+				doc.InputSchema = raw(map[string]any{"type": "object", "properties": map[string]any{"increment": map[string]any{"type": "integer"}}, "required": []string{"increment"}, "additionalProperties": false})
+			case constants.VariableOperationBuildText:
+				config["parts"] = raw([]map[string]string{{"inputKey": "value"}})
+			}
+			doc.Nodes[1].Config, doc.Nodes[1].Inputs = config, inputs
+			doc.MinimumRuntimeVersion = "0.5.0"
+			deviceInputs := json.RawMessage(`{}`)
+			if operation == constants.VariableOperationCalculate {
+				deviceInputs = json.RawMessage(`{"increment":1}`)
+			}
+			got := check(t, v, raw(doc), deviceInputs)
+			wantCode(t, got, validation.CodeNodeRuntimeHandlerUnavailable)
+			if len(got.Validation.Errors) != 1 && build == "0.5.0" {
+				t.Fatal("unexpected rejection", got.Validation)
+			}
+			if build == "0.4.0" {
+				wantCode(t, got, validation.CodeRuntimeVersionUnsupported)
+			}
+			doc.MinimumRuntimeVersion = "0.1.0"
+			wantCode(t, check(t, v, raw(doc), deviceInputs), validation.CodeRuntimeIRMinimumVersionInvalid)
+		}
+		if calls.Load() != 0 {
+			t.Fatal("readiness invoked a handler")
+		}
+	}
+}
 
 func TestSwitchContracts(t *testing.T) {
 	v, calls := admission(t, "0.1.0")
@@ -62,7 +108,7 @@ func TestCorrectedContractsCompileThenAdmit(t *testing.T) {
 		t.Fatal(err)
 	}
 	compiler := validationservice.New(catalog)
-	v, _ := admission(t, "0.1.0")
+	v, _ := admission(t, "0.5.0")
 	for _, kind := range []string{"flow.set_variable", "flow.switch"} {
 		d := target(t, kind, ir.Object{"name": raw("price"), "scope": raw("FLOW")}, ir.Object{"value": literal(1.25)})
 		if kind == "flow.switch" {

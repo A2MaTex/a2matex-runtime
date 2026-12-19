@@ -1,0 +1,350 @@
+{
+  "schemaVersion": 1,
+  "minimumRuntimeVersion": "0.5.0",
+  "editorGraph": {
+    "schemaVersion": 1,
+    "entryNodeId": "start",
+    "nodes": [
+      {
+        "id": "start",
+        "type": "flow.start",
+        "config": {},
+        "bindings": {},
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 0,
+          "y": 0
+        }
+      },
+      {
+        "id": "delay",
+        "type": "flow.delay",
+        "config": {},
+        "bindings": {
+          "durationMs": {
+            "kind": "LITERAL",
+            "value": 10
+          }
+        },
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 0,
+          "y": 0
+        }
+      },
+      {
+        "id": "set",
+        "type": "flow.set_variable",
+        "config": {
+          "name": "total",
+          "scope": "FLOW",
+          "operation": "CALCULATE",
+          "initialInputKey": "initial",
+          "steps": [
+            {
+              "operator": "ADD",
+              "inputKey": "price"
+            },
+            {
+              "operator": "MULTIPLY",
+              "inputKey": "quantity"
+            },
+            {
+              "operator": "SUBTRACT",
+              "inputKey": "discount"
+            },
+            {
+              "operator": "ADD",
+              "inputKey": "offset"
+            }
+          ]
+        },
+        "bindings": {
+          "initial": {
+            "kind": "NODE_OUTPUT",
+            "nodeId": "delay",
+            "field": "durationMs"
+          },
+          "price": {
+            "kind": "FLOW_VARIABLE",
+            "name": "unitPrice"
+          },
+          "quantity": {
+            "kind": "WORKFLOW_INPUT",
+            "inputName": "quantity"
+          },
+          "discount": {
+            "kind": "LITERAL",
+            "value": 5
+          },
+          "offset": {
+            "kind": "GLOBAL_VARIABLE",
+            "name": "offset"
+          }
+        },
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 0,
+          "y": 0
+        }
+      },
+      {
+        "id": "end",
+        "type": "flow.end",
+        "config": {},
+        "bindings": {},
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 0,
+          "y": 0
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e0",
+        "sourceNodeId": "start",
+        "sourcePort": "success",
+        "targetNodeId": "delay"
+      },
+      {
+        "id": "e1",
+        "sourceNodeId": "delay",
+        "sourcePort": "success",
+        "targetNodeId": "set"
+      },
+      {
+        "id": "e2",
+        "sourceNodeId": "set",
+        "sourcePort": "success",
+        "targetNodeId": "end"
+      }
+    ]
+  },
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "quantity": {
+        "type": "integer"
+      },
+      "numericText": {
+        "type": "string"
+      },
+      "customer": {
+        "type": "string"
+      },
+      "optionalNumber": {
+        "type": "number"
+      }
+    },
+    "required": [
+      "quantity",
+      "numericText",
+      "customer"
+    ],
+    "additionalProperties": false
+  },
+  "runtimeIr": {
+    "formatVersion": 1,
+    "minimumRuntimeVersion": "0.5.0",
+    "metadata": {
+      "sourceGraphSchemaVersion": 1
+    },
+    "entryNodeId": "start",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "quantity": {
+          "type": "integer"
+        },
+        "numericText": {
+          "type": "string"
+        },
+        "customer": {
+          "type": "string"
+        },
+        "optionalNumber": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "quantity",
+        "numericText",
+        "customer"
+      ],
+      "additionalProperties": false
+    },
+    "nodes": [
+      {
+        "id": "start",
+        "type": "flow.start",
+        "config": {},
+        "errorPolicy": "STOP",
+        "runtimeHandler": "flow.start",
+        "inputs": {},
+        "timeoutMs": 1000,
+        "retryPolicy": {
+          "maxAttempts": 1,
+          "delayMs": 0
+        }
+      },
+      {
+        "id": "delay",
+        "type": "flow.delay",
+        "config": {},
+        "errorPolicy": "STOP",
+        "runtimeHandler": "flow.delay",
+        "inputs": {
+          "durationMs": {
+            "source": "LITERAL",
+            "value": 10
+          }
+        },
+        "timeoutMs": 300000,
+        "retryPolicy": {
+          "maxAttempts": 1,
+          "delayMs": 0
+        }
+      },
+      {
+        "id": "set",
+        "type": "flow.set_variable",
+        "config": {
+          "name": "total",
+          "scope": "FLOW",
+          "operation": "CALCULATE",
+          "initialInputKey": "initial",
+          "steps": [
+            {
+              "operator": "ADD",
+              "inputKey": "price"
+            },
+            {
+              "operator": "MULTIPLY",
+              "inputKey": "quantity"
+            },
+            {
+              "operator": "SUBTRACT",
+              "inputKey": "discount"
+            },
+            {
+              "operator": "ADD",
+              "inputKey": "offset"
+            }
+          ]
+        },
+        "errorPolicy": "STOP",
+        "runtimeHandler": "flow.set_variable",
+        "inputs": {
+          "initial": {
+            "source": "NODE_OUTPUT",
+            "nodeId": "delay",
+            "field": "durationMs"
+          },
+          "price": {
+            "source": "FLOW_VARIABLE",
+            "name": "unitPrice"
+          },
+          "quantity": {
+            "source": "WORKFLOW_INPUT",
+            "inputName": "quantity"
+          },
+          "discount": {
+            "source": "LITERAL",
+            "value": 5
+          },
+          "offset": {
+            "source": "GLOBAL_VARIABLE",
+            "name": "offset"
+          }
+        },
+        "timeoutMs": 1000,
+        "retryPolicy": {
+          "maxAttempts": 1,
+          "delayMs": 0
+        }
+      },
+      {
+        "id": "end",
+        "type": "flow.end",
+        "config": {},
+        "errorPolicy": "STOP",
+        "runtimeHandler": "flow.end",
+        "inputs": {},
+        "timeoutMs": 1000,
+        "retryPolicy": {
+          "maxAttempts": 1,
+          "delayMs": 0
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e0",
+        "sourceNodeId": "start",
+        "sourcePort": "success",
+        "targetNodeId": "delay"
+      },
+      {
+        "id": "e1",
+        "sourceNodeId": "delay",
+        "sourcePort": "success",
+        "targetNodeId": "set"
+      },
+      {
+        "id": "e2",
+        "sourceNodeId": "set",
+        "sourcePort": "success",
+        "targetNodeId": "end"
+      }
+    ],
+    "requiredCapabilities": []
+  },
+  "cases": [
+    {"name":"calculate with all five sources and an integer output","valid":true,"validation":{"status":"VALID","errors":[]},"expectedVariableNodes":[{"id":"set","type":"flow.set_variable","config":{"name":"total","scope":"FLOW","operation":"CALCULATE","initialInputKey":"initial","steps":[{"operator":"ADD","inputKey":"price"},{"operator":"MULTIPLY","inputKey":"quantity"},{"operator":"SUBTRACT","inputKey":"discount"},{"operator":"ADD","inputKey":"offset"}]},"errorPolicy":"STOP","runtimeHandler":"flow.set_variable","inputs":{"initial":{"source":"NODE_OUTPUT","nodeId":"delay","field":"durationMs"},"price":{"source":"FLOW_VARIABLE","name":"unitPrice"},"quantity":{"source":"WORKFLOW_INPUT","inputName":"quantity"},"discount":{"source":"LITERAL","value":5},"offset":{"source":"GLOBAL_VARIABLE","name":"offset"}},"timeoutMs":1000,"retryPolicy":{"maxAttempts":1,"delayMs":0}}],"expectedMinimumRuntimeVersion":"0.5.0","expectedInputs":{"set":{"keys":["initial","price","quantity","discount","offset"],"type":"number"}}},
+    {"name":"implicit assignment keeps operation omitted","valid":true,"nodeOverrides":{"set":{"config":{"name":"saved","scope":"FLOW"},"bindings":{"value":{"kind":"LITERAL","value":false}}}},"validation":{"status":"VALID","errors":[]},"expectedVariableNodes":[{"id":"set","type":"flow.set_variable","config":{"name":"saved","scope":"FLOW"},"errorPolicy":"STOP","runtimeHandler":"flow.set_variable","inputs":{"value":{"source":"LITERAL","value":false}},"timeoutMs":1000,"retryPolicy":{"maxAttempts":1,"delayMs":0}}],"expectedMinimumRuntimeVersion":"0.5.0","expectedInputs":{"set":{"keys":["value"],"type":"scalar"}}},
+    {"name":"explicit assignment keeps zero","valid":true,"nodeOverrides":{"set":{"config":{"name":"saved","scope":"FLOW","operation":"ASSIGN"},"bindings":{"value":{"kind":"LITERAL","value":0}}}},"validation":{"status":"VALID","errors":[]},"expectedVariableNodes":[{"id":"set","type":"flow.set_variable","config":{"name":"saved","scope":"FLOW","operation":"ASSIGN"},"errorPolicy":"STOP","runtimeHandler":"flow.set_variable","inputs":{"value":{"source":"LITERAL","value":0}},"timeoutMs":1000,"retryPolicy":{"maxAttempts":1,"delayMs":0}}],"expectedMinimumRuntimeVersion":"0.5.0","expectedInputs":{"set":{"keys":["value"],"type":"scalar"}}},
+    {"name":"conversion errors remain executable decisions","valid":true,"nodeOverrides":{"set":{"config":{"name":"saved","scope":"FLOW","operation":"CONVERT","targetType":"number"},"bindings":{"value":{"kind":"LITERAL","value":"not a number"}}}},"validation":{"status":"VALID","errors":[]},"expectedVariableNodes":[{"id":"set","type":"flow.set_variable","config":{"name":"saved","scope":"FLOW","operation":"CONVERT","targetType":"number"},"errorPolicy":"STOP","runtimeHandler":"flow.set_variable","inputs":{"value":{"source":"LITERAL","value":"not a number"}},"timeoutMs":1000,"retryPolicy":{"maxAttempts":1,"delayMs":0}}],"expectedMinimumRuntimeVersion":"0.5.0","expectedInputs":{"set":{"keys":["value"],"type":"scalar"}}},
+    {"name":"boolean conversion has a scalar source","valid":true,"nodeOverrides":{"set":{"config":{"name":"saved","scope":"FLOW","operation":"CONVERT","targetType":"boolean"},"bindings":{"value":{"kind":"LITERAL","value":" TRUE "}}}},"validation":{"status":"VALID","errors":[]},"expectedVariableNodes":[{"id":"set","type":"flow.set_variable","config":{"name":"saved","scope":"FLOW","operation":"CONVERT","targetType":"boolean"},"errorPolicy":"STOP","runtimeHandler":"flow.set_variable","inputs":{"value":{"source":"LITERAL","value":" TRUE "}},"timeoutMs":1000,"retryPolicy":{"maxAttempts":1,"delayMs":0}}],"expectedMinimumRuntimeVersion":"0.5.0","expectedInputs":{"set":{"keys":["value"],"type":"scalar"}}},
+    {"name":"convert a numeric source to text","valid":true,"nodeOverrides":{"set":{"config":{"name":"saved","scope":"FLOW","operation":"CONVERT","targetType":"string"},"bindings":{"value":{"kind":"LITERAL","value":1e+21}}}},"validation":{"status":"VALID","errors":[]},"expectedVariableNodes":[{"id":"set","type":"flow.set_variable","config":{"name":"saved","scope":"FLOW","operation":"CONVERT","targetType":"string"},"errorPolicy":"STOP","runtimeHandler":"flow.set_variable","inputs":{"value":{"source":"LITERAL","value":1e+21}},"timeoutMs":1000,"retryPolicy":{"maxAttempts":1,"delayMs":0}}],"expectedMinimumRuntimeVersion":"0.5.0","expectedInputs":{"set":{"keys":["value"],"type":"scalar"}}},
+    {"name":"build Unicode text with false and zero","valid":true,"nodeOverrides":{"set":{"config":{"name":"saved","scope":"FLOW","operation":"BUILD_TEXT","parts":[{"inputKey":"part1"},{"inputKey":"part2"},{"inputKey":"part3"}]},"bindings":{"part1":{"kind":"LITERAL","value":"Đã xử lý: "},"part2":{"kind":"LITERAL","value":false},"part3":{"kind":"LITERAL","value":0}}}},"validation":{"status":"VALID","errors":[]},"expectedVariableNodes":[{"id":"set","type":"flow.set_variable","config":{"name":"saved","scope":"FLOW","operation":"BUILD_TEXT","parts":[{"inputKey":"part1"},{"inputKey":"part2"},{"inputKey":"part3"}]},"errorPolicy":"STOP","runtimeHandler":"flow.set_variable","inputs":{"part1":{"source":"LITERAL","value":"Đã xử lý: "},"part2":{"source":"LITERAL","value":false},"part3":{"source":"LITERAL","value":0}},"timeoutMs":1000,"retryPolicy":{"maxAttempts":1,"delayMs":0}}],"expectedMinimumRuntimeVersion":"0.5.0","expectedInputs":{"set":{"keys":["part1","part2","part3"],"type":"scalar"}}},
+    {"name":"reordering retains operator bindings","valid":true,"nodeOverrides":{"set":{"config":{"name":"total","scope":"FLOW","operation":"CALCULATE","initialInputKey":"initial","steps":[{"operator":"MULTIPLY","inputKey":"quantity"},{"operator":"ADD","inputKey":"price"},{"operator":"SUBTRACT","inputKey":"discount"},{"operator":"ADD","inputKey":"offset"}]}}},"validation":{"status":"VALID","errors":[]},"expectedVariableNodes":[{"id":"set","type":"flow.set_variable","config":{"name":"total","scope":"FLOW","operation":"CALCULATE","initialInputKey":"initial","steps":[{"operator":"MULTIPLY","inputKey":"quantity"},{"operator":"ADD","inputKey":"price"},{"operator":"SUBTRACT","inputKey":"discount"},{"operator":"ADD","inputKey":"offset"}]},"errorPolicy":"STOP","runtimeHandler":"flow.set_variable","inputs":{"initial":{"source":"NODE_OUTPUT","nodeId":"delay","field":"durationMs"},"price":{"source":"FLOW_VARIABLE","name":"unitPrice"},"quantity":{"source":"WORKFLOW_INPUT","inputName":"quantity"},"discount":{"source":"LITERAL","value":5},"offset":{"source":"GLOBAL_VARIABLE","name":"offset"}},"timeoutMs":1000,"retryPolicy":{"maxAttempts":1,"delayMs":0}}],"expectedMinimumRuntimeVersion":"0.5.0","expectedInputs":{"set":{"keys":["initial","quantity","price","discount","offset"],"type":"number"}}},
+    {"name":"dynamic value key is numeric and division by zero compiles","valid":true,"nodeOverrides":{"set":{"config":{"name":"saved","scope":"FLOW","operation":"CALCULATE","initialInputKey":"value","steps":[{"operator":"DIVIDE","inputKey":"divisor"}]},"bindings":{"value":{"kind":"LITERAL","value":12},"divisor":{"kind":"LITERAL","value":0}}}},"validation":{"status":"VALID","errors":[]},"expectedVariableNodes":[{"id":"set","type":"flow.set_variable","config":{"name":"saved","scope":"FLOW","operation":"CALCULATE","initialInputKey":"value","steps":[{"operator":"DIVIDE","inputKey":"divisor"}]},"errorPolicy":"STOP","runtimeHandler":"flow.set_variable","inputs":{"value":{"source":"LITERAL","value":12},"divisor":{"source":"LITERAL","value":0}},"timeoutMs":1000,"retryPolicy":{"maxAttempts":1,"delayMs":0}}],"expectedMinimumRuntimeVersion":"0.5.0","expectedInputs":{"set":{"keys":["value","divisor"],"type":"number"}}},
+    {"name":"dynamic value key rejects text","valid":false,"nodeOverrides":{"set":{"config":{"name":"saved","scope":"FLOW","operation":"CALCULATE","initialInputKey":"value","steps":[{"operator":"DIVIDE","inputKey":"divisor"}]},"bindings":{"value":{"kind":"LITERAL","value":"12"},"divisor":{"kind":"LITERAL","value":1}}}},"validation":{"status":"INVALID","errors":[{"code":"NODE_VALUE_BINDING_INVALID","nodeId":"set","path":["nodes",2,"bindings","value"]}]}},
+    {"name":"frozen assignment preserves its old minimum","valid":true,"nodeOverrides":{"set":{"config":{"name":"saved","scope":"FLOW"},"bindings":{"value":{"kind":"LITERAL","value":"unchanged"}}}},"definitionOverrides":{"flow.set_variable":{"minimumRuntimeVersion":"0.1.0","configSchema":{"type":"object","properties":{"name":{"type":"string","pattern":"^[A-Za-z_][A-Za-z0-9_]{0,99}$"},"scope":{"type":"string","enum":["FLOW","RUN_GROUP"],"default":"FLOW"}},"required":["name","scope"],"additionalProperties":false},"inputSchema":{"type":"object","properties":{"value":{"bindingKinds":{"LITERAL":{"fields":{"value":{"types":["string","number","boolean"]}}},"WORKFLOW_INPUT":{"fields":["inputName"]},"NODE_OUTPUT":{"fields":["nodeId","field"]},"FLOW_VARIABLE":{"fields":["name"]},"GLOBAL_VARIABLE":{"fields":["name"]}}}},"required":["value"],"additionalProperties":false}}},"validation":{"status":"VALID","errors":[]},"expectedVariableNodes":[{"id":"set","type":"flow.set_variable","config":{"name":"saved","scope":"FLOW"},"errorPolicy":"STOP","runtimeHandler":"flow.set_variable","inputs":{"value":{"source":"LITERAL","value":"unchanged"}},"timeoutMs":1000,"retryPolicy":{"maxAttempts":1,"delayMs":0}}],"expectedMinimumRuntimeVersion":"0.1.0","expectedInputs":{"set":{"keys":["value"],"type":"scalar"}}},
+    {"name":"old frozen definition cannot authorize operation syntax","valid":false,"nodeOverrides":{"set":{"config":{"name":"saved","scope":"FLOW","operation":"ASSIGN"},"bindings":{"value":{"kind":"LITERAL","value":1}}}},"definitionOverrides":{"flow.set_variable":{"minimumRuntimeVersion":"0.1.0","configSchema":{"type":"object","properties":{"name":{"type":"string","pattern":"^[A-Za-z_][A-Za-z0-9_]{0,99}$"},"scope":{"type":"string","enum":["FLOW","RUN_GROUP"],"default":"FLOW"}},"required":["name","scope"],"additionalProperties":false},"inputSchema":{"type":"object","properties":{"value":{"bindingKinds":{"LITERAL":{"fields":{"value":{"types":["string","number","boolean"]}}},"WORKFLOW_INPUT":{"fields":["inputName"]},"NODE_OUTPUT":{"fields":["nodeId","field"]},"FLOW_VARIABLE":{"fields":["name"]},"GLOBAL_VARIABLE":{"fields":["name"]}}}},"required":["value"],"additionalProperties":false}}},"validation":{"status":"INVALID","errors":[{"code":"NODE_CONFIG_INVALID","nodeId":"set","path":["nodes",2,"config","operation"]}]}},
+    {"name":"missing operand","valid":false,"nodeOverrides":{"set":{"bindings":{"initial":{"kind":"NODE_OUTPUT","nodeId":"delay","field":"durationMs"},"quantity":{"kind":"WORKFLOW_INPUT","inputName":"quantity"},"discount":{"kind":"LITERAL","value":5},"offset":{"kind":"GLOBAL_VARIABLE","name":"offset"}}}},"validation":{"status":"INVALID","errors":[{"code":"NODE_VALUE_BINDING_INVALID","nodeId":"set","path":["nodes",2,"bindings","price"]}]}},
+    {"name":"inactive binding","valid":false,"nodeOverrides":{"set":{"bindings":{"initial":{"kind":"NODE_OUTPUT","nodeId":"delay","field":"durationMs"},"price":{"kind":"FLOW_VARIABLE","name":"unitPrice"},"quantity":{"kind":"WORKFLOW_INPUT","inputName":"quantity"},"discount":{"kind":"LITERAL","value":5},"offset":{"kind":"GLOBAL_VARIABLE","name":"offset"},"unused":{"kind":"LITERAL","value":1}}}},"validation":{"status":"INVALID","errors":[{"code":"NODE_VALUE_BINDING_INVALID","nodeId":"set","path":["nodes",2,"bindings","unused"]}]}},
+    {"name":"numeric strings are not calculation operands","valid":false,"nodeOverrides":{"set":{"bindings":{"initial":{"kind":"NODE_OUTPUT","nodeId":"delay","field":"durationMs"},"price":{"kind":"LITERAL","value":"12"},"quantity":{"kind":"WORKFLOW_INPUT","inputName":"quantity"},"discount":{"kind":"LITERAL","value":5},"offset":{"kind":"GLOBAL_VARIABLE","name":"offset"}}}},"validation":{"status":"INVALID","errors":[{"code":"NODE_VALUE_BINDING_INVALID","nodeId":"set","path":["nodes",2,"bindings","price"]}]}},
+    {"name":"booleans are not calculation operands","valid":false,"nodeOverrides":{"set":{"bindings":{"initial":{"kind":"NODE_OUTPUT","nodeId":"delay","field":"durationMs"},"price":{"kind":"LITERAL","value":true},"quantity":{"kind":"WORKFLOW_INPUT","inputName":"quantity"},"discount":{"kind":"LITERAL","value":5},"offset":{"kind":"GLOBAL_VARIABLE","name":"offset"}}}},"validation":{"status":"INVALID","errors":[{"code":"NODE_VALUE_BINDING_INVALID","nodeId":"set","path":["nodes",2,"bindings","price"]}]}},
+    {"name":"calculation rejects a string workflow input","valid":false,"nodeOverrides":{"set":{"bindings":{"initial":{"kind":"NODE_OUTPUT","nodeId":"delay","field":"durationMs"},"price":{"kind":"FLOW_VARIABLE","name":"unitPrice"},"quantity":{"kind":"WORKFLOW_INPUT","inputName":"numericText"},"discount":{"kind":"LITERAL","value":5},"offset":{"kind":"GLOBAL_VARIABLE","name":"offset"}}}},"validation":{"status":"INVALID","errors":[{"code":"NODE_VALUE_BINDING_INVALID","nodeId":"set","path":["nodes",2,"bindings","quantity"]}]}},
+    {"name":"required operand cannot use an optional workflow input","valid":false,"nodeOverrides":{"set":{"bindings":{"initial":{"kind":"NODE_OUTPUT","nodeId":"delay","field":"durationMs"},"price":{"kind":"FLOW_VARIABLE","name":"unitPrice"},"quantity":{"kind":"WORKFLOW_INPUT","inputName":"optionalNumber"},"discount":{"kind":"LITERAL","value":5},"offset":{"kind":"GLOBAL_VARIABLE","name":"offset"}}}},"validation":{"status":"INVALID","errors":[{"code":"NODE_VALUE_BINDING_INVALID","nodeId":"set","path":["nodes",2,"bindings","quantity"]}]}},
+    {"name":"self node output is unavailable","valid":false,"nodeOverrides":{"set":{"bindings":{"initial":{"kind":"NODE_OUTPUT","nodeId":"set","field":"value"},"price":{"kind":"FLOW_VARIABLE","name":"unitPrice"},"quantity":{"kind":"WORKFLOW_INPUT","inputName":"quantity"},"discount":{"kind":"LITERAL","value":5},"offset":{"kind":"GLOBAL_VARIABLE","name":"offset"}}}},"validation":{"status":"INVALID","errors":[{"code":"NODE_VALUE_BINDING_INVALID","nodeId":"set","path":["nodes",2,"bindings","initial"]}]}},
+    {"name":"unknown operation","valid":false,"nodeOverrides":{"set":{"config":{"name":"saved","scope":"FLOW","operation":"SCRIPT"},"bindings":{"value":{"kind":"LITERAL","value":1}}}},"validation":{"status":"INVALID","errors":[{"code":"NODE_CONFIG_INVALID","nodeId":"set","path":["nodes",2,"config","operation"]}]}},
+    {"name":"inactive config field","valid":false,"nodeOverrides":{"set":{"config":{"name":"total","scope":"FLOW","operation":"CALCULATE","initialInputKey":"initial","steps":[{"operator":"ADD","inputKey":"price"},{"operator":"MULTIPLY","inputKey":"quantity"},{"operator":"SUBTRACT","inputKey":"discount"},{"operator":"ADD","inputKey":"offset"}],"targetType":"number"}}},"validation":{"status":"INVALID","errors":[{"code":"NODE_CONFIG_INVALID","nodeId":"set","path":["nodes",2,"config","targetType"]}]}},
+    {"name":"duplicate initial and step key","valid":false,"nodeOverrides":{"set":{"config":{"name":"total","scope":"FLOW","operation":"CALCULATE","initialInputKey":"initial","steps":[{"operator":"ADD","inputKey":"initial"},{"operator":"MULTIPLY","inputKey":"quantity"},{"operator":"SUBTRACT","inputKey":"discount"},{"operator":"ADD","inputKey":"offset"}]}}},"validation":{"status":"INVALID","errors":[{"code":"NODE_CONFIG_INVALID","nodeId":"set","path":["nodes",2,"config","steps",0,"inputKey"]}]}},
+    {"name":"empty calculation","valid":false,"nodeOverrides":{"set":{"config":{"name":"total","scope":"FLOW","operation":"CALCULATE","initialInputKey":"initial","steps":[]}}},"validation":{"status":"INVALID","errors":[{"code":"NODE_CONFIG_INVALID","nodeId":"set","path":["nodes",2,"config","steps"]}]}},
+    {"name":"empty text parts","valid":false,"nodeOverrides":{"set":{"config":{"name":"saved","scope":"FLOW","operation":"BUILD_TEXT","parts":[]}}},"validation":{"status":"INVALID","errors":[{"code":"NODE_CONFIG_INVALID","nodeId":"set","path":["nodes",2,"config","parts"]}]}},
+    {"name":"invalid conversion target","valid":false,"nodeOverrides":{"set":{"config":{"name":"saved","scope":"FLOW","operation":"CONVERT","targetType":"object"},"bindings":{"value":{"kind":"LITERAL","value":"a"}}}},"validation":{"status":"INVALID","errors":[{"code":"NODE_CONFIG_INVALID","nodeId":"set","path":["nodes",2,"config","targetType"]}]}}
+  ],
+  "resolvedCases": [
+    {"name":"complete decimal","config":{"name":"saved","scope":"FLOW","operation":"CONVERT","targetType":"number"},"inputs":{"value":" 0012 "},"expectedValue":12},
+    {"name":"decimal exponent","config":{"name":"saved","scope":"FLOW","operation":"CONVERT","targetType":"number"},"inputs":{"value":"1e3"},"expectedValue":1000},
+    {"name":"no truthiness","config":{"name":"saved","scope":"FLOW","operation":"CONVERT","targetType":"boolean"},"inputs":{"value":"1"},"expectedError":"conversion_invalid"},
+    {"name":"ASCII boolean","config":{"name":"saved","scope":"FLOW","operation":"CONVERT","targetType":"boolean"},"inputs":{"value":" TRUE "},"expectedValue":true},
+    {"name":"non ASCII whitespace","config":{"name":"saved","scope":"FLOW","operation":"CONVERT","targetType":"number"},"inputs":{"value":" 12 "},"expectedError":"conversion_invalid"},
+    {"name":"overflow","config":{"name":"saved","scope":"FLOW","operation":"CONVERT","targetType":"number"},"inputs":{"value":"1e999"},"expectedError":"conversion_invalid"},
+    {"name":"canonical small number","config":{"name":"saved","scope":"FLOW","operation":"CONVERT","targetType":"string"},"inputs":{"value":1e-07},"expectedValue":"1e-7"},
+    {"name":"canonical fixed small number","config":{"name":"saved","scope":"FLOW","operation":"CONVERT","targetType":"string"},"inputs":{"value":1e-06},"expectedValue":"0.000001"},
+    {"name":"canonical large number","config":{"name":"saved","scope":"FLOW","operation":"CONVERT","targetType":"string"},"inputs":{"value":1e+21},"expectedValue":"1e+21"},
+    {"name":"canonical fixed large number","config":{"name":"saved","scope":"FLOW","operation":"CONVERT","targetType":"string"},"inputs":{"value":1e+20},"expectedValue":"100000000000000000000"},
+    {"name":"ordered arithmetic","config":{"name":"saved","scope":"FLOW","operation":"CALCULATE","initialInputKey":"initial","steps":[{"operator":"ADD","inputKey":"a"},{"operator":"MULTIPLY","inputKey":"b"},{"operator":"SUBTRACT","inputKey":"c"}]},"inputs":{"initial":12.5,"a":2.5,"b":4,"c":5},"expectedValue":55},
+    {"name":"fractional remainder","config":{"name":"saved","scope":"FLOW","operation":"CALCULATE","initialInputKey":"initial","steps":[{"operator":"REMAINDER","inputKey":"operand"}]},"inputs":{"initial":5.5,"operand":2},"expectedValue":1.5},
+    {"name":"signed remainder","config":{"name":"saved","scope":"FLOW","operation":"CALCULATE","initialInputKey":"initial","steps":[{"operator":"REMAINDER","inputKey":"operand"}]},"inputs":{"initial":-5,"operand":2},"expectedValue":-1},
+    {"name":"zero divisor","config":{"name":"saved","scope":"FLOW","operation":"CALCULATE","initialInputKey":"initial","steps":[{"operator":"DIVIDE","inputKey":"operand"}]},"inputs":{"initial":1,"operand":0},"expectedError":"zero_divisor"},
+    {"name":"late result overflow","config":{"name":"saved","scope":"FLOW","operation":"CALCULATE","initialInputKey":"initial","steps":[{"operator":"MULTIPLY","inputKey":"operand"}]},"inputs":{"initial":1e+308,"operand":10},"expectedError":"non_finite_result"},
+    {"name":"numeric string operand","config":{"name":"saved","scope":"FLOW","operation":"CALCULATE","initialInputKey":"initial","steps":[{"operator":"ADD","inputKey":"operand"}]},"inputs":{"initial":1,"operand":"2"},"expectedError":"operand_type_invalid"},
+    {"name":"exact Unicode joining","config":{"name":"saved","scope":"FLOW","operation":"BUILD_TEXT","parts":[{"inputKey":"part1"},{"inputKey":"part2"},{"inputKey":"part3"}]},"inputs":{"part1":"Đã xử lý: ","part2":false,"part3":0},"expectedValue":"Đã xử lý: false0"},
+    {"name":"empty text stays present","config":{"name":"saved","scope":"FLOW","operation":"BUILD_TEXT","parts":[{"inputKey":"part1"}]},"inputs":{"part1":""},"expectedValue":""}
+  ]
+}

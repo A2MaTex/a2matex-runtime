@@ -12,6 +12,8 @@ const (
 
 const RuntimeIRControlledLoopMinimumVersion = "0.2.0"
 const RuntimeIRPostDelayMinimumVersion = "0.3.0"
+const RuntimeIRVariableOperationsMinimumVersion = "0.5.0"
+const RuntimeIRVariableAssignmentMinimumVersion = "0.1.0"
 const RuntimeIRDynamicTargetingMinimumVersion = "0.4.0"
 const RuntimeIRPublisherMessagesMinimumVersion = "0.3.0"
 const MaxNodeMessageUTF8Bytes = 1024

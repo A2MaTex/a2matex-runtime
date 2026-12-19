@@ -203,8 +203,8 @@ func packageFor(t *testing.T, r Request, plaintext []byte, change func(*packagev
 		t.Fatal(err)
 	}
 	_, v := dependencies(t, "")
-	if m.NetworkRequirements != nil || m.MinimumRuntimeVersion == "0.4.0" {
-		_, v = dependenciesAtVersion(t, "", "0.4.0", m.NetworkRequirements != nil)
+	if m.NetworkRequirements != nil || m.MinimumRuntimeVersion == "0.4.0" || m.MinimumRuntimeVersion == "0.5.0" {
+		_, v = dependenciesAtVersion(t, "", m.MinimumRuntimeVersion, m.NetworkRequirements != nil)
 	}
 	return capture(t, v, buffer.Bytes())
 }
@@ -226,6 +226,37 @@ func assertFailure(t *testing.T, l *Loader, r Request, want error) {
 		if value != "" && strings.Contains(err.Error()+op.Detail, value) {
 			t.Fatal("error leaked private context")
 		}
+	}
+}
+
+func TestVariableOperationsProtectedReadiness(t *testing.T) {
+	data, err := os.ReadFile("../../validation/testdata/set-variable-operations-parity.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fixture struct{ RuntimeIR, InputSchema json.RawMessage }
+	if err := json.Unmarshal(data, &fixture); err != nil {
+		t.Fatal(err)
+	}
+	_, r, _ := request(t, 0)
+	r.Package.InputSchema = bytes.Clone(fixture.InputSchema)
+	r.Package = packageFor(t, r, fixture.RuntimeIR, func(m *packagevalidation.Manifest) {
+		m.MinimumRuntimeVersion = "0.5.0"
+		m.InputSchema.SHA256 = digest(fixture.InputSchema)
+		m.RequiredCapabilities = []string{}
+	})
+	r.Expected = r.Package.Package
+	r.DeviceInputs = []json.RawMessage{[]byte(`{"quantity":4,"numericText":"private-sentinel","customer":"private-sentinel"}`)}
+	loader, _ := dependenciesAtVersion(t, "", "0.5.0", false)
+	loaded, err := loader.Load(t.Context(), r)
+	if loaded != nil || !errors.Is(err, xerror.ErrProductPackageInvalid) {
+		if loaded != nil {
+			loaded.Close()
+		}
+		t.Fatal("explicit operations admitted before T55", err)
+	}
+	if strings.Contains(err.Error(), "private-sentinel") {
+		t.Fatal("private values leaked")
 	}
 }
 

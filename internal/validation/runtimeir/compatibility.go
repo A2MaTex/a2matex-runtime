@@ -5,6 +5,7 @@ import (
 
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/callapi"
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/ir"
+	"github.com/A2MaTex/a2matex-runtime/internal/execution/variableoperation"
 	"github.com/A2MaTex/a2matex-runtime/internal/validation"
 	"github.com/A2MaTex/a2matex-runtime/pkg/constants"
 )
@@ -32,8 +33,22 @@ func (v *Validator) compatibility(c *checks, document *ir.Document, hasCycle boo
 		} else if _, enabled := v.handlers.Lookup(node.Type, node.RuntimeHandler); !enabled {
 			c.add(validation.NewDiagnostic(validation.CodeNodeRuntimeHandlerUnavailable,
 				validation.Path{"runtimeIr", "nodes", index, "runtimeHandler"}, node.ID, ""))
+		} else if node.Type == constants.SetVariableNodeType {
+			if _, explicit := node.Config["operation"]; explicit {
+				// T55 must integrate atomic evaluation before these operations can run.
+				c.add(validation.NewDiagnostic(validation.CodeNodeRuntimeHandlerUnavailable,
+					validation.Path{"runtimeIr", "nodes", index, "runtimeHandler"}, node.ID, ""))
+			}
 		}
-		required := node.MinimumRuntimeVersion(definition.MinimumRuntimeVersion)
+		base := definition.MinimumRuntimeVersion
+		if node.Type == constants.SetVariableNodeType {
+			legacy, _, err := variableoperation.DecodeConfig(c.ctx, node.Config)
+			comparison, valid := ir.CompareVersions(document.MinimumRuntimeVersion, constants.RuntimeIRVariableOperationsMinimumVersion)
+			if err == nil && legacy != nil && !legacy.ExplicitOperation && valid && comparison < 0 {
+				base = constants.RuntimeIRVariableAssignmentMinimumVersion
+			}
+		}
+		required := node.MinimumRuntimeVersion(base)
 		comparison, _ := ir.CompareVersions(required, minimum)
 		if comparison > 0 {
 			minimum = required

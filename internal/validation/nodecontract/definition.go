@@ -9,6 +9,7 @@ import (
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/elementquery"
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/ir"
 	"github.com/A2MaTex/a2matex-runtime/internal/execution/report"
+	"github.com/A2MaTex/a2matex-runtime/internal/execution/variableoperation"
 	"github.com/A2MaTex/a2matex-runtime/pkg/constants"
 )
 
@@ -31,6 +32,18 @@ func (r *Registry) inputFieldFor(nodeType string, config ir.Object, name string,
 	if modes := targetingInputs[nodeType]; modes != nil {
 		field, ok := modes[bindingString(config[targetModeField])][name]
 		return field, ok
+	}
+	if nodeType == constants.SetVariableNodeType {
+		c, _, _ := variableoperation.DecodeConfig(context.Background(), config)
+		if c == nil {
+			return compiledField{}, false
+		}
+		for _, input := range c.Inputs() {
+			if input.Key == name {
+				return variableField(definition, input), true
+			}
+		}
+		return compiledField{}, false
 	}
 	if nodeType == constants.CallAPINodeType {
 		if requestInputs == nil {
@@ -89,7 +102,7 @@ func (r *Registry) Input(nodeType string, config ir.Object, name string) (InputC
 		return InputContract{}, false
 	}
 	required := slices.Contains(r.catalog[nodeType].InputSchema.Required, name)
-	if nodeType == constants.SaveReportNodeType || nodeType == constants.CallAPINodeType || targetingInputs[nodeType] != nil || (nodeType == switchType && name != "value") {
+	if nodeType == constants.SetVariableNodeType || nodeType == constants.SaveReportNodeType || nodeType == constants.CallAPINodeType || targetingInputs[nodeType] != nil || (nodeType == switchType && name != "value") {
 		required = true
 	}
 	return InputContract{Schema: cloneFieldSchema(field.FieldSchema), Required: required,
@@ -106,6 +119,9 @@ func (r *Registry) ValidInputValue(nodeType string, config ir.Object, name strin
 		return ok && callapi.ValidValue(value, in.Location)
 	}
 	field, known := r.inputField(nodeType, config, name)
+	if nodeType == constants.SetVariableNodeType {
+		return known && variableoperation.ValidValue(value, field.Type == FieldTypeNumber)
+	}
 	if nodeType == constants.SaveReportNodeType {
 		return known && report.ValidValue(value, string(field.Type))
 	}
