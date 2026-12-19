@@ -193,7 +193,7 @@ func TestPrepareExactContractAndOwnedScalar(t *testing.T) {
 			if err := json.Unmarshal([]byte(tc.inputs), &inputs); err != nil {
 				t.Fatal(err)
 			}
-			got, err := Prepare(config, inputs)
+			got, err := Prepare(t.Context(), config, inputs)
 			if tc.valid {
 				if err != nil || len(got.Value) == 0 || got.RunGroupID != "" {
 					t.Fatal(got, err)
@@ -214,7 +214,7 @@ func TestPrepareExactContractAndOwnedScalar(t *testing.T) {
 }
 
 func TestInvokeRequiresLiveAttemptAndReturnsEmptyOutput(t *testing.T) {
-	call := registry.Invocation{Config: ir.Object{"name": []byte(`"score"`), "scope": []byte(`"FLOW"`)}, Inputs: ir.Object{"value": []byte(`true`)}}
+	call := registry.Invocation{StageVariable: func(context.Context, json.RawMessage) error { return nil }, Config: ir.Object{"name": []byte(`"score"`), "scope": []byte(`"FLOW"`)}, Inputs: ir.Object{"value": []byte(`true`)}}
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 	defer cancel()
 	got, err := Invoke(ctx, call)
@@ -234,7 +234,7 @@ func TestPrepareScalarSizeLimit(t *testing.T) {
 	config := ir.Object{"name": []byte(`"score"`), "scope": []byte(`"FLOW"`)}
 	for _, size := range []int{constants.MaxVariableValueBytes, constants.MaxVariableValueBytes + 1} {
 		value := []byte(`"` + strings.Repeat("a", size-2) + `"`)
-		got, err := Prepare(config, ir.Object{"value": value})
+		got, err := Prepare(t.Context(), config, ir.Object{"value": value})
 		if size == constants.MaxVariableValueBytes {
 			if err != nil || len(got.Value) != size {
 				t.Fatal(len(got.Value), err)

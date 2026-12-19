@@ -17,6 +17,9 @@ type scopeState struct {
 	bytes  int
 }
 
+// Lookup is a synchronous, device-scoped read available only during preparation.
+type Lookup func(context.Context, constants.VariableScope, string) (json.RawMessage, bool, error)
+
 // Store is bound to one newly admitted RunGroup. It starts empty and is not restored.
 // Its checkpoint closure must not reenter the store; G18 owns lifecycle integration.
 type Store struct {
@@ -61,6 +64,23 @@ func (s *Store) Get(ctx context.Context, deviceID string, scope constants.Variab
 func (s *Store) Apply(ctx context.Context, write execution.VariableWrite,
 	checkpoint func(context.Context) (execution.CheckpointResult, error),
 ) (execution.CheckpointResult, error) {
+	if checkpoint == nil {
+		return execution.CheckpointResult{}, xerror.WithOperation("apply_scoped_variable", xerror.ErrVariableInvalid)
+	}
+	return s.Update(ctx, write, func(context.Context, Lookup) (json.RawMessage, error) {
+		return write.Value, nil
+	}, func(ctx context.Context) (execution.CheckpointResult, bool, error) {
+		result, err := checkpoint(ctx)
+		return result, true, err
+	})
+}
+
+// Update captures and computes under the same gate as checkpoint-confirmed publication.
+// The checkpoint callback reports whether persistence was actually attempted.
+func (s *Store) Update(ctx context.Context, write execution.VariableWrite,
+	prepare func(context.Context, Lookup) (json.RawMessage, error),
+	checkpoint func(context.Context) (execution.CheckpointResult, bool, error),
+) (execution.CheckpointResult, error) {
 	const operation = "apply_scoped_variable"
 	fail := func(err error) (execution.CheckpointResult, error) {
 		return execution.CheckpointResult{}, xerror.WithOperation(operation, err)
@@ -68,19 +88,38 @@ func (s *Store) Apply(ctx context.Context, write execution.VariableWrite,
 	if err := ctx.Err(); err != nil {
 		return fail(err)
 	}
-	if s == nil || s.gate == nil || checkpoint == nil || write.RunGroupID != s.groupID ||
+	if s == nil || s.gate == nil || checkpoint == nil || prepare == nil || write.RunGroupID != s.groupID ||
 		!execution.ValidID(write.AttemptID) || !execution.ValidNodeID(write.NodeID) {
 		return fail(xerror.ErrVariableInvalid)
-	}
-	value, err := execution.EncodeVariableScalar(write.Value)
-	if err != nil {
-		return fail(err)
 	}
 	if err := s.lock(ctx); err != nil {
 		return fail(err)
 	}
 	defer s.unlock()
 	target, err := s.resolve(write.DeviceExecutionID, write.Scope, write.Name)
+	if err != nil {
+		return fail(err)
+	}
+	reading := true
+	value, err := prepare(ctx, func(readCtx context.Context, scope constants.VariableScope, name string) (json.RawMessage, bool, error) {
+		if !reading {
+			return nil, false, xerror.ErrVariableInvalid
+		}
+		if err := readCtx.Err(); err != nil {
+			return nil, false, err
+		}
+		from, err := s.resolve(write.DeviceExecutionID, scope, name)
+		if err != nil {
+			return nil, false, err
+		}
+		value, found := from.values[name]
+		return bytes.Clone(value), found, nil
+	})
+	reading = false
+	if err != nil {
+		return fail(err)
+	}
+	value, err = execution.EncodeVariableScalar(value)
 	if err != nil {
 		return fail(err)
 	}
@@ -95,10 +134,15 @@ func (s *Store) Apply(ctx context.Context, write execution.VariableWrite,
 	if err := ctx.Err(); err != nil {
 		return fail(err)
 	}
-	result, err := checkpoint(ctx)
+	result, attempted, err := checkpoint(ctx)
 	if err != nil {
-		s.unavailable = true
+		if attempted {
+			s.unavailable = true
+		}
 		return fail(err)
+	}
+	if !attempted {
+		return fail(xerror.ErrVariableInvalid)
 	}
 	if result.Disposition == constants.CheckpointAlreadyFinalized || result.Disposition == constants.CheckpointStale {
 		return result, nil

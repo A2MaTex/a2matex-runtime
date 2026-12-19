@@ -249,15 +249,10 @@ func TestVariableOperationsProtectedReadiness(t *testing.T) {
 	r.DeviceInputs = []json.RawMessage{[]byte(`{"quantity":4,"numericText":"private-sentinel","customer":"private-sentinel"}`)}
 	loader, _ := dependenciesAtVersion(t, "", "0.5.0", false)
 	loaded, err := loader.Load(t.Context(), r)
-	if loaded != nil || !errors.Is(err, xerror.ErrProductPackageInvalid) {
-		if loaded != nil {
-			loaded.Close()
-		}
-		t.Fatal("explicit operations admitted before T55", err)
+	if loaded == nil || err != nil {
+		t.Fatal("compatible explicit operations were not admitted", err)
 	}
-	if strings.Contains(err.Error(), "private-sentinel") {
-		t.Fatal("private values leaked")
-	}
+	loaded.Close()
 }
 
 func TestNodeKnownAnswersAndOwnedLoading(t *testing.T) {

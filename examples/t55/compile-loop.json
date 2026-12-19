@@ -1,0 +1,176 @@
+{
+  "editorGraph": {
+    "schemaVersion": 1,
+    "entryNodeId": "start",
+    "nodes": [
+      {
+        "id": "start",
+        "type": "flow.start",
+        "config": {},
+        "bindings": {},
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 0,
+          "y": 0
+        }
+      },
+      {
+        "id": "initial",
+        "type": "flow.set_variable",
+        "config": {
+          "name": "iteration",
+          "scope": "FLOW",
+          "operation": "ASSIGN"
+        },
+        "bindings": {
+          "value": {
+            "kind": "LITERAL",
+            "value": 1
+          }
+        },
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 220,
+          "y": 0
+        }
+      },
+      {
+        "id": "condition",
+        "type": "flow.switch",
+        "config": {
+          "rules": [
+            {
+              "id": "8d562e6f-193c-48db-aa8f-6728cd9dbd66",
+              "operator": "GTE"
+            }
+          ]
+        },
+        "bindings": {
+          "value": {
+            "kind": "FLOW_VARIABLE",
+            "name": "iteration"
+          },
+          "8d562e6f-193c-48db-aa8f-6728cd9dbd66": {
+            "kind": "LITERAL",
+            "value": 5
+          }
+        },
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 440,
+          "y": 0
+        }
+      },
+      {
+        "id": "increment",
+        "type": "flow.set_variable",
+        "config": {
+          "name": "iteration",
+          "scope": "FLOW",
+          "operation": "CALCULATE",
+          "initialInputKey": "initial",
+          "steps": [
+            {
+              "operator": "ADD",
+              "inputKey": "increment"
+            }
+          ]
+        },
+        "bindings": {
+          "initial": {
+            "kind": "FLOW_VARIABLE",
+            "name": "iteration"
+          },
+          "increment": {
+            "kind": "LITERAL",
+            "value": 1
+          }
+        },
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 660,
+          "y": 0
+        }
+      },
+      {
+        "id": "report",
+        "type": "flow.save_report",
+        "config": {
+          "fields": [
+            {
+              "name": "Iteration",
+              "type": "number",
+              "inputKey": "iteration"
+            }
+          ]
+        },
+        "bindings": {
+          "iteration": {
+            "kind": "FLOW_VARIABLE",
+            "name": "iteration"
+          }
+        },
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 880,
+          "y": 0
+        }
+      },
+      {
+        "id": "end",
+        "type": "flow.end",
+        "config": {},
+        "bindings": {},
+        "errorPolicy": "STOP",
+        "editor": {
+          "x": 1100,
+          "y": 0
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e1",
+        "sourceNodeId": "start",
+        "sourcePort": "success",
+        "targetNodeId": "initial"
+      },
+      {
+        "id": "e2",
+        "sourceNodeId": "initial",
+        "sourcePort": "success",
+        "targetNodeId": "condition"
+      },
+      {
+        "id": "e3",
+        "sourceNodeId": "condition",
+        "sourcePort": "8d562e6f-193c-48db-aa8f-6728cd9dbd66",
+        "targetNodeId": "report"
+      },
+      {
+        "id": "e4",
+        "sourceNodeId": "condition",
+        "sourcePort": "default",
+        "targetNodeId": "increment"
+      },
+      {
+        "id": "e5",
+        "sourceNodeId": "increment",
+        "sourcePort": "success",
+        "targetNodeId": "condition"
+      },
+      {
+        "id": "e6",
+        "sourceNodeId": "report",
+        "sourcePort": "success",
+        "targetNodeId": "end"
+      }
+    ]
+  },
+  "inputSchema": {
+    "type": "object",
+    "properties": {},
+    "required": [],
+    "additionalProperties": false
+  }
+}

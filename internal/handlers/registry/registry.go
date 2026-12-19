@@ -23,6 +23,8 @@ type Invocation struct {
 	// Only Save Report receives it; the invoker owns and copies the private stage.
 	// Handlers must not retain it or call it from another goroutine.
 	StageReport func(context.Context, json.RawMessage) error
+	// StageVariable transfers one candidate during a synchronous Set Variable call.
+	StageVariable func(context.Context, json.RawMessage) error
 	// ResolveInput and SelectPort are synchronous, attempt-scoped Switch capabilities.
 	// Handlers must not retain these callbacks or call them from another goroutine.
 	ResolveInput func(context.Context, string) (json.RawMessage, error)

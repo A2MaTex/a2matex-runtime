@@ -41,12 +41,10 @@ func TestVariableOperationReadinessAndAssignmentCompatibility(t *testing.T) {
 				deviceInputs = json.RawMessage(`{"increment":1}`)
 			}
 			got := check(t, v, raw(doc), deviceInputs)
-			wantCode(t, got, validation.CodeNodeRuntimeHandlerUnavailable)
-			if len(got.Validation.Errors) != 1 && build == "0.5.0" {
-				t.Fatal("unexpected rejection", got.Validation)
-			}
 			if build == "0.4.0" {
 				wantCode(t, got, validation.CodeRuntimeVersionUnsupported)
+			} else {
+				wantValid(t, got)
 			}
 			doc.MinimumRuntimeVersion = "0.1.0"
 			wantCode(t, check(t, v, raw(doc), deviceInputs), validation.CodeRuntimeIRMinimumVersionInvalid)
